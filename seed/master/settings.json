@@ -1,0 +1,5 @@
+{
+  "min_quotes_per_line": 3,
+  "deadline_reminder_days": [7, 2],
+  "default_currency": "USD"
+}

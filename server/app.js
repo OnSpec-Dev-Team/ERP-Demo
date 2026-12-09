@@ -1,0 +1,116 @@
+'use strict';
+// HTTP layer. Thin: it maps requests to TenderService actions.
+// The acting user comes from the X-User-Id header (role picker, no passwords: simulation only).
+
+const path = require('path');
+const express = require('express');
+const multer = require('multer');
+const { Store } = require('./store');
+const { Master } = require('./workflow/master');
+const { TenderService, STEP_LABELS } = require('./workflow/tender');
+const { buildTemplate, parseBoq } = require('./workflow/boq-excel');
+const { STAGES } = require('./workflow/stages');
+const { NotFoundError } = require('./workflow/errors');
+
+function createApp(opts = {}) {
+  const store = new Store(opts.dataDir || path.join(__dirname, '..', 'data'));
+  const master = new Master(store);
+  const tenders = new TenderService(store, master, { now: opts.now });
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 10 } });
+
+  const app = express();
+  app.use(express.json({ limit: '2mb' }));
+  app.use(express.static(path.join(__dirname, '..', 'public')));
+
+  const wrap = (fn) => (req, res, next) => Promise.resolve().then(() => fn(req, res)).catch(next);
+  const who = (req) => master.user(req.get('X-User-Id'));
+  // Multipart requests carry the JSON payload in a "data" field.
+  const body = (req) => (req.is('multipart/form-data') ? JSON.parse(req.body.data || '{}') : req.body || {});
+
+  app.get('/api/master', (req, res) => res.json({ ...master.all(), steps: STEP_LABELS, stages: STAGES }));
+  app.get('/api/stages', (req, res) => res.json(STAGES));
+
+  app.get('/api/tenders', wrap((req, res) => res.json(tenders.list())));
+
+  app.post('/api/tenders', upload.array('files', 10), wrap(async (req, res) => {
+    const t = await tenders.create(who(req), body(req), req.files);
+    res.status(201).json(t);
+  }));
+
+  app.get('/api/tenders/:id', wrap((req, res) => {
+    let user = null;
+    try { user = who(req); } catch (e) { /* view without actions */ }
+    res.json(tenders.detail(req.params.id, user));
+  }));
+
+  app.get('/api/tenders/:id/boq/:rev', wrap((req, res) => {
+    tenders.load(req.params.id);
+    const b = tenders.boq(req.params.id, Number(req.params.rev));
+    if (!b) throw new NotFoundError('Revision not found.');
+    res.json({ boq: b, estimate: tenders.estimate(req.params.id, Number(req.params.rev)) });
+  }));
+
+  app.get('/api/tenders/:id/documents/:docId', wrap((req, res) => {
+    tenders.load(req.params.id);
+    const d = tenders.docs(req.params.id).find((x) => x.id === req.params.docId);
+    if (!d) throw new NotFoundError('Document not found.');
+    res.download(store.p(tenders.f(req.params.id, 'documents/' + d.file)), d.name);
+  }));
+
+  app.get('/api/templates/boq.xlsx', wrap(async (req, res) => {
+    const buf = await buildTemplate(master.lists);
+    res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.set('Content-Disposition', 'attachment; filename="BOQ-template.xlsx"');
+    res.send(Buffer.from(buf));
+  }));
+
+  // One endpoint for every workflow action. Optional single file in field "file".
+  const ACTIONS = {
+    start_extraction: (u, id) => tenders.startExtraction(u, id),
+    change_deadline: (u, id, d, f) => tenders.changeDeadline(u, id, d, f),
+    upload_document: (u, id, d, f) => tenders.uploadDocument(u, id, d, f),
+    update_info: (u, id, d) => tenders.updateInfo(u, id, d),
+    import_boq: async (u, id, d, f) => {
+      if (!f) throw Object.assign(new Error('Choose the BOQ Excel file.'), { status: 422 });
+      return tenders.importBoq(u, id, await parseBoq(f.buffer, master.lists), f);
+    },
+    save_boq: (u, id, d) => tenders.saveBoq(u, id, d),
+    new_boq_rev: (u, id, d, f) => tenders.newBoqRev(u, id, d, f),
+    handover: (u, id) => tenders.handover(u, id),
+    add_quote: (u, id, d, f) => tenders.addQuote(u, id, d, f),
+    delete_quote: (u, id, d) => tenders.deleteQuote(u, id, d),
+    set_fx: (u, id, d) => tenders.setFx(u, id, d),
+    set_markups: (u, id, d) => tenders.setMarkups(u, id, d),
+    select_quote: (u, id, d) => tenders.selectQuote(u, id, d),
+    complete_estimate: (u, id) => tenders.completeEstimate(u, id),
+    return_to_bd: (u, id, d) => tenders.returnToBd(u, id, d),
+    submit: (u, id, d, f) => tenders.submit(u, id, d, f),
+    hold: (u, id, d) => tenders.hold(u, id, d),
+    resume: (u, id, d) => tenders.resume(u, id, d),
+    close: (u, id, d) => tenders.close(u, id, d),
+    award: (u, id, d, f) => tenders.award(u, id, d, f),
+    retender: (u, id, d) => tenders.retender(u, id, d),
+  };
+
+  app.post('/api/tenders/:id/actions/:action', upload.single('file'), wrap(async (req, res) => {
+    const fn = ACTIONS[req.params.action];
+    if (!fn) throw new NotFoundError('Unknown action "' + req.params.action + '".');
+    const result = await fn(who(req), req.params.id, body(req), req.file);
+    res.json({ ok: true, result });
+  }));
+
+  // Ready for the next workflow cycle: awarded tenders waiting for the Award stage.
+  app.get('/api/handoffs/award', wrap((req, res) => res.json(tenders.awardInbox())));
+
+  app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, req, res, next) => {
+    const status = err.status || (err instanceof SyntaxError ? 400 : 500);
+    if (status === 500) console.error(err);
+    res.status(status).json({ error: status === 500 ? 'Unexpected server error: ' + err.message : err.message });
+  });
+
+  return { app, store, master, tenders };
+}
+
+module.exports = { createApp };

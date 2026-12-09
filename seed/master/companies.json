@@ -1,0 +1,18 @@
+[
+  { "id": "CMP-0001", "name": "Nile Water Authority (fake)", "roles": ["client"], "country": "EG" },
+  { "id": "CMP-0002", "name": "Red Sea Petrochem (fake)", "roles": ["client"], "country": "EG" },
+  { "id": "CMP-0003", "name": "Gulf Desalination Co. (fake)", "roles": ["client"], "country": "SA" },
+  { "id": "CMP-0011", "name": "Delta Engineering Consultants (fake)", "roles": ["consultant"], "country": "EG" },
+  { "id": "CMP-0012", "name": "Horizon Design Partners (fake)", "roles": ["consultant"], "country": "AE" },
+  { "id": "CMP-0013", "name": "Pyramid Technical Office (fake)", "roles": ["consultant"], "country": "EG" },
+  { "id": "CMP-0101", "name": "FRP Pipes Co. (fake)", "roles": ["vendor"], "country": "AE", "disciplines": ["piping"] },
+  { "id": "CMP-0102", "name": "Steel Line Piping (fake)", "roles": ["vendor"], "country": "EG", "disciplines": ["piping", "mechanical"] },
+  { "id": "CMP-0103", "name": "EuroValve GmbH (fake)", "roles": ["vendor"], "country": "DE", "disciplines": ["piping", "mechanical"] },
+  { "id": "CMP-0104", "name": "Cairo Cables & Switchgear (fake)", "roles": ["vendor"], "country": "EG", "disciplines": ["electrical"] },
+  { "id": "CMP-0105", "name": "Volt Power Systems (fake)", "roles": ["vendor"], "country": "AE", "disciplines": ["electrical", "instrumentation"] },
+  { "id": "CMP-0106", "name": "Precision Instruments Ltd (fake)", "roles": ["vendor"], "country": "GB", "disciplines": ["instrumentation"] },
+  { "id": "CMP-0107", "name": "Concrete Masters (fake)", "roles": ["vendor"], "country": "EG", "disciplines": ["civil"] },
+  { "id": "CMP-0108", "name": "BuildRight Contracting (fake)", "roles": ["vendor"], "country": "EG", "disciplines": ["civil", "mechanical"] },
+  { "id": "CMP-0109", "name": "AquaPump Industries (fake)", "roles": ["vendor"], "country": "IT", "disciplines": ["mechanical"] },
+  { "id": "CMP-0110", "name": "ChemDose Systems (fake)", "roles": ["vendor"], "country": "AE", "disciplines": ["mechanical", "instrumentation"] }
+]

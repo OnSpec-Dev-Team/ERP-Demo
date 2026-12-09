@@ -1,0 +1,18 @@
+{
+  "hold": [
+    { "code": "SCOPE_REVISION", "label": "Client revising scope" },
+    { "code": "FUNDING_PENDING", "label": "Funding / budget pending" },
+    { "code": "CLARIFICATION_PENDING", "label": "Waiting for clarification answers" },
+    { "code": "CLIENT_POSTPONED", "label": "Client postponed the tender" },
+    { "code": "INTERNAL_DECISION", "label": "Internal decision" },
+    { "code": "OTHER", "label": "Other" }
+  ],
+  "close": [
+    { "code": "LOST_PRICE", "label": "Lost on price" },
+    { "code": "LOST_TECHNICAL", "label": "Lost on technical evaluation" },
+    { "code": "CANCELLED_BY_CLIENT", "label": "Cancelled by client" },
+    { "code": "NO_GO", "label": "Not submitted (no-go decision)" },
+    { "code": "DEADLINE_MISSED", "label": "Deadline missed" },
+    { "code": "OTHER", "label": "Other" }
+  ]
+}

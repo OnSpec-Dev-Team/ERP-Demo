@@ -1,84 +1,56 @@
 # Data model: files as database
 
-All data lives under `data/`. The layout is fixed. Every file has a known place and a known shape.
+All data lives under `data/`. The layout is fixed: every file has a known place and a known shape. Only the server (`server/store.js`) writes these files.
+
+- JSON files are written **atomically**: to a temp file, then renamed.
+- `history.jsonl` is **append-only**: one event per line, never edited.
+- Writes to one tender are **serialised** (one at a time).
+- `npm run seed` rebuilds `data/` with fake sample data.
 
 ## Folder layout
 
 ```
 data/
-├── counters.json                  next running numbers (e.g. TND per year)
-├── master/                        shared lists, referenced by ID
-│   ├── users.json                 fake users + department
-│   ├── companies.json             clients, consultants, vendors (one list, with roles)
-│   ├── disciplines.json
-│   ├── units.json
-│   ├── currencies.json
+├── counters.json                  running numbers, e.g. {"TND": {"2026": 9}}
+├── master/                        shared lists, referenced by ID or code
+│   ├── users.json                 fake users + department (BD, PROC, PM, PC)
+│   ├── companies.json             clients, consultants, vendors (one list, each with roles)
+│   ├── lists.json                 disciplines, units, currencies, departments
 │   ├── reasons.json               hold and close reasons
-│   └── settings.json              min quotes, reminder days, …
+│   └── settings.json              min quotes per line, reminder days, default currency
 └── tenders/
     └── TND-2026-0001/             one folder per tender
-        ├── tender.json            header: parties, dates, scope, step, status, flags
-        ├── boq/
-        │   ├── rev-0.json         one file per BOQ revision
-        │   └── rev-1.json
-        ├── quotes.json            vendor indicative quotes for this tender
-        ├── estimate/
-        │   ├── rev-0.json         one estimate per BOQ revision
-        │   └── rev-1.json
-        ├── documents/
-        │   ├── index.json         list of files with type and upload info
-        │   └── files/             the uploaded files themselves
-        └── history.jsonl          append-only log, one JSON event per line
+        ├── tender.json            header: parties, dates, scope, step, status, hold/close/award
+        ├── boq/rev-N.json         one file per BOQ revision
+        ├── quotes.json            vendor indicative quotes (all revisions)
+        ├── estimate/rev-N.json    one estimate per BOQ revision
+        ├── documents/index.json   list of files with their type
+        ├── documents/files/       the uploaded files
+        ├── history.jsonl          append-only event log
+        └── handoff/award.json     written when awarded: what the Award stage receives
 ```
 
-**Naming rules:** IDs are written in capitals with a prefix (`TND-`, `CMP-`, `USR-`, `QT-`, `DOC-`). JSON keys are `snake_case`. Dates are ISO (`2026-12-09`), timestamps are ISO with time zone. Money is stored as numbers with the currency kept alongside.
+**Naming rules:**
+- IDs use a prefix: `TND-`, `CMP-`, `USR-`, `QT-`, `DOC-`, and `L-` for BOQ lines.
+- Keys are `snake_case`.
+- Dates are `YYYY-MM-DD`; timestamps are ISO in UTC.
+- Money is a number, always stored next to its currency.
 
 ---
 
 ## Master files
 
-### `master/companies.json`
-```json
-[
-  { "id": "CMP-0001", "name": "Nile Water Authority (fake)", "roles": ["client"], "country": "EG" },
-  { "id": "CMP-0002", "name": "Delta Engineering Consultants (fake)", "roles": ["consultant"], "country": "EG" },
-  { "id": "CMP-0101", "name": "FRP Pipes Co. (fake)", "roles": ["vendor"], "country": "AE", "disciplines": ["piping"] }
-]
-```
-
-### `master/users.json`
-```json
-[
-  { "id": "USR-01", "name": "Karim", "department": "BD" },
-  { "id": "USR-02", "name": "Mona",  "department": "PROC" },
-  { "id": "USR-03", "name": "Youssef", "department": "PM" },
-  { "id": "USR-04", "name": "Laila", "department": "PC" }
-]
-```
-
-### `master/reasons.json`
-```json
-{
-  "hold":  [ { "code": "SCOPE_REVISION", "label": "Client revising scope" } ],
-  "close": [ { "code": "LOST_PRICE", "label": "Lost on price" } ]
-}
-```
-
-### `master/settings.json`
-```json
-{ "min_quotes_per_line": 3, "deadline_reminder_days": [7, 2], "default_currency": "USD" }
-```
-
-### `counters.json`
-```json
-{ "TND": { "2026": 1 } }
-```
+| File | Shape |
+|---|---|
+| `users.json` | `[{ id, name, department }]` |
+| `companies.json` | `[{ id, name, roles: ["client" \| "consultant" \| "vendor"], country, disciplines? }]` |
+| `lists.json` | `{ disciplines: [{code,label}], units: [...], currencies: [...], departments: [...] }` |
+| `reasons.json` | `{ hold: [{code,label}], close: [{code,label}] }` |
+| `settings.json` | `{ min_quotes_per_line: 3, deadline_reminder_days: [7,2], default_currency: "USD" }` |
 
 ---
 
-## Tender files
-
-### `tender.json`
+## `tender.json`
 ```json
 {
   "schema": 1,
@@ -86,102 +58,95 @@ data/
   "name": "Water Treatment Plant Expansion (fake)",
   "client_id": "CMP-0001",
   "client_ref": "NWA/T/2026/045",
-  "consultant_id": "CMP-0002",
+  "consultant_id": "CMP-0011",
   "bd_owner_id": "USR-01",
   "currency": "USD",
-  "scope": { "description": "…", "disciplines": ["piping", "civil", "electrical"] },
+  "scope": { "description": "…", "disciplines": ["piping", "civil"] },
   "dates": {
-    "received": "2026-12-01",
-    "submission_deadline": "2026-12-28",
-    "site_visit": "2026-12-08",
-    "clarification_deadline": "2026-12-15",
-    "expected_start": "2027-03-01",
-    "duration_months": 14,
-    "submitted": null
+    "received": "2026-10-30", "submission_deadline": "2026-11-27",
+    "site_visit": null, "clarification_deadline": null,
+    "expected_start": "2027-02-07", "duration_months": 14, "submitted": "2026-11-25"
   },
-  "step": "estimation",
-  "status": "tendering",
-  "hold": null,
-  "close": null,
-  "award": null,
+  "step": "received | extract | estimation | submission | handed_over",
+  "status": "tendering | submitted | on_hold | closed | awarded",
+  "hold":  { "reason_code": "", "note": "", "since": "", "previous_step": "", "previous_status": "" },
+  "close": { "reason_code": "", "note": "", "date": "", "step": "", "previous_status": "" },
+  "submission": { "date": "", "proof_doc_id": "", "boq_rev": 1, "tender_price": 0, "currency": "", "by": "" },
+  "award": { "loa_doc_id": "", "value": 0, "currency": "", "date": "", "boq_rev": 1, "note": "" },
   "boq_current_rev": 1,
-  "boq_locked_revs": [0, 1],
+  "next_line_seq": 8,
   "linked_tender_id": null,
-  "flags": { "overdue": false }
+  "created_at": "…", "created_by": "USR-01", "updated_at": "…"
 }
 ```
-- `hold` while on hold: `{ "reason_code", "note", "since", "previous_step", "previous_status" }`
-- `close`: `{ "reason_code", "note", "date" }`
-- `award`: `{ "loa_doc_id", "value", "currency", "date", "boq_rev" }`
+- `hold`, `close`, `submission` and `award` are `null` until they apply.
+- **Overdue and reminders are not stored.** They are calculated whenever the tender is read, so they are always current.
 
-### `boq/rev-N.json`
+## `boq/rev-N.json`
 ```json
 {
-  "schema": 1,
-  "rev": 1,
-  "created_at": "2026-12-10T09:30:00+02:00",
-  "created_by": "USR-01",
-  "cause": "addendum",
-  "addendum_doc_id": "DOC-0004",
-  "locked": true,
+  "schema": 1, "rev": 1, "cause": "initial | addendum | correction | rework", "note": "…",
+  "addendum_doc_id": "DOC-0011", "locked": true, "locked_at": "…",
+  "created_at": "…", "created_by": "USR-01",
   "lines": [
-    { "line_id": "L-001", "item_no": "1.1", "description": "FRP pipe DN200", "discipline": "piping", "unit": "m", "qty": 120, "change": "changed" }
-  ]
-}
-```
-- `line_id` stays the same across revisions, so lines can be compared between revs.
-- `change`: `new | changed | unchanged` compared with the previous rev. Removed lines are listed in `removed_line_ids`.
-
-### `quotes.json`
-```json
-[
-  {
-    "id": "QT-0001",
-    "vendor_id": "CMP-0101",
-    "date": "2026-12-12",
-    "currency": "AED",
-    "doc_id": "DOC-0007",
-    "lines": [ { "line_id": "L-001", "unit_price": 410 } ]
-  }
-]
-```
-A quote may cover only some of the lines.
-
-### `estimate/rev-N.json`
-```json
-{
-  "schema": 1,
-  "boq_rev": 1,
-  "status": "in_progress",
-  "fx": [ { "from": "AED", "to": "USD", "rate": 0.2723, "date": "2026-12-12" } ],
-  "lines": [
-    {
-      "line_id": "L-001",
-      "selected_quote_id": "QT-0001",
-      "selection_reason": null,
-      "unit_cost": 111.64,
-      "total_cost": 13396.8
-    }
+    { "line_id": "L-0001", "item_no": "1.1", "description": "GRP pipe DN300", "discipline": "piping", "unit": "m", "qty": 1020, "change": "changed" }
   ],
-  "markups": { "overhead_pct": 8, "contingency_pct": 5, "margin_pct": 12 },
-  "totals": { "cost": 0, "overhead": 0, "contingency": 0, "margin": 0, "tender_price": 0 }
+  "removed_line_ids": []
 }
 ```
-- `selection_reason` is required when the selected quote is not the lowest, or when the line has fewer than `min_quotes_per_line` quotes.
-- `status`: `in_progress | returned_to_bd | complete`.
+- `line_id` stays the same across revisions, so revisions can be compared line by line.
+- `change` (`new | changed | unchanged`) is set when the revision is locked at hand-over.
 
-### `documents/index.json`
+## `quotes.json`
 ```json
-[
-  { "id": "DOC-0001", "type": "tender_invitation", "file": "files/DOC-0001_invitation.pdf", "uploaded_by": "USR-01", "uploaded_at": "…" }
-]
+[{ "id": "QT-0001", "vendor_id": "CMP-0101", "date": "2026-11-05", "currency": "AED", "ref": "Q-0101-1",
+   "doc_id": "DOC-0004", "boq_rev": 0, "lines": [{ "line_id": "L-0001", "unit_price": 410 }],
+   "added_by": "USR-03", "added_at": "…" }]
 ```
-Document types: `tender_invitation, tender_document, boq_excel, addendum, deadline_extension, vendor_quote, submission_proof, loa`.
+A quote may price only some of the lines. Quotes are kept across revisions: a quote stays valid for the line IDs it priced.
 
-### `history.jsonl` (one line per event, never edited)
+## `estimate/rev-N.json`
 ```json
-{"at":"2026-12-01T10:00:00+02:00","by":"USR-01","action":"tender_created","to":{"status":"tendering","step":"received"}}
-{"at":"2026-12-05T14:10:00+02:00","by":"USR-01","action":"deadline_changed","from":"2026-12-21","to":"2026-12-28","reason":"Client extension letter","doc_id":"DOC-0003"}
-{"at":"2026-12-09T11:00:00+02:00","by":"USR-02","action":"returned_to_bd","comment":"Line 2.4 has no unit"}
-{"at":"2026-12-20T09:00:00+02:00","by":"USR-01","action":"status_changed","from":"tendering","to":"on_hold","reason_code":"SCOPE_REVISION","note":"…"}
+{
+  "schema": 1, "boq_rev": 1, "currency": "USD",
+  "status": "in_progress | returned_to_bd | complete | superseded",
+  "fx": [{ "from": "AED", "to": "USD", "rate": 0.2723, "date": "2026-11-12" }],
+  "markups": { "overhead_pct": 8, "contingency_pct": 5, "margin_pct": 12 },
+  "lines": [{ "line_id": "L-0001", "selected_quote_id": "QT-0002", "selection_reason": "…",
+              "quotes_count": 3, "unit_cost": 101.2, "total_cost": 103224, "reason_needed": null, "fx_missing": [] }],
+  "totals": { "cost": 0, "overhead": 0, "contingency": 0, "margin": 0, "tender_price": 0, "lines_missing": 0 },
+  "returned": { "by": "USR-03", "at": "…", "comment": "…" }
+}
 ```
+- Overhead and contingency are % of cost. Margin is % of (cost + overhead + contingency).
+- `selection_reason` is required when the selected quote is not the lowest (after currency conversion), or when the line has fewer than `min_quotes_per_line` quotes.
+
+## `documents/index.json`
+`[{ id, type, name, file, size, uploaded_by, uploaded_at }]`
+
+Types: `tender_invitation, tender_document, boq_excel, addendum, deadline_extension, vendor_quote, submission_proof, loa, other`.
+
+## `history.jsonl`
+One event per line: `{ at, by, action, …details }`.
+
+Actions: `tender_created, deadline_changed, document_uploaded, step_changed, info_updated, boq_imported, boq_saved, boq_copied, boq_rev_created, handed_over_to_estimation, quote_added, quote_deleted, fx_set, markups_set, quote_selected, estimate_completed, returned_to_bd, status_changed, retendered_as`.
+
+Events that notify another department include `"notify": ["PROC"]` or `["BD"]`.
+
+## `handoff/award.json`: the contract with the next stage
+Written once, when the tender is awarded. It is a **snapshot**: later stages read it and never change tender files.
+
+```json
+{
+  "schema": 1, "from_stage": "tender", "to_stage": "award", "status": "waiting", "consumed_by": null,
+  "tender_id": "TND-2026-0001",
+  "tender":   { "name", "client_id", "client_ref", "consultant_id", "bd_owner_id", "currency", "scope", "dates" },
+  "award":    { "loa_doc_id", "value", "currency", "date", "boq_rev", "note" },
+  "submitted":{ "date", "proof_doc_id", "boq_rev", "tender_price", "currency" },
+  "boq":      { "rev", "lines": [ … ] },
+  "estimate": { "boq_rev", "fx", "markups", "totals", "lines": [ … ] },
+  "vendor_quotes": [ only the quotes selected in the awarded estimate ],
+  "documents":     [ every tender document, with its path under data/ ]
+}
+```
+When the Award stage picks a handoff up, it sets `status` and `consumed_by`.
