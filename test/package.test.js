@@ -11,19 +11,16 @@ const LINES = [
   { item_no: '3', description: 'Pump', discipline: 'mechanical', unit: 'nos', qty: 1 },
 ];
 
-// Project acknowledged by Procurement, ready for packaging. Returns the project and its line ids.
+// Project just opened by PM: packaging starts. Returns the project and its line ids.
 async function ready(c) {
   const p = await c.projects.open(c.PM, await awarded(c, { design: false, lines: LINES }));
-  await c.projects.acknowledge(c.PROC, p.id);
   return { id: p.id, L: c.projects.load(p.id).items.map((l) => l.line_id) };
 }
 
-test('Packaging: PM only, and only after Procurement acknowledged', async () => {
+test('Packaging: PM only, right after opening the project', async () => {
   const c = setup();
-  const p = await c.projects.open(c.PM, await awarded(c, { design: false, lines: LINES }));
-  const L = c.projects.load(p.id).items.map((l) => l.line_id);
-  await assert.rejects(c.projects.savePackages(c.PM, p.id, { assign: { [L[0]]: 'GRP' } }), /Procurement must acknowledge/);
-  await c.projects.acknowledge(c.PROC, p.id);
+  const { id: pid, L } = await ready(c);
+  const p = { id: pid };
   await assert.rejects(c.projects.savePackages(c.PROC, p.id, { assign: { [L[0]]: 'GRP' } }), /Only Project Management/);
   const v = await c.projects.savePackages(c.PM, p.id, { assign: { [L[0]]: 'GRP' } });
   assert.equal(v.current[0].id, p.id + '-GRP');
@@ -46,19 +43,26 @@ test('Packaging: each item is in exactly one package; a category is one package 
   assert.equal(new Set(v.current.map((x) => x.code)).size, v.current.length);
 });
 
-test('Release: all at once, only when every item has a package; locks and notifies Procurement', async () => {
+test('Release: all at once, only when every item has a package; locks; Procurement must acknowledge', async () => {
   const c = setup();
   const { id, L } = await ready(c);
   await c.projects.savePackages(c.PM, id, { assign: { [L[0]]: 'GRP', [L[1]]: 'VLV' } });
   await assert.rejects(c.projects.releasePackages(c.PM, id), /1 item\(s\) have no package yet: 3/);
   await c.projects.savePackages(c.PM, id, { assign: { [L[2]]: 'PMP' } });
+  await assert.rejects(c.projects.acknowledge(c.PROC, id), /not released the packages/);
   const v = await c.projects.releasePackages(c.PM, id);
-  assert.equal(c.projects.load(id).step, 'ready_for_rfq');
+  assert.equal(c.projects.load(id).step, 'procurement_ack');
   assert.deepEqual(v.released.map((x) => x.rev), [0, 0, 0]);
   const h = c.projects.history(id).pop();
   assert.equal(h.action, 'packages_released');
-  assert.deepEqual(h.notify, ['PROC']);
+  assert.deepEqual(h.notify, ['PROC', 'TECH']);
   await assert.rejects(c.projects.savePackages(c.PM, id, { assign: { [L[0]]: 'VLV' } }), /released and locked/);
+  await assert.rejects(c.projects.acknowledge(c.PM, id), /Only Procurement/);
+  await c.projects.acknowledge(c.PROC, id);
+  const q = c.projects.load(id);
+  assert.equal(q.step, 'ready_for_rfq');
+  assert.equal(q.procurement_ack.release_no, 1);
+  await assert.rejects(c.projects.acknowledge(c.PROC, id), /already acknowledged/);
 });
 
 test('Reopen: PM only, reason + note; changed packages get the next revision, emptied ones are cancelled', async () => {
@@ -71,7 +75,7 @@ test('Reopen: PM only, reason + note; changed packages get the next revision, em
   await assert.rejects(c.projects.reopenPackages(c.PM, id, { reason_code: 'OTHER', note: '' }), /note is mandatory/);
   await c.projects.reopenPackages(c.PM, id, { reason_code: 'WRONG_GROUPING', note: 'Valves go with piping vendor' });
   assert.equal(c.projects.load(id).step, 'packaging');
-  assert.deepEqual(c.projects.history(id).pop().notify, ['PROC']);
+  assert.deepEqual(c.projects.history(id).pop().notify, ['PROC', 'TECH']);
   await c.projects.savePackages(c.PM, id, { assign: { [L[1]]: 'GRP' } });
   const v = await c.projects.releasePackages(c.PM, id);
   const by = Object.fromEntries(v.released.map((x) => [x.code, x]));

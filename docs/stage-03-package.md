@@ -1,9 +1,9 @@
 # Stage 3: Package
 
 ```
-Project (Procurement acknowledged) ──► Packaging (PM) ──► Release all ──► Ready for RFQ (Stage 4, Procurement)
-                                            ▲                  │
-                                            └── Reopen (PM, reason + note) ◄┘
+Project opened ──► Packaging (PM) ──► Release all ──► Procurement acknowledgement ──► Ready for RFQ (Stage 4)
+                       ▲                                 │                               │
+                       └──────── Reopen (PM, reason + note) ◄─────────────────────────────┘
 ```
 
 **Item:** one line of the awarded BOQ, exactly as at award (e.g. "1.1 GRP pipe DN300, 1,020 m").
@@ -20,12 +20,12 @@ Project (Procurement acknowledged) ──► Packaging (PM) ──► Release al
 | 6 | Package name | Picked from a **master list** (`package_categories`, e.g. GRP / FRP Piping, Valves, Pumps). ID: `PRJ-2601-GRP`. |
 | 7 | Same category twice in a project | **No.** One package per category per project. |
 | 8 | Changes after release | Locked. **PM can reopen** with a mandatory reason and note; Procurement is notified. On the next release a changed package gets the **next revision**; an emptied one is kept as **cancelled**. |
-| 9 | Procurement on release | Notified; packages show in its work list as **Ready for RFQ**. No extra acknowledgement. |
+| 9 | Procurement on release | Procurement (and Technical) **get access to the project only at release**. Procurement must **acknowledge the released packages**; then the project is **Ready for RFQ**. After a reopen and new release, it acknowledges again. (Changed by the access rules: first decision was "no extra acknowledgement".) |
 
 ## Step 3 · Packaging (PM)
 | Axis | |
 |---|---|
-| **Needs from previous step** | Procurement acknowledged the project; the awarded item list (final BOQ revision) with estimated costs. |
+| **Needs from previous step** | The project just opened by PM; the awarded item list (final BOQ revision) with estimated costs. |
 | **Constraints** | PM only. Project active (not on hold, not closed). Package from the master list. Each item in at most one package. Saving can be partial. |
 | **Next step** | Release (below). |
 
@@ -34,10 +34,17 @@ Project (Procurement acknowledged) ──► Packaging (PM) ──► Release al
 |---|---|
 | **Needs** | Every awarded item has a package. |
 | **Constraints** | All packages together. First release: every package Rev 0. Later releases: unchanged packages keep their revision, changed ones get +1, new ones Rev 0, emptied ones become cancelled. |
-| **Next step** | Project step `ready_for_rfq`; Procurement notified. Stage 4 reads `projects/<PRJ>/packages.json` → `released`. |
+| **Next step** | Project step `procurement_ack`; Procurement and Technical get access and are notified. |
+
+## Procurement acknowledgement (Procurement)
+| Axis | |
+|---|---|
+| **Needs** | Packages released by PM. |
+| **Constraints** | Procurement only. Not on hold. Logs which release was acknowledged. PM can still reopen. |
+| **Next step** | Project step `ready_for_rfq`. Stage 4 reads `projects/<PRJ>/packages.json` → `released`. |
 
 ## Reopen (PM)
-Reason from the `package_reopen` list (Client change / variation, Items grouped wrongly, Vendor market needs a different split, Other) and a mandatory note. Project returns to `packaging`; Procurement notified.
+Reason from the `package_reopen` list (Client change / variation, Items grouped wrongly, Vendor market needs a different split, Other) and a mandatory note. Allowed at `procurement_ack` or `ready_for_rfq`. Project returns to `packaging`; Procurement and Technical notified (they keep read access).
 
 ## Open points
 | # | Point | Status |

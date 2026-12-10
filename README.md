@@ -25,7 +25,7 @@ npm start
 Then open http://localhost:3000.
 
 - On first start the server creates `data/` with fake sample data: 12 tenders, one for every status and step, and 3 projects (packages released, awaiting acknowledgement, packaging in progress). Sample dates are relative to the day the data is created. `npm run seed` resets it.
-- To see what each department can do, switch **Acting as** at the top (Business Development, Procurement, Technical, Project Management, Project Control). Each department acts as one person. There is no login.
+- To see what each department can do, switch **Acting as** at the top (Business Development, Procurement, Technical, Project Management, Project Control). Each department acts as one person and sees only its own work (see [docs/access.md](docs/access.md)). There is no login.
 - `npm test` runs the rule tests. Every rule in the stage spec has a test.
 
 ## Stage progress
@@ -33,8 +33,8 @@ Then open http://localhost:3000.
 | # | Stage | Status |
 |---|---|---|
 | 1 | **Tender**: received → extract information → cost estimation (Procurement items + Technical design) → submission → decision | **Live** |
-| 2 | **Award**: open project (PM, one click) → Procurement acknowledgement | **Live** |
-| 3 | **Package**: PM groups awarded items into packages (master list) → release all → Ready for RFQ | **Live** |
+| 2 | **Award**: open project (PM, one click) | **Live** |
+| 3 | **Package**: PM groups awarded items into packages (master list) → release all → Procurement acknowledges → Ready for RFQ | **Live** |
 | 4 | **RFQ & evaluation**: technical approval (PM) and commercial evaluation (Procurement) in parallel | **Next.** See [docs/next-stage.md](docs/next-stage.md) |
 | 5–10 | PO / Contract, PO approvals, PO issue & vendor ack., Handover to PM, Shipping, Payment | Planned |
 
@@ -44,7 +44,8 @@ Then open http://localhost:3000.
 |---|---|
 | [docs/foundations.md](docs/foundations.md) | Purpose, technology, departments, and the rules every stage follows |
 | [docs/stage-01-tender.md](docs/stage-01-tender.md) | Stage 1: steps, statuses, the three axes of each step, open points |
-| [docs/stage-02-award.md](docs/stage-02-award.md) | Stage 2: open project, Procurement acknowledgement, project statuses |
+| [docs/access.md](docs/access.md) | Who sees what: each department's menu, tenders and projects |
+| [docs/stage-02-award.md](docs/stage-02-award.md) | Stage 2: open project, project statuses |
 | [docs/stage-03-package.md](docs/stage-03-package.md) | Stage 3: packaging rules, release, reopen and revisions |
 | [docs/reference-flow.md](docs/reference-flow.md) | Summary of the shared flow artifact (v3, award to payment), mapped to the demo's stages, with each stage's open questions |
 | [docs/data-model.md](docs/data-model.md) | Folder layout and the shape of every JSON file, including the handoff contract |

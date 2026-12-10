@@ -7,8 +7,8 @@
 const { RuleError, ForbiddenError, NotFoundError } = require('./errors');
 
 const STEP_LABELS = {
-  procurement_ack: 'Procurement acknowledgement',
   packaging: 'Packaging',
+  procurement_ack: 'Procurement acknowledgement',
   ready_for_rfq: 'Ready for RFQ',
 };
 const pad = (n, w) => String(n).padStart(w, '0');
@@ -104,7 +104,7 @@ class ProjectService {
     if (user.department === 'PROC' && p.status === 'active' && p.step === 'procurement_ack') a.push('acknowledge');
     if (user.department === 'PM') {
       if (p.status === 'active' && p.step === 'packaging') a.push('save_packages', 'release_packages');
-      if (p.status === 'active' && p.step === 'ready_for_rfq') a.push('reopen_packages');
+      if (p.status === 'active' && ['procurement_ack', 'ready_for_rfq'].includes(p.step)) a.push('reopen_packages');
       if (p.status === 'active') a.push('hold', 'close');
       if (p.status === 'on_hold') a.push('resume', 'close');
     }
@@ -144,13 +144,15 @@ class ProjectService {
         design: h.estimate.design ? { lines: h.estimate.design.lines, total: round2(h.estimate.design.lines.reduce((s, l) => s + l.amount, 0)) } : null,
         estimate_totals: h.estimate.totals,
         budget: null, // decided later, with Project Control
-        stage: 'award', step: 'procurement_ack', status: 'active',
+        stage: 'package', step: 'packaging', status: 'active',
         hold: null, close: null, procurement_ack: null,
         created_at: this.stamp(), created_by: user.id,
       };
       this.save(p);
       this.store.writeJson(this.f(id, 'baseline/award.json'), h);
-      this.log(id, user, 'project_opened', { tender_id: tenderId, contract_value: p.contract.value, currency: p.contract.currency, notify: ['PROC'] });
+      this.store.writeJson(this.f(id, 'packages.json'), { schema: 1, project_id: id, release_no: 0, assign: {}, released: [], released_at: null, reopen: null });
+      // Procurement is not involved yet: it sees the project only once PM releases the packages.
+      this.log(id, user, 'project_opened', { tender_id: tenderId, contract_value: p.contract.value, currency: p.contract.currency });
 
       h.status = 'consumed';
       h.consumed_by = id;
@@ -167,25 +169,24 @@ class ProjectService {
     return this.store.withLock(id, () => {
       const p = this.load(id);
       this.requireStatus(p, 'active');
-      if (p.step !== 'procurement_ack') throw new RuleError('Procurement already acknowledged this project.');
-      p.procurement_ack = { at: this.stamp(), by: user.id };
-      p.stage = 'package';
-      p.step = 'packaging';
+      if (p.step !== 'procurement_ack') throw new RuleError(p.step === 'packaging' ? 'Nothing to acknowledge: Project Management has not released the packages.' : 'Procurement already acknowledged these packages.');
+      const pk = this.packages(id);
+      p.procurement_ack = { at: this.stamp(), by: user.id, release_no: pk.release_no };
+      p.step = 'ready_for_rfq';
       this.save(p);
-      this.store.writeJson(this.f(id, 'packages.json'), { schema: 1, project_id: id, release_no: 0, assign: {}, released: [], released_at: null, reopen: null });
-      this.log(id, user, 'procurement_acknowledged', { from: 'procurement_ack', to: 'packaging', notify: ['PM'] });
+      this.log(id, user, 'procurement_acknowledged', { release_no: pk.release_no, from: 'procurement_ack', to: 'ready_for_rfq', notify: ['PM'] });
       return p;
     });
   }
 
   // ---------- Stage 3: Package (PM) ----------
-  packagingContext(user, id, step = 'packaging') {
+  packagingContext(user, id, steps = ['packaging']) {
     this.requireDept(user, 'PM');
     const p = this.load(id);
     this.requireStatus(p, 'active');
-    if (p.step !== step) {
-      throw new RuleError(p.step === 'ready_for_rfq' ? 'Packages are released and locked. Reopen packaging first (reason mandatory).'
-        : p.step === 'procurement_ack' ? 'Procurement must acknowledge the project before packaging.' : 'Not allowed at step "' + (STEP_LABELS[p.step] || p.step) + '".');
+    if (!steps.includes(p.step)) {
+      throw new RuleError(['procurement_ack', 'ready_for_rfq'].includes(p.step) ? 'Packages are released and locked. Reopen packaging first (reason mandatory).'
+        : p.step === 'packaging' ? 'Packaging is open: release the packages first.' : 'Not allowed at step "' + (STEP_LABELS[p.step] || p.step) + '".');
     }
     return { p, pk: this.packages(id) };
   }
@@ -244,23 +245,24 @@ class ProjectService {
       pk.released_at = now;
       pk.reopen = null;
       this.store.writeJson(this.f(id, 'packages.json'), pk);
-      p.step = 'ready_for_rfq';
+      p.step = 'procurement_ack';
       this.save(p);
-      this.log(id, user, 'packages_released', { release_no: pk.release_no, packages: summary, from: 'packaging', to: 'ready_for_rfq', notify: ['PROC'] });
+      this.log(id, user, 'packages_released', { release_no: pk.release_no, packages: summary, from: 'packaging', to: 'procurement_ack', notify: ['PROC', 'TECH'] });
       return this.packageView(p);
     });
   }
 
   async reopenPackages(user, id, input) {
     return this.store.withLock(id, () => {
-      const { p, pk } = this.packagingContext(user, id, 'ready_for_rfq');
+      const { p, pk } = this.packagingContext(user, id, ['procurement_ack', 'ready_for_rfq']);
+      const from = p.step;
       const r = this.master.reason('package_reopen', (input || {}).reason_code);
       if (blank(input.note)) throw new RuleError('A note is mandatory to reopen packaging.');
       pk.reopen = { reason_code: r.code, note: input.note.trim(), at: this.stamp(), by: user.id };
       this.store.writeJson(this.f(id, 'packages.json'), pk);
       p.step = 'packaging';
       this.save(p);
-      this.log(id, user, 'packages_reopened', { reason_code: r.code, note: pk.reopen.note, from: 'ready_for_rfq', to: 'packaging', notify: ['PROC'] });
+      this.log(id, user, 'packages_reopened', { reason_code: r.code, note: pk.reopen.note, from, to: 'packaging', notify: ['PROC', 'TECH'] });
       return this.packageView(p);
     });
   }

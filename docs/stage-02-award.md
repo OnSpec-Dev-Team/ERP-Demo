@@ -1,9 +1,9 @@
 # Stage 2: Award
 
-Turns an awarded tender into a **project** and tells Procurement about it.
+Turns an awarded tender into a **project**. Procurement is **not** involved here: it sees the project only once PM releases the packages (Stage 3).
 
 ```
-Awarded tender ──► Open project ──► Procurement acknowledgement ──► Packaging (Stage 3)
+Awarded tender ──► Open project ──► Packaging (Stage 3, PM)
  (handoff file)       (PM)                 (PROC)
 ```
 
@@ -42,16 +42,10 @@ Each department is treated as **one person**. There are no individual assignment
 |---|---|
 | **Needs from previous** | An awarded tender: `tenders/<id>/handoff/award.json` with status `waiting`. It contains the final awarded data, whichever BOQ revision that is. Negotiation is already done inside the Tender stage. |
 | **Constraints** | **One click: "We have an awarded project".** PM adds nothing; everything comes from the handoff (client, consultant, scope, award value and date, LOA, final BOQ, estimate, vendor quotes, documents).<br>A tender can be opened as a project **only once**.<br>The handoff is copied into the project as its frozen **baseline**. The tender's files are never changed by this stage, except the handoff status. |
-| **Next step** | The project number is created, status `active`, and **Procurement is notified** of the new project. |
+| **Next step** | The project number is created, status `active`, step **Packaging** (Stage 3, PM). See [stage-03-package.md](stage-03-package.md). |
 
-## Step 2: Procurement acknowledgement
-**Who:** Procurement.
-
-| Axis | Definition |
-|---|---|
-| **Needs from previous** | An opened project with status `active` |
-| **Constraints** | Procurement **must acknowledge** the new project. The project **cannot move to Package** until it does. The acknowledgement date is logged. |
-| **Next step** | Step **Packaging** (Stage 3, PM). See [stage-03-package.md](stage-03-package.md). |
+## Procurement acknowledgement: moved to Stage 3
+It was first designed here (right after opening). Decided later (access rules): Procurement sees a project only after PM releases all packages, so it acknowledges the **released packages** instead. See [stage-03-package.md](stage-03-package.md).
 
 ---
 

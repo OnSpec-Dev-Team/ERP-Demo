@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  const S = { master: null, user: localStorage.getItem('erp-user') || 'BD', filter: 'all', detail: null, boqView: null };
+  const S = { master: null, user: localStorage.getItem('erp-user') || 'BD', pages: [], filter: 'all', detail: null, boqView: null };
   const $ = (s, el) => (el || document).querySelector(s);
   const esc = (v) => String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const money = (n, c) => (n === null || n === undefined ? '–' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (c ? ' ' + c : ''));
@@ -135,7 +135,20 @@
   function renderUserPicker() {
     const sel = $('#user');
     sel.innerHTML = M().users.map((u) => '<option value="' + u.id + '"' + (u.id === S.user ? ' selected' : '') + '>' + esc(u.name) + '</option>').join('');
-    sel.onchange = () => { S.user = sel.value; localStorage.setItem('erp-user', S.user); route(); };
+    sel.onchange = async () => {
+      S.user = sel.value; localStorage.setItem('erp-user', S.user); S.filter = 'all';
+      await loadMe();
+      if (location.hash === home()) route(); else location.hash = home();
+    };
+  }
+
+  // Each department sees only the pages of its own job; the server enforces the same rules.
+  const PAGES = { tenders: ['#/', 'Tenders'], handoffs: ['#/handoffs', 'Ready for Award'], projects: ['#/projects', 'Projects'], cycle: ['#/cycle', 'Workflow cycle'] };
+  const can = (page) => S.pages.includes(page);
+  const home = () => PAGES[S.pages[0]][0];
+  async function loadMe() {
+    S.pages = (await api('GET', '/api/me')).pages;
+    $('.topnav').innerHTML = S.pages.map((k) => '<a href="' + PAGES[k][0] + '">' + PAGES[k][1] + '</a>').join('');
   }
 
   // ---------- router ----------
@@ -143,6 +156,11 @@
     const h = location.hash.replace(/^#/, '') || '/';
     document.querySelectorAll('.topnav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + h));
     const view = $('#view');
+    const page = h === '/' || h === '/new' || h.startsWith('/t/') ? 'tenders' : h.startsWith('/p/') ? 'projects' : h.slice(1);
+    if (PAGES[page] && !can(page)) {
+      view.innerHTML = '<div class="panel empty"><b>' + esc(me().name) + '</b> has no access to ' + esc(PAGES[page][1]) + '. <a href="' + home() + '">Go to your work</a></div>';
+      return;
+    }
     try {
       let m;
       if (h === '/') await viewList(view);
@@ -152,7 +170,7 @@
       else if ((m = h.match(/^\/p\/(PRJ-\d{4,})(?:\/(\w+))?$/))) await viewProject(view, m[1], m[2]);
       else if (h === '/cycle') viewCycle(view);
       else if ((m = h.match(/^\/t\/(TND-\d{4}-\d{4})(?:\/(\w+))?$/))) await viewTender(view, m[1], m[2]);
-      else view.innerHTML = '<div class="panel empty">Page not found. <a href="#/">Back to tenders</a></div>';
+      else view.innerHTML = '<div class="panel empty">Page not found. <a href="' + home() + '">Go to your work</a></div>';
     } catch (e) {
       view.innerHTML = '<div class="panel err">' + esc(e.message) + '</div>';
     }
@@ -177,13 +195,14 @@
       mine = list.filter((t) => t.status === 'tendering' && t.step === 'estimation' && t.design_status && t.design_status !== 'complete').map((t) => [t, 'Design estimate']);
     }
 
+    const title = { PROC: ['Tenders at cost estimation', 'Procurement sees a tender only while it is at cost estimation (with BD).'], TECH: ['Tenders needing a design estimate', 'Technical sees a tender only while its design estimate is in scope at cost estimation.'], PC: ['Tenders', 'Stage 1 of the workflow cycle. Read-only overview.'] }[d] || ['Tenders', 'Stage 1 of the workflow cycle.'];
     view.innerHTML =
-      '<div class="row"><div><h1>Tenders</h1><p class="muted" style="margin:2px 0 0">Stage 1 of the workflow cycle. Acting as <b>' + esc(me().name) + '</b>.</p></div><span class="sp"></span>' +
+      '<div class="row"><div><h1>' + title[0] + '</h1><p class="muted" style="margin:2px 0 0">' + title[1] + ' Acting as <b>' + esc(me().name) + '</b>.</p></div><span class="sp"></span>' +
       (d === 'BD' ? '<a class="btn primary" href="#/new">+ Register tender</a>' : '') + '</div>' +
-      '<div class="grid g4">' + tiles.map(([k, l]) => '<button class="kpi' + (S.filter === k ? ' on' : '') + '" data-f="' + k + '"><div class="n">' + counts[k] + '</div><div class="l">' + l + '</div></button>').join('') + '</div>' +
-      '<div class="panel"><h2>Your work</h2>' + (mine.length
+      (['PROC', 'TECH'].includes(d) ? '' : '<div class="grid g4">' + tiles.map(([k, l]) => '<button class="kpi' + (S.filter === k ? ' on' : '') + '" data-f="' + k + '"><div class="n">' + counts[k] + '</div><div class="l">' + l + '</div></button>').join('') + '</div>') +
+      (d === 'PC' ? '' : '<div class="panel"><h2>Your work</h2>' + (mine.length
         ? '<table style="margin-top:8px"><tbody>' + mine.map(([t, what]) => '<tr class="click" data-id="' + t.id + '"><td class="mono nowrap">' + t.id + '</td><td>' + esc(t.name) + '</td><td>' + esc(what) + '</td><td class="nowrap">' + (t.overdue ? '<span class="badge a-overdue">Overdue</span>' : t.reminder ? '<span class="badge a-reminder">' + t.days_left + ' days left</span>' : '') + '</td></tr>').join('') + '</tbody></table>'
-        : '<p class="muted" style="margin:6px 0 0">' + (['PM', 'PC'].includes(d) ? 'Nothing to do in the Tender stage: ' + esc(label('departments', d)) + ' can view tenders. See <a href="#/projects">Projects</a> and <a href="#/handoffs">Ready for Award</a>.' : 'Nothing waiting for you.') + '</p>') + '</div>' +
+        : '<p class="muted" style="margin:6px 0 0">Nothing waiting for you.</p>') + '</div>') +
       '<div class="panel tbl-wrap"><table><thead><tr><th>Tender</th><th>Name</th><th>Client</th><th>Status</th><th>Step</th><th>Deadline</th><th>BOQ</th><th class="num">Tender price</th></tr></thead><tbody>' +
       (shown.length ? shown.map((t) => '<tr class="click" data-id="' + t.id + '"><td class="mono nowrap">' + t.id + '</td><td>' + esc(t.name) + '<div class="small muted">' + esc(t.client_ref) + '</div></td><td>' + esc(t.client) + '</td><td>' + statusBadge(t.status) + '</td><td class="nowrap">' + esc(t.step_label) + '</td><td class="nowrap">' + esc(t.submission_deadline) +
         (t.overdue ? ' <span class="badge a-overdue">Overdue</span>' : t.reminder ? ' <span class="badge a-reminder">' + t.days_left + 'd</span>' : '') + '</td><td>' + (t.boq_rev === null ? '–' : 'Rev ' + t.boq_rev) + '</td><td class="num">' + money(t.tender_price, t.currency) + '</td></tr>').join('')
@@ -531,7 +550,7 @@
       (E.design ? '<h2 style="margin-top:20px">Engineering design estimate (Technical)</h2><div id="designbox" style="margin-top:8px"></div>' : '') +
       '<h2 style="margin-top:20px">Vendor quotes (' + D.quotes.length + ')</h2>' +
       (D.quotes.length ? '<div class="tbl-wrap"><table style="margin-top:8px"><thead><tr><th>Quote</th><th>Vendor</th><th>Date</th><th>Currency</th><th>Ref</th><th class="num">Lines priced</th><th>BOQ rev</th><th>File</th><th></th></tr></thead><tbody>' +
-        D.quotes.map((q) => '<tr><td class="mono">' + q.id + '</td><td>' + esc(company(q.vendor_id)) + '</td><td>' + esc(q.date) + '</td><td>' + esc(q.currency) + '</td><td>' + esc(q.ref) + '</td><td class="num">' + q.lines.length + '</td><td>Rev ' + q.boq_rev + '</td><td>' + (q.doc_id ? '<a href="/api/tenders/' + t.id + '/documents/' + q.doc_id + '">' + q.doc_id + '</a>' : '–') + '</td><td>' + (D.actions.includes('delete_quote') && q.boq_rev === E.boq_rev ? '<button class="btn sm danger" data-delq="' + q.id + '">Delete</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>'
+        D.quotes.map((q) => '<tr><td class="mono">' + q.id + '</td><td>' + esc(company(q.vendor_id)) + '</td><td>' + esc(q.date) + '</td><td>' + esc(q.currency) + '</td><td>' + esc(q.ref) + '</td><td class="num">' + q.lines.length + '</td><td>Rev ' + q.boq_rev + '</td><td>' + (q.doc_id ? '<a href="/api/tenders/' + t.id + '/documents/' + q.doc_id + '?as=' + S.user + '">' + q.doc_id + '</a>' : '–') + '</td><td>' + (D.actions.includes('delete_quote') && q.boq_rev === E.boq_rev ? '<button class="btn sm danger" data-delq="' + q.id + '">Delete</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>'
         : '<p class="muted">No quotes yet.</p>');
 
     el.querySelectorAll('select[data-line]').forEach((s) => (s.onchange = () => {
@@ -582,7 +601,7 @@
   function tabDocs(el, D) {
     const types = { tender_invitation: 'Invitation', tender_document: 'Tender document', boq_excel: 'BOQ Excel', addendum: 'Addendum', deadline_extension: 'Deadline extension', vendor_quote: 'Vendor quote', submission_proof: 'Submission proof', loa: 'Letter of Award', other: 'Other' };
     el.innerHTML = '<div class="tbl-wrap"><table><thead><tr><th>Doc</th><th>Type</th><th>Name</th><th>Uploaded by</th><th>When</th><th class="num">Size</th></tr></thead><tbody>' +
-      D.documents.map((d) => '<tr><td class="mono">' + d.id + '</td><td>' + esc(types[d.type] || d.type) + '</td><td><a href="/api/tenders/' + D.tender.id + '/documents/' + d.id + '">' + esc(d.name) + '</a></td><td>' + esc(userName(d.uploaded_by)) + '</td><td class="nowrap">' + esc(fmtTime(d.uploaded_at)) + '</td><td class="num">' + Math.max(1, Math.round(d.size / 1024)) + ' KB</td></tr>').join('') + '</tbody></table></div>';
+      D.documents.map((d) => '<tr><td class="mono">' + d.id + '</td><td>' + esc(types[d.type] || d.type) + '</td><td><a href="/api/tenders/' + D.tender.id + '/documents/' + d.id + '?as=' + S.user + '">' + esc(d.name) + '</a></td><td>' + esc(userName(d.uploaded_by)) + '</td><td class="nowrap">' + esc(fmtTime(d.uploaded_at)) + '</td><td class="num">' + Math.max(1, Math.round(d.size / 1024)) + ' KB</td></tr>').join('') + '</tbody></table></div>';
   }
 
   function describe(e) {
@@ -632,10 +651,10 @@
       '<p class="muted small">Snapshot written to <span class="mono">tenders/' + esc(h.tender_id) + '/handoff/award.json</span> when the tender was awarded. The project copies it as its baseline; later stages never change tender files.</p>' +
       '<dl class="kv" style="margin-top:10px">' +
       [['Client / Consultant', esc(company(h.tender.client_id)) + ' / ' + esc(company(h.tender.consultant_id))], ['Award value', '<b>' + money(h.award.value, h.award.currency) + '</b> on ' + esc(h.award.date)],
-        ['Submitted price', money(h.submitted.tender_price, h.submitted.currency)], ['Letter of Award', '<a href="/api/tenders/' + h.tender_id + '/documents/' + h.award.loa_doc_id + '">' + h.award.loa_doc_id + '</a>'],
+        ['Submitted price', money(h.submitted.tender_price, h.submitted.currency)], ['Letter of Award', '<a href="/api/tenders/' + h.tender_id + '/documents/' + h.award.loa_doc_id + '?as=' + S.user + '">' + h.award.loa_doc_id + '</a>'],
         ['Awarded BOQ', 'Rev ' + h.boq.rev + ' · ' + h.boq.lines.length + ' lines'], ['Estimate', 'cost ' + money(h.estimate.totals.cost) + ' · tender price ' + money(h.estimate.totals.tender_price)],
         ['Vendor quotes used', h.vendor_quotes.length + ' (' + h.vendor_quotes.map((q) => company(q.vendor_id)).join(', ') + ')'], ['Documents', h.documents.length], ['Scope', esc(h.tender.scope.description)],
-        ['Expected start / duration', esc(h.tender.dates.expected_start || '–') + ' / ' + (h.tender.dates.duration_months || '–') + ' months'], ['Picked up by', h.consumed_by ? '<a href="#/p/' + esc(h.consumed_by) + '">' + esc(h.consumed_by) + '</a> on ' + esc((h.consumed_at || '').slice(0, 10)) : '<span class="muted">not yet: waiting for Project Management to open the project</span>']]
+        ['Expected start / duration', esc(h.tender.dates.expected_start || '–') + ' / ' + (h.tender.dates.duration_months || '–') + ' months'], ['Picked up by', h.status === 'consumed' ? (h.consumed_by ? (can('projects') ? '<a href="#/p/' + esc(h.consumed_by) + '">' + esc(h.consumed_by) + '</a>' : esc(h.consumed_by)) + ' on ' + esc((h.consumed_at || '').slice(0, 10)) : 'Project Management (no access after the award)') : '<span class="muted">not yet: waiting for Project Management to open the project</span>']]
         .map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('') + '</dl>';
   }
 
@@ -646,9 +665,9 @@
   async function viewHandoffs(view) {
     const list = await api('GET', '/api/handoffs/award');
     const isPM = me().department === 'PM';
-    view.innerHTML = '<div class="panel"><h1>Ready for Award</h1><p class="muted">Awarded tenders. Project Management opens each one as a project with one click ("We have an awarded project"); Procurement is then notified.' + (isPM ? '' : ' Switch "Acting as" to Project Management to open projects.') + '</p>' +
+    view.innerHTML = '<div class="panel"><h1>Ready for Award</h1><p class="muted">Awarded tenders. Project Management opens each one as a project with one click ("We have an awarded project"), then groups its items into packages.' + (isPM ? '' : ' Switch "Acting as" to Project Management to open projects.') + '</p>' +
       '<div class="tbl-wrap"><table style="margin-top:10px"><thead><tr><th>Tender</th><th>Name</th><th>Client</th><th class="num">Award value</th><th>Award date</th><th>Project</th></tr></thead><tbody>' +
-      (list.length ? list.map((h) => '<tr><td class="mono"><a href="#/t/' + h.tender_id + '/handoff">' + h.tender_id + '</a></td><td>' + esc(h.name) + '</td><td>' + esc(h.client) + '</td><td class="num">' + money(h.value, h.currency) + '</td><td>' + esc(h.date) + '</td><td>' +
+      (list.length ? list.map((h) => '<tr><td class="mono">' + (can('tenders') ? '<a href="#/t/' + h.tender_id + '/handoff">' + h.tender_id + '</a>' : h.tender_id) + '</td><td>' + esc(h.name) + '</td><td>' + esc(h.client) + '</td><td class="num">' + money(h.value, h.currency) + '</td><td>' + esc(h.date) + '</td><td>' +
         (h.project_id ? '<a class="mono" href="#/p/' + h.project_id + '">' + h.project_id + '</a>' : isPM ? '<button class="btn sm primary" data-open="' + h.tender_id + '">We have an awarded project</button>' : '<span class="badge s-submitted">waiting for PM</span>') + '</td></tr>').join('')
         : '<tr><td colspan="6" class="empty">Nothing awarded yet.</td></tr>') +
       '</tbody></table></div></div>';
@@ -657,9 +676,9 @@
       const h = list.find((x) => x.tender_id === tid);
       openForm({
         title: 'We have an awarded project', submitLabel: 'Open project',
-        intro: '<b>' + esc(h.name) + '</b> (' + tid + '), awarded ' + esc(h.date) + ' for ' + money(h.value, h.currency) + '.<br>Everything comes from the awarded tender: client, consultant, scope, award value, LOA, final BOQ with estimated costs, design estimate and documents. A project number is created and <b>Procurement is notified</b>.',
+        intro: '<b>' + esc(h.name) + '</b> (' + tid + '), awarded ' + esc(h.date) + ' for ' + money(h.value, h.currency) + '.<br>Everything comes from the awarded tender: client, consultant, scope, award value, LOA, final BOQ with estimated costs, design estimate and documents. A project number is created and you group the items into packages. Procurement sees the project once you release the packages.',
         fields: [],
-        onSubmit: async () => { const p = await api('POST', '/api/handoffs/award/' + tid + '/open'); location.hash = '#/p/' + p.id; return 'Project ' + p.id + ' opened. Procurement notified.'; },
+        onSubmit: async () => { const p = await api('POST', '/api/handoffs/award/' + tid + '/open'); location.hash = '#/p/' + p.id; return 'Project ' + p.id + ' opened. Next: group the items into packages.'; },
       });
     }));
   }
@@ -668,32 +687,32 @@
     const list = await api('GET', '/api/projects');
     const d = me().department;
     let mine = [];
-    if (d === 'PROC') mine = list.filter((p) => p.status === 'active' && p.step === 'procurement_ack').map((p) => [p, 'New awarded project: acknowledge']);
-    if (d === 'PROC') mine = mine.concat(list.filter((p) => p.status === 'active' && p.step === 'ready_for_rfq').map((p) => [p, 'Packages released (' + p.packages.packages + '): ready for RFQ']));
+    if (d === 'PROC') mine = list.filter((p) => p.status === 'active' && p.step === 'procurement_ack').map((p) => [p, 'Packages released (' + p.packages.packages + '): acknowledge'])
+      .concat(list.filter((p) => p.status === 'active' && p.step === 'ready_for_rfq').map((p) => [p, 'Ready for RFQ (Stage 4, next to build)']));
     if (d === 'PM') mine = list.filter((p) => p.status === 'active' && p.step === 'packaging').map((p) => [p, 'Group items into packages (' + p.packages.unassigned + ' item(s) without a package)']).concat(list.filter((p) => p.status === 'on_hold').map((p) => [p, 'On hold']));
-    view.innerHTML = '<div class="row"><div><h1>Projects</h1><p class="muted" style="margin:2px 0 0">Opened from awarded tenders (Stage 2 · Award), then packaged (Stage 3 · Package). Acting as <b>' + esc(me().name) + '</b>.</p></div></div>' +
+    view.innerHTML = '<div class="row"><div><h1>Projects</h1><p class="muted" style="margin:2px 0 0">' + ({ PROC: 'Projects whose packages Project Management has released.', TECH: 'Projects whose packages Project Management has released. Technical approval comes in Stage 4.', PC: 'All projects, read-only.' }[d] || 'Opened from awarded tenders (Stage 2 · Award), then packaged (Stage 3 · Package).') + ' Acting as <b>' + esc(me().name) + '</b>.</p></div></div>' +
       (mine.length ? '<div class="panel"><h2>Your work</h2><table style="margin-top:8px"><tbody>' + mine.map(([p, w]) => '<tr class="click" data-id="' + p.id + '"><td class="mono nowrap">' + p.id + '</td><td>' + esc(p.name) + '</td><td>' + esc(w) + '</td></tr>').join('') + '</tbody></table></div>' : '') +
       '<div class="panel tbl-wrap"><table><thead><tr><th>Project</th><th>Name</th><th>Client</th><th>Status</th><th>Step</th><th class="num">Contract value</th><th>Awarded</th><th>Procurement ack.</th><th>Tender</th></tr></thead><tbody>' +
-      (list.length ? list.slice().reverse().map((p) => '<tr class="click" data-id="' + p.id + '"><td class="mono">' + p.id + '</td><td>' + esc(p.name) + '</td><td>' + esc(p.client) + '</td><td>' + pBadge(p.status) + '</td><td class="nowrap">' + esc(p.step_label) + '</td><td class="num">' + money(p.contract_value, p.currency) + '</td><td>' + esc(p.award_date) + '</td><td>' + (p.procurement_ack ? esc(p.procurement_ack) : '<span class="badge a-reminder">pending</span>') + '</td><td class="mono">' + p.tender_id + '</td></tr>').join('')
-        : '<tr><td colspan="9" class="empty">No projects yet. Open one from <a href="#/handoffs">Ready for Award</a>.</td></tr>') + '</tbody></table></div>';
+      (list.length ? list.slice().reverse().map((p) => '<tr class="click" data-id="' + p.id + '"><td class="mono">' + p.id + '</td><td>' + esc(p.name) + '</td><td>' + esc(p.client) + '</td><td>' + pBadge(p.status) + '</td><td class="nowrap">' + esc(p.step_label) + '</td><td class="num">' + money(p.contract_value, p.currency) + '</td><td>' + esc(p.award_date) + '</td><td>' + (p.procurement_ack ? esc(p.procurement_ack) : p.step === 'procurement_ack' ? '<span class="badge a-reminder">pending</span>' : '<span class="muted">–</span>') + '</td><td class="mono">' + p.tender_id + '</td></tr>').join('')
+        : '<tr><td colspan="9" class="empty">' + (can('handoffs') ? 'No projects yet. Open one from <a href="#/handoffs">Ready for Award</a>.' : 'No projects for you yet: they appear when Project Management releases the packages.') + '</td></tr>') + '</tbody></table></div>';
     view.querySelectorAll('tr[data-id]').forEach((r) => (r.onclick = () => (location.hash = '#/p/' + r.dataset.id)));
   }
 
   const P_STEP_INFO = {
-    procurement_ack: {
-      needs: ['The project, opened by Project Management from the awarded tender (award value, LOA, final BOQ with estimated costs, design estimate, documents).'],
-      rules: ['Procurement only.', 'Procurement must acknowledge the new project; the project cannot move to Package before that.', 'Not possible while the project is on hold.'],
-      next: ['Packaging (Stage 3, Project Management).'],
-    },
     packaging: {
-      needs: ['Procurement acknowledgement.', 'The awarded item list (final BOQ revision) with estimated costs.'],
-      rules: ['Project Management only.', 'Each package is a category from the master list, used once per project.', 'Each item goes whole into exactly one package (no splitting).', 'All packages are released together, only when no item is left without a package.', 'Not possible while the project is on hold.'],
-      next: ['Release: packages get a revision (Rev 0 first time), are locked, and Procurement is notified.', 'Ready for RFQ (Stage 4, Procurement).'],
+      needs: ['The project, opened by Project Management from the awarded tender: award value, LOA, final BOQ with estimated costs, design estimate, documents.'],
+      rules: ['Project Management only.', 'Each package is a category from the master list, used once per project.', 'Each item goes whole into exactly one package (no splitting).', 'All packages are released together, only when no item is left without a package.', 'Procurement and Technical have no access to the project before release.', 'Not possible while the project is on hold.'],
+      next: ['Release: packages get a revision (Rev 0 first time) and are locked; Procurement and Technical get access.', 'Procurement acknowledgement.'],
+    },
+    procurement_ack: {
+      needs: ['All packages released by Project Management.'],
+      rules: ['Procurement only.', 'Procurement must acknowledge the released packages before the RFQ.', 'Project Management can still reopen packaging (reason + note).', 'Not possible while the project is on hold.'],
+      next: ['Ready for RFQ (Stage 4, Procurement).'],
     },
     ready_for_rfq: {
-      needs: ['All packages released by Project Management.'],
-      rules: ['Packages are locked.', 'Project Management can reopen packaging with a reason and note; Procurement is notified.', 'On the next release, a package whose items changed gets the next revision; an emptied package is kept as cancelled.'],
-      next: ['RFQ & evaluation (Stage 4, next to build): Procurement sends each package to vendors; technical approval (PM) and commercial evaluation (Procurement) run in parallel.'],
+      needs: ['Packages released and acknowledged by Procurement.'],
+      rules: ['Packages are locked.', 'Project Management can reopen packaging with a reason and note; Procurement and Technical are notified.', 'On the next release, a changed package gets the next revision; an emptied package is kept as cancelled; Procurement acknowledges again.'],
+      next: ['RFQ & evaluation (Stage 4, next to build): technical approval (PM) and commercial evaluation (Procurement) in parallel.'],
     },
   };
 
@@ -702,19 +721,19 @@
     const p = D.project;
     const B = D.baseline;
     tab = tab || 'overview';
-    const order = [['open', 'Open project', 'PM'], ['procurement_ack', 'Procurement acknowledgement', 'Procurement'], ['packaging', 'Packaging', 'PM'], ['ready_for_rfq', 'RFQ (Stage 4)', 'Procurement']];
-    const idx = { procurement_ack: 1, packaging: 2, ready_for_rfq: 3 }[p.step];
+    const order = [['open', 'Open project', 'PM'], ['packaging', 'Packaging', 'PM'], ['procurement_ack', 'Procurement acknowledgement', 'Procurement'], ['ready_for_rfq', 'RFQ (Stage 4)', 'Procurement']];
+    const idx = { packaging: 1, procurement_ack: 2, ready_for_rfq: 3 }[p.step];
     const PK = D.packages;
     const banners = [];
     if (p.status === 'on_hold') banners.push('<div class="alert hold"><b>On hold</b> since ' + esc(p.hold.since) + ': ' + esc(reasonLabel('project_hold', p.hold.reason_code)) + ': ' + esc(p.hold.note) + '</div>');
     if (p.status === 'closed') banners.push('<div class="alert closed"><b>Closed</b> on ' + esc(p.close.date) + ': ' + esc(reasonLabel('project_close', p.close.reason_code)) + ': ' + esc(p.close.note) + '. Closed is final.</div>');
-    if (p.step === 'procurement_ack' && p.status === 'active') banners.push('<div class="alert reminder">Waiting for <b>Procurement</b> to acknowledge this new project.</div>');
+    if (p.step === 'procurement_ack' && p.status === 'active') banners.push('<div class="alert reminder">' + PK.current.length + ' package(s) released on ' + esc(PK.released_at.slice(0, 10)) + ' (release ' + PK.release_no + '). Waiting for <b>Procurement</b> to acknowledge.</div>');
     if (p.step === 'packaging' && p.status === 'active') banners.push('<div class="alert reminder"><b>Packaging</b> by Project Management: ' + PK.current.length + ' package(s), <b>' + PK.unassigned.length + '</b> item(s) without a package.' + (PK.reopen ? ' Reopened: ' + esc(reasonLabel('package_reopen', PK.reopen.reason_code)) + ': ' + esc(PK.reopen.note) : '') + '</div>');
     if (p.step === 'ready_for_rfq' && p.status === 'active') banners.push('<div class="alert awarded">' + PK.current.length + ' package(s) released on ' + esc(PK.released_at.slice(0, 10)) + ' (release ' + PK.release_no + '). <b>Ready for RFQ</b> (Stage 4, Procurement: next to build).</div>');
 
     const tabs = [['overview', 'Overview'], ['items', 'Items (' + p.items.length + ')']].concat(PK ? [['packages', 'Packages (' + PK.current.length + ')']] : []).concat([ ['documents', 'Documents (' + B.documents.length + ')'], ['history', 'History (' + D.history.length + ')']]);
     view.innerHTML =
-      '<div class="panel thead"><div class="row"><div><div class="mono muted">' + p.id + ' · ' + esc(company(p.client_id)) + ' · from <a href="#/t/' + p.tender_id + '">' + p.tender_id + '</a></div><h1>' + esc(p.name) + '</h1></div><span class="sp"></span>' + pBadge(p.status) + '</div>' +
+      '<div class="panel thead"><div class="row"><div><div class="mono muted">' + p.id + ' · ' + esc(company(p.client_id)) + ' · from ' + (can('tenders') ? '<a href="#/t/' + p.tender_id + '">' + p.tender_id + '</a>' : p.tender_id) + '</div><h1>' + esc(p.name) + '</h1></div><span class="sp"></span>' + pBadge(p.status) + '</div>' +
       '<div class="steps">' + order.map(([k, l, who], i) => '<div class="step ' + (i < idx ? 'done' : i === idx && p.status === 'active' && k !== 'ready_for_rfq' ? 'on' : '') + '"><span class="muted small">' + (i + 1) + ' · ' + who + '</span><b>' + esc(l) + '</b></div>').join('') + '</div></div>' +
       banners.join('') + '<div class="actions" id="acts"></div>' +
       '<div><div class="tabs">' + tabs.map(([k, l]) => '<button class="tab' + (k === tab ? ' on' : '') + '" data-tab="' + k + '">' + esc(l) + '</button>').join('') + '</div><div class="panel" style="border-top-left-radius:0" id="tabbody"></div></div>';
@@ -723,9 +742,9 @@
     // actions
     const pact = (action, data) => api('POST', '/api/projects/' + id + '/actions/' + action, data || {});
     const defs = [
-      ['acknowledge', 'Acknowledge new project', true, () => confirmRun('Acknowledge the new project?', 'Procurement confirms it received <b>' + esc(p.name) + '</b>. The project becomes ready for Package.', () => pact('acknowledge'), 'Acknowledged.')],
-      ['release_packages', 'Release all packages →', true, () => confirmRun('Release all packages?', PK.current.length + ' package(s): ' + PK.current.map((c) => esc(c.name)).join(', ') + '.<br>Packages are locked and <b>Procurement is notified</b>. ' + (PK.release_no ? 'Packages whose items changed get the next revision.' : 'First release: Rev 0.'), () => pact('release_packages'), 'Packages released. Procurement notified.')],
-      ['reopen_packages', 'Reopen packaging', false, () => dlgSimple('Reopen packaging', 'Packages become editable again. Procurement is notified. Reason and note are mandatory.', [{ name: 'reason_code', label: 'Reason', type: 'select', required: true, options: M().reasons.package_reopen.map((r) => [r.code, r.label]) }, { name: 'note', label: 'Note', type: 'textarea', required: true }], (v) => pact('reopen_packages', v), 'Packaging reopened.')],
+      ['acknowledge', 'Acknowledge packages', true, () => confirmRun('Acknowledge the released packages?', 'Procurement confirms it received the ' + PK.current.length + ' package(s) of <b>' + esc(p.name) + '</b> (release ' + PK.release_no + '). The project becomes Ready for RFQ.', () => pact('acknowledge'), 'Acknowledged.')],
+      ['release_packages', 'Release all packages →', true, () => confirmRun('Release all packages?', PK.current.length + ' package(s): ' + PK.current.map((c) => esc(c.name)).join(', ') + '.<br>Packages are locked; <b>Procurement and Technical</b> get access and Procurement must acknowledge. ' + (PK.release_no ? 'Packages whose items changed get the next revision.' : 'First release: Rev 0.'), () => pact('release_packages'), 'Packages released. Procurement notified.')],
+      ['reopen_packages', 'Reopen packaging', false, () => dlgSimple('Reopen packaging', 'Packages become editable again. Procurement and Technical are notified. Reason and note are mandatory.', [{ name: 'reason_code', label: 'Reason', type: 'select', required: true, options: M().reasons.package_reopen.map((r) => [r.code, r.label]) }, { name: 'note', label: 'Note', type: 'textarea', required: true }], (v) => pact('reopen_packages', v), 'Packaging reopened.')],
       ['resume', 'Resume', true, () => dlgSimple('Resume project', 'On hold because: <b>' + esc(reasonLabel('project_hold', p.hold.reason_code)) + '</b>. The project returns to where it was.', [{ name: 'note', label: 'Resume note', type: 'textarea', required: true }], (v) => pact('resume', v), 'Project resumed.')],
       ['hold', 'Put on hold', false, () => dlgSimple('Put project on hold', 'Reason and note are mandatory.', [{ name: 'reason_code', label: 'Reason', type: 'select', required: true, options: M().reasons.project_hold.map((r) => [r.code, r.label]) }, { name: 'note', label: 'Note', type: 'textarea', required: true }], (v) => pact('hold', v), 'Project on hold.')],
       ['close', 'Close project', false, () => dlgSimple('Close project', '<b>Closed is final.</b> Reason and note are mandatory.', [{ name: 'reason_code', label: 'Reason', type: 'select', required: true, options: M().reasons.project_close.map((r) => [r.code, r.label]) }, { name: 'note', label: 'Note', type: 'textarea', required: true }], (v) => pact('close', v), 'Project closed.')],
@@ -745,22 +764,22 @@
       packagesTab(el, p, PK, D.actions.includes('save_packages'), pact);
     } else if (tab === 'documents') {
       el.innerHTML = '<p class="small muted" style="margin-top:0">Documents from the tender (read-only).</p><div class="tbl-wrap"><table><thead><tr><th>Doc</th><th>Type</th><th>Name</th></tr></thead><tbody>' +
-        B.documents.map((d) => '<tr><td class="mono">' + d.id + '</td><td>' + esc(d.type) + '</td><td><a href="/api/tenders/' + p.tender_id + '/documents/' + d.id + '">' + esc(d.name) + '</a></td></tr>').join('') + '</tbody></table></div>';
+        B.documents.map((d) => '<tr><td class="mono">' + d.id + '</td><td>' + esc(d.type) + '</td><td><a href="/api/tenders/' + p.tender_id + '/documents/' + d.id + '?as=' + S.user + '">' + esc(d.name) + '</a></td></tr>').join('') + '</tbody></table></div>';
     } else if (tab === 'history') {
       const pd = (e) => ({
-        project_opened: 'Project opened from ' + e.tender_id + ' (contract ' + money(e.contract_value, e.currency) + '). Procurement notified.',
-        procurement_acknowledged: 'Procurement acknowledged the project. Packaging can start.',
+        project_opened: 'Project opened from ' + e.tender_id + ' (contract ' + money(e.contract_value, e.currency) + ').',
+        procurement_acknowledged: 'Procurement acknowledged the released packages' + (e.release_no ? ' (release ' + e.release_no + ')' : '') + '. Ready for RFQ.',
         packages_saved: e.changes && 'Packages updated: ' + e.changes.map((c) => 'item ' + c.item_no + ' ' + (c.from ? pkgName(c.from) : '(none)') + ' → ' + (c.to ? pkgName(c.to) : '(none)')).join('; ') + '.',
-        packages_released: e.packages && 'Release ' + e.release_no + ': ' + e.packages.map((x) => pkgName(x.code) + (x.change === 'cancelled' ? ' cancelled' : ' Rev ' + x.rev + ' (' + x.change + ', ' + x.items + ' item(s))')).join('; ') + '. Procurement notified.',
-        packages_reopened: 'Packaging reopened: ' + reasonLabel('package_reopen', e.reason_code) + ': ' + e.note + '. Procurement notified.',
+        packages_released: e.packages && 'Release ' + e.release_no + ': ' + e.packages.map((x) => pkgName(x.code) + (x.change === 'cancelled' ? ' cancelled' : ' Rev ' + x.rev + ' (' + x.change + ', ' + x.items + ' item(s))')).join('; ') + '. Procurement and Technical notified.',
+        packages_reopened: 'Packaging reopened: ' + reasonLabel('package_reopen', e.reason_code) + ': ' + e.note + '. Procurement and Technical notified.',
       }[e.action] || (e.action === 'status_changed' ? (e.to === 'on_hold' ? 'On hold: ' + reasonLabel('project_hold', e.reason_code) + ': ' + e.note : e.to === 'closed' ? 'Closed: ' + reasonLabel('project_close', e.reason_code) + ': ' + e.note : 'Resumed after ' + e.hold_days + ' day(s): ' + e.note) : e.action));
       el.innerHTML = '<ul class="hist">' + D.history.map((e) => '<li><span class="mono muted">' + esc(fmtTime(e.at)) + '</span> · <b>' + esc(userName(e.by)) + '</b><br>' + esc(pd(e)) + '</li>').join('') + '</ul>';
     } else {
       const info = P_STEP_INFO[p.step];
       el.innerHTML = '<h2>Current step: ' + esc(M().project_steps[p.step]) + '</h2><div class="three" style="margin-top:10px"><div><h3>Needs from previous step</h3>' + li(info.needs) + '</div><div><h3>Constraints</h3>' + li(info.rules) + '</div><div><h3>Next step</h3>' + li(info.next) + '</div></div>' +
         '<h2 style="margin-top:20px">Project</h2><dl class="kv" style="margin-top:10px">' +
-        [['Project number', '<span class="mono">' + p.id + '</span>'], ['Tender', '<a href="#/t/' + p.tender_id + '">' + p.tender_id + '</a>'], ['Client', esc(company(p.client_id))], ["Client's reference", esc(p.client_ref)], ['Consultant', esc(company(p.consultant_id))],
-          ['Contract value', '<b>' + money(p.contract.value, p.contract.currency) + '</b>'], ['Award date', esc(p.contract.award_date)], ['Letter of Award', '<a href="/api/tenders/' + p.tender_id + '/documents/' + p.contract.loa_doc_id + '">' + p.contract.loa_doc_id + '</a>'],
+        [['Project number', '<span class="mono">' + p.id + '</span>'], ['Tender', can('tenders') ? '<a href="#/t/' + p.tender_id + '">' + p.tender_id + '</a>' : p.tender_id], ['Client', esc(company(p.client_id))], ["Client's reference", esc(p.client_ref)], ['Consultant', esc(company(p.consultant_id))],
+          ['Contract value', '<b>' + money(p.contract.value, p.contract.currency) + '</b>'], ['Award date', esc(p.contract.award_date)], ['Letter of Award', '<a href="/api/tenders/' + p.tender_id + '/documents/' + p.contract.loa_doc_id + '?as=' + S.user + '">' + p.contract.loa_doc_id + '</a>'],
           ['Awarded BOQ', 'Rev ' + p.contract.boq_rev + ' · ' + p.items.length + ' items'], ['Estimated cost', money(p.estimate_totals.cost, p.currency) + (p.design ? ' (incl. design ' + money(p.design.total) + ')' : '')], ['Budget', '<span class="muted">to be decided with Project Control</span>'],
           ['Scope', esc(p.scope.description)], ['Disciplines', p.scope.disciplines.map((x) => '<span class="pill">' + esc(label('disciplines', x)) + '</span>').join(' ')], ['Opened', esc(fmtTime(p.created_at))], ['Procurement ack.', p.procurement_ack ? esc(fmtTime(p.procurement_ack.at)) : '<span class="muted">pending</span>']]
           .map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('') + '</dl>';
@@ -832,6 +851,7 @@
     if (!M().users.some((u) => u.id === S.user)) S.user = M().users[0].id;
     renderUserPicker();
     renderStagebar();
+    await loadMe();
     window.addEventListener('hashchange', () => { S.boqView = null; route(); });
     route();
   }

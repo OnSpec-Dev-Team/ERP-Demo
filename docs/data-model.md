@@ -173,10 +173,10 @@ When PM opens the project, the handoff gets `status: "consumed"`, `consumed_by: 
   "design": { "lines": [ … ], "total": 75000 },
   "estimate_totals": { … },
   "budget": null,
-  "stage": "award | package", "step": "procurement_ack | packaging | ready_for_rfq",
+  "stage": "package", "step": "packaging | procurement_ack | ready_for_rfq",
   "status": "active | on_hold | closed | completed",
   "hold": null, "close": null,
-  "procurement_ack": { "at": "…", "by": "PROC" },
+  "procurement_ack": { "at": "…", "by": "PROC", "release_no": 2 },
   "created_at": "…", "created_by": "PM", "updated_at": "…"
 }
 ```
@@ -188,7 +188,7 @@ Project history actions: `project_opened, procurement_acknowledged, packages_sav
 ---
 
 ## `projects/<PRJ>/packages.json` (Stage 3)
-Created when Procurement acknowledges the project.
+Created when PM opens the project.
 ```json
 {
   "schema": 1, "project_id": "PRJ-2601", "release_no": 2,
