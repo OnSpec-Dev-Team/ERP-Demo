@@ -669,8 +669,9 @@
     const d = me().department;
     let mine = [];
     if (d === 'PROC') mine = list.filter((p) => p.status === 'active' && p.step === 'procurement_ack').map((p) => [p, 'New awarded project: acknowledge']);
-    if (d === 'PM') mine = list.filter((p) => p.status === 'on_hold').map((p) => [p, 'On hold']);
-    view.innerHTML = '<div class="row"><div><h1>Projects</h1><p class="muted" style="margin:2px 0 0">Opened from awarded tenders (Stage 2 · Award). Acting as <b>' + esc(me().name) + '</b>.</p></div></div>' +
+    if (d === 'PROC') mine = mine.concat(list.filter((p) => p.status === 'active' && p.step === 'ready_for_rfq').map((p) => [p, 'Packages released (' + p.packages.packages + '): ready for RFQ']));
+    if (d === 'PM') mine = list.filter((p) => p.status === 'active' && p.step === 'packaging').map((p) => [p, 'Group items into packages (' + p.packages.unassigned + ' item(s) without a package)']).concat(list.filter((p) => p.status === 'on_hold').map((p) => [p, 'On hold']));
+    view.innerHTML = '<div class="row"><div><h1>Projects</h1><p class="muted" style="margin:2px 0 0">Opened from awarded tenders (Stage 2 · Award), then packaged (Stage 3 · Package). Acting as <b>' + esc(me().name) + '</b>.</p></div></div>' +
       (mine.length ? '<div class="panel"><h2>Your work</h2><table style="margin-top:8px"><tbody>' + mine.map(([p, w]) => '<tr class="click" data-id="' + p.id + '"><td class="mono nowrap">' + p.id + '</td><td>' + esc(p.name) + '</td><td>' + esc(w) + '</td></tr>').join('') + '</tbody></table></div>' : '') +
       '<div class="panel tbl-wrap"><table><thead><tr><th>Project</th><th>Name</th><th>Client</th><th>Status</th><th>Step</th><th class="num">Contract value</th><th>Awarded</th><th>Procurement ack.</th><th>Tender</th></tr></thead><tbody>' +
       (list.length ? list.slice().reverse().map((p) => '<tr class="click" data-id="' + p.id + '"><td class="mono">' + p.id + '</td><td>' + esc(p.name) + '</td><td>' + esc(p.client) + '</td><td>' + pBadge(p.status) + '</td><td class="nowrap">' + esc(p.step_label) + '</td><td class="num">' + money(p.contract_value, p.currency) + '</td><td>' + esc(p.award_date) + '</td><td>' + (p.procurement_ack ? esc(p.procurement_ack) : '<span class="badge a-reminder">pending</span>') + '</td><td class="mono">' + p.tender_id + '</td></tr>').join('')
@@ -682,12 +683,17 @@
     procurement_ack: {
       needs: ['The project, opened by Project Management from the awarded tender (award value, LOA, final BOQ with estimated costs, design estimate, documents).'],
       rules: ['Procurement only.', 'Procurement must acknowledge the new project; the project cannot move to Package before that.', 'Not possible while the project is on hold.'],
-      next: ['Ready for Package (Stage 3, Project Management).'],
+      next: ['Packaging (Stage 3, Project Management).'],
     },
-    ready_for_package: {
-      needs: ['Procurement acknowledgement.'],
-      rules: ['Package is the next stage to build: PM (with Technical) cuts the item list into packages.'],
-      next: ['Package (Stage 3).'],
+    packaging: {
+      needs: ['Procurement acknowledgement.', 'The awarded item list (final BOQ revision) with estimated costs.'],
+      rules: ['Project Management only.', 'Each package is a category from the master list, used once per project.', 'Each item goes whole into exactly one package (no splitting).', 'All packages are released together, only when no item is left without a package.', 'Not possible while the project is on hold.'],
+      next: ['Release: packages get a revision (Rev 0 first time), are locked, and Procurement is notified.', 'Ready for RFQ (Stage 4, Procurement).'],
+    },
+    ready_for_rfq: {
+      needs: ['All packages released by Project Management.'],
+      rules: ['Packages are locked.', 'Project Management can reopen packaging with a reason and note; Procurement is notified.', 'On the next release, a package whose items changed gets the next revision; an emptied package is kept as cancelled.'],
+      next: ['RFQ & evaluation (Stage 4, next to build): Procurement sends each package to vendors; technical approval (PM) and commercial evaluation (Procurement) run in parallel.'],
     },
   };
 
@@ -696,18 +702,20 @@
     const p = D.project;
     const B = D.baseline;
     tab = tab || 'overview';
-    const order = [['open', 'Open project', 'PM'], ['procurement_ack', 'Procurement acknowledgement', 'Procurement'], ['ready_for_package', 'Package (Stage 3)', 'PM']];
-    const idx = p.step === 'procurement_ack' ? 1 : 2;
+    const order = [['open', 'Open project', 'PM'], ['procurement_ack', 'Procurement acknowledgement', 'Procurement'], ['packaging', 'Packaging', 'PM'], ['ready_for_rfq', 'RFQ (Stage 4)', 'Procurement']];
+    const idx = { procurement_ack: 1, packaging: 2, ready_for_rfq: 3 }[p.step];
+    const PK = D.packages;
     const banners = [];
     if (p.status === 'on_hold') banners.push('<div class="alert hold"><b>On hold</b> since ' + esc(p.hold.since) + ': ' + esc(reasonLabel('project_hold', p.hold.reason_code)) + ': ' + esc(p.hold.note) + '</div>');
     if (p.status === 'closed') banners.push('<div class="alert closed"><b>Closed</b> on ' + esc(p.close.date) + ': ' + esc(reasonLabel('project_close', p.close.reason_code)) + ': ' + esc(p.close.note) + '. Closed is final.</div>');
     if (p.step === 'procurement_ack' && p.status === 'active') banners.push('<div class="alert reminder">Waiting for <b>Procurement</b> to acknowledge this new project.</div>');
-    if (p.step === 'ready_for_package' && p.status === 'active') banners.push('<div class="alert awarded">Procurement acknowledged on ' + esc(p.procurement_ack.at.slice(0, 10)) + '. <b>Ready for Package</b> (Stage 3, next to build).</div>');
+    if (p.step === 'packaging' && p.status === 'active') banners.push('<div class="alert reminder"><b>Packaging</b> by Project Management: ' + PK.current.length + ' package(s), <b>' + PK.unassigned.length + '</b> item(s) without a package.' + (PK.reopen ? ' Reopened: ' + esc(reasonLabel('package_reopen', PK.reopen.reason_code)) + ': ' + esc(PK.reopen.note) : '') + '</div>');
+    if (p.step === 'ready_for_rfq' && p.status === 'active') banners.push('<div class="alert awarded">' + PK.current.length + ' package(s) released on ' + esc(PK.released_at.slice(0, 10)) + ' (release ' + PK.release_no + '). <b>Ready for RFQ</b> (Stage 4, Procurement: next to build).</div>');
 
-    const tabs = [['overview', 'Overview'], ['items', 'Items (' + p.items.length + ')'], ['documents', 'Documents (' + B.documents.length + ')'], ['history', 'History (' + D.history.length + ')']];
+    const tabs = [['overview', 'Overview'], ['items', 'Items (' + p.items.length + ')']].concat(PK ? [['packages', 'Packages (' + PK.current.length + ')']] : []).concat([ ['documents', 'Documents (' + B.documents.length + ')'], ['history', 'History (' + D.history.length + ')']]);
     view.innerHTML =
       '<div class="panel thead"><div class="row"><div><div class="mono muted">' + p.id + ' · ' + esc(company(p.client_id)) + ' · from <a href="#/t/' + p.tender_id + '">' + p.tender_id + '</a></div><h1>' + esc(p.name) + '</h1></div><span class="sp"></span>' + pBadge(p.status) + '</div>' +
-      '<div class="steps">' + order.map(([k, l, who], i) => '<div class="step ' + (i < idx ? 'done' : i === idx && p.status === 'active' && k !== 'ready_for_package' ? 'on' : '') + '"><span class="muted small">' + (i + 1) + ' · ' + who + '</span><b>' + esc(l) + '</b></div>').join('') + '</div></div>' +
+      '<div class="steps">' + order.map(([k, l, who], i) => '<div class="step ' + (i < idx ? 'done' : i === idx && p.status === 'active' && k !== 'ready_for_rfq' ? 'on' : '') + '"><span class="muted small">' + (i + 1) + ' · ' + who + '</span><b>' + esc(l) + '</b></div>').join('') + '</div></div>' +
       banners.join('') + '<div class="actions" id="acts"></div>' +
       '<div><div class="tabs">' + tabs.map(([k, l]) => '<button class="tab' + (k === tab ? ' on' : '') + '" data-tab="' + k + '">' + esc(l) + '</button>').join('') + '</div><div class="panel" style="border-top-left-radius:0" id="tabbody"></div></div>';
     view.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => (location.hash = '#/p/' + id + '/' + b.dataset.tab)));
@@ -716,11 +724,14 @@
     const pact = (action, data) => api('POST', '/api/projects/' + id + '/actions/' + action, data || {});
     const defs = [
       ['acknowledge', 'Acknowledge new project', true, () => confirmRun('Acknowledge the new project?', 'Procurement confirms it received <b>' + esc(p.name) + '</b>. The project becomes ready for Package.', () => pact('acknowledge'), 'Acknowledged.')],
+      ['release_packages', 'Release all packages →', true, () => confirmRun('Release all packages?', PK.current.length + ' package(s): ' + PK.current.map((c) => esc(c.name)).join(', ') + '.<br>Packages are locked and <b>Procurement is notified</b>. ' + (PK.release_no ? 'Packages whose items changed get the next revision.' : 'First release: Rev 0.'), () => pact('release_packages'), 'Packages released. Procurement notified.')],
+      ['reopen_packages', 'Reopen packaging', false, () => dlgSimple('Reopen packaging', 'Packages become editable again. Procurement is notified. Reason and note are mandatory.', [{ name: 'reason_code', label: 'Reason', type: 'select', required: true, options: M().reasons.package_reopen.map((r) => [r.code, r.label]) }, { name: 'note', label: 'Note', type: 'textarea', required: true }], (v) => pact('reopen_packages', v), 'Packaging reopened.')],
       ['resume', 'Resume', true, () => dlgSimple('Resume project', 'On hold because: <b>' + esc(reasonLabel('project_hold', p.hold.reason_code)) + '</b>. The project returns to where it was.', [{ name: 'note', label: 'Resume note', type: 'textarea', required: true }], (v) => pact('resume', v), 'Project resumed.')],
       ['hold', 'Put on hold', false, () => dlgSimple('Put project on hold', 'Reason and note are mandatory.', [{ name: 'reason_code', label: 'Reason', type: 'select', required: true, options: M().reasons.project_hold.map((r) => [r.code, r.label]) }, { name: 'note', label: 'Note', type: 'textarea', required: true }], (v) => pact('hold', v), 'Project on hold.')],
       ['close', 'Close project', false, () => dlgSimple('Close project', '<b>Closed is final.</b> Reason and note are mandatory.', [{ name: 'reason_code', label: 'Reason', type: 'select', required: true, options: M().reasons.project_close.map((r) => [r.code, r.label]) }, { name: 'note', label: 'Note', type: 'textarea', required: true }], (v) => pact('close', v), 'Project closed.')],
     ].filter(([k]) => D.actions.includes(k));
     const box = $('#acts');
+    if (D.actions.includes('save_packages') && tab !== 'packages') defs.unshift(['save_packages', 'Group items into packages', true, () => (location.hash = '#/p/' + id + '/packages')]);
     box.innerHTML = defs.length ? defs.map(([k, l, pr], i) => '<button class="btn' + (pr ? ' primary' : '') + (k === 'close' ? ' danger' : '') + '" data-i="' + i + '">' + esc(l) + '</button>').join('') : '<span class="muted small">No actions for ' + esc(me().name) + ' on this project now.</span>';
     box.querySelectorAll('[data-i]').forEach((b) => (b.onclick = defs[b.dataset.i][3]));
 
@@ -730,13 +741,18 @@
       el.innerHTML = '<p class="small muted" style="margin-top:0">Awarded BOQ Rev ' + p.contract.boq_rev + ' with the estimated cost from the tender. Budget: to be decided with Project Control.</p><div class="tbl-wrap"><table><thead><tr><th>Item</th><th>Description</th><th>Discipline</th><th class="num">Qty</th><th>Unit</th><th class="num">Est. unit cost</th><th class="num">Est. total</th></tr></thead><tbody>' +
         p.items.map((l) => '<tr><td class="mono">' + esc(l.item_no) + '</td><td>' + esc(l.description) + '</td><td>' + esc(label('disciplines', l.discipline)) + '</td><td class="num">' + qtyFmt(l.qty) + '</td><td>' + esc(l.unit) + '</td><td class="num">' + money(l.est_unit_cost) + '</td><td class="num">' + money(l.est_total_cost) + '</td></tr>').join('') +
         '</tbody><tfoot><tr><td colspan="6">Items</td><td class="num">' + money(p.estimate_totals.items_cost) + '</td></tr>' + (p.design ? '<tr><td colspan="6">Engineering design (' + p.design.lines.length + ' line(s))</td><td class="num">' + money(p.design.total) + '</td></tr>' : '') + '<tr><td colspan="6">Estimated cost</td><td class="num">' + money(p.estimate_totals.cost, p.currency) + '</td></tr></tfoot></table></div>';
+    } else if (tab === 'packages' && PK) {
+      packagesTab(el, p, PK, D.actions.includes('save_packages'), pact);
     } else if (tab === 'documents') {
       el.innerHTML = '<p class="small muted" style="margin-top:0">Documents from the tender (read-only).</p><div class="tbl-wrap"><table><thead><tr><th>Doc</th><th>Type</th><th>Name</th></tr></thead><tbody>' +
         B.documents.map((d) => '<tr><td class="mono">' + d.id + '</td><td>' + esc(d.type) + '</td><td><a href="/api/tenders/' + p.tender_id + '/documents/' + d.id + '">' + esc(d.name) + '</a></td></tr>').join('') + '</tbody></table></div>';
     } else if (tab === 'history') {
       const pd = (e) => ({
         project_opened: 'Project opened from ' + e.tender_id + ' (contract ' + money(e.contract_value, e.currency) + '). Procurement notified.',
-        procurement_acknowledged: 'Procurement acknowledged the project. Ready for Package.',
+        procurement_acknowledged: 'Procurement acknowledged the project. Packaging can start.',
+        packages_saved: e.changes && 'Packages updated: ' + e.changes.map((c) => 'item ' + c.item_no + ' ' + (c.from ? pkgName(c.from) : '(none)') + ' → ' + (c.to ? pkgName(c.to) : '(none)')).join('; ') + '.',
+        packages_released: e.packages && 'Release ' + e.release_no + ': ' + e.packages.map((x) => pkgName(x.code) + (x.change === 'cancelled' ? ' cancelled' : ' Rev ' + x.rev + ' (' + x.change + ', ' + x.items + ' item(s))')).join('; ') + '. Procurement notified.',
+        packages_reopened: 'Packaging reopened: ' + reasonLabel('package_reopen', e.reason_code) + ': ' + e.note + '. Procurement notified.',
       }[e.action] || (e.action === 'status_changed' ? (e.to === 'on_hold' ? 'On hold: ' + reasonLabel('project_hold', e.reason_code) + ': ' + e.note : e.to === 'closed' ? 'Closed: ' + reasonLabel('project_close', e.reason_code) + ': ' + e.note : 'Resumed after ' + e.hold_days + ' day(s): ' + e.note) : e.action));
       el.innerHTML = '<ul class="hist">' + D.history.map((e) => '<li><span class="mono muted">' + esc(fmtTime(e.at)) + '</span> · <b>' + esc(userName(e.by)) + '</b><br>' + esc(pd(e)) + '</li>').join('') + '</ul>';
     } else {
@@ -749,6 +765,47 @@
           ['Scope', esc(p.scope.description)], ['Disciplines', p.scope.disciplines.map((x) => '<span class="pill">' + esc(label('disciplines', x)) + '</span>').join(' ')], ['Opened', esc(fmtTime(p.created_at))], ['Procurement ack.', p.procurement_ack ? esc(fmtTime(p.procurement_ack.at)) : '<span class="muted">pending</span>']]
           .map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('') + '</dl>';
     }
+  }
+
+  function pkgName(code) { return label('package_categories', code); }
+
+  // Stage 3: one row per awarded item with its package; PM picks the package from the master list.
+  function packagesTab(el, p, PK, editable, pact) {
+    const cats = M().package_categories;
+    const byLine = new Map(p.items.map((l) => [l.line_id, l]));
+    const relMap = new Map((PK.released || []).map((r) => [r.code, r]));
+    const state = (c) => {
+      const r = relMap.get(c.code);
+      if (!r || r.cancelled) return PK.release_no ? '<span class="badge a-reminder">new</span>' : '<span class="muted">not released</span>';
+      const same = r.items.length === c.items.length && r.items.every((x) => c.items.includes(x));
+      return 'Rev ' + r.rev + (same ? '' : ' <span class="badge a-reminder">changed: next release Rev ' + (r.rev + 1) + '</span>');
+    };
+    const cancelled = (PK.released || []).filter((r) => r.cancelled);
+    el.innerHTML = '<p class="small muted" style="margin-top:0">A package is a group of awarded items bought together. Package names come from the master list; each is used once per project and each item goes whole into one package. Files: <span class="mono">projects/' + p.id + '/packages.json</span>.</p>' +
+      '<h2>Packages</h2><div class="tbl-wrap"><table style="margin-top:8px"><thead><tr><th>Package</th><th>Name</th><th class="num">Items</th><th class="num">Est. cost</th><th>Revision</th></tr></thead><tbody>' +
+      (PK.current.length ? PK.current.map((c) => '<tr><td class="mono">' + esc(c.id) + '</td><td>' + esc(c.name) + '</td><td class="num">' + c.items.length + '</td><td class="num">' + money(c.est_cost) + '</td><td>' + state(c) + '</td></tr>').join('') : '<tr><td colspan="5" class="empty">No packages yet.</td></tr>') +
+      cancelled.map((r) => '<tr class="muted"><td class="mono">' + esc(p.id + '-' + r.code) + '</td><td>' + esc(r.name) + '</td><td class="num">0</td><td></td><td>Rev ' + r.rev + ' · cancelled</td></tr>').join('') +
+      '</tbody><tfoot><tr><td colspan="2">Items without a package</td><td class="num">' + PK.unassigned.length + '</td><td class="num">' + money(PK.unassigned.reduce((s, x) => s + (byLine.get(x).est_total_cost || 0), 0)) + '</td><td></td></tr></tfoot></table></div>' +
+      '<h2 style="margin-top:18px">Items</h2>' + (editable ? '<div class="row" style="gap:8px;margin:8px 0"><span class="small">Selected items →</span><select id="bulk"><option value="">choose package…</option>' + cats.map((c) => '<option value="' + c.code + '">' + esc(c.label) + '</option>').join('') + '<option value="-">(no package)</option></select><button class="btn sm" id="bulkgo">Apply</button><span class="sp"></span><button class="btn primary" id="pksave">Save packages</button></div>' : '') +
+      '<div class="tbl-wrap"><table><thead><tr>' + (editable ? '<th><input type="checkbox" id="all"></th>' : '') + '<th>Item</th><th>Description</th><th>Discipline</th><th class="num">Qty</th><th>Unit</th><th class="num">Est. total</th><th>Package</th></tr></thead><tbody>' +
+      p.items.map((l) => { const code = PK.assign[l.line_id] || ''; return '<tr>' + (editable ? '<td><input type="checkbox" data-sel="' + l.line_id + '"></td>' : '') + '<td class="mono">' + esc(l.item_no) + '</td><td>' + esc(l.description) + '</td><td>' + esc(label('disciplines', l.discipline)) + '</td><td class="num">' + qtyFmt(l.qty) + '</td><td>' + esc(l.unit) + '</td><td class="num">' + money(l.est_total_cost) + '</td><td>' +
+        (editable ? '<select data-line="' + l.line_id + '"><option value="">(no package)</option>' + cats.map((c) => '<option value="' + c.code + '"' + (c.code === code ? ' selected' : '') + '>' + esc(c.label) + '</option>').join('') + '</select>' : code ? esc(pkgName(code)) : '<span class="badge a-reminder">none</span>') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+    if (!editable) return;
+    const sels = [...el.querySelectorAll('select[data-line]')];
+    $('#all').onchange = (e) => el.querySelectorAll('[data-sel]').forEach((c) => (c.checked = e.target.checked));
+    $('#bulkgo').onclick = () => {
+      const v = $('#bulk').value;
+      if (!v) return toast('Choose a package first.', true);
+      const picked = [...el.querySelectorAll('[data-sel]:checked')].map((c) => c.dataset.sel);
+      if (!picked.length) return toast('Tick the items first.', true);
+      sels.forEach((s) => { if (picked.includes(s.dataset.line)) s.value = v === '-' ? '' : v; });
+    };
+    $('#pksave').onclick = async () => {
+      const assign = {};
+      sels.forEach((s) => { if ((PK.assign[s.dataset.line] || '') !== s.value) assign[s.dataset.line] = s.value; });
+      if (!Object.keys(assign).length) return toast('No changes to save.');
+      try { await pact('save_packages', { assign }); toast('Packages saved.'); route(); } catch (e) { toast(e.message, true); }
+    };
   }
 
   function viewCycle(view) {

@@ -1,27 +1,21 @@
-# Moving to the next workflow cycle: Stage 3 (Package)
+# Moving to the next workflow cycle: Stage 4 (RFQ & evaluation)
 
-Stages 1 (Tender) and 2 (Award) are built. A project that Procurement has acknowledged is **ready for Package**.
+Stages 1 (Tender), 2 (Award) and 3 (Package) are built. A project whose packages are released is **Ready for RFQ**.
 
 ## Already in place
-- **The project record.** `projects/<PRJ>/project.json` holds client, consultant, scope, contract value, the awarded item list with estimated unit and total costs (`items`), and the design estimate (`design`). Its frozen baseline is in `projects/<PRJ>/baseline/award.json`.
-- **Ready projects.** Projects with `step: "ready_for_package"` and `status: "active"`. The Projects screen lists them.
-- **Stage registry.** In `server/workflow/stages.js`, Package is marked `next`.
-- **Reference.** [reference-flow-v2.md](reference-flow-v2.md), step 7 and its open questions.
+- **Released packages.** `projects/<PRJ>/packages.json` → `released`: one entry per package (code, name, revision, item line IDs, estimated cost). Items with qty, unit and estimated cost are in `projects/<PRJ>/project.json` → `items`.
+- **Ready projects.** `step: "ready_for_rfq"`, `status: "active"`. They show in Procurement's work list on the Projects screen.
+- **Vendors.** Fake vendors `CMP-0101…0110` in `master/companies.json`.
+- **Reference.** [reference-flow.md](reference-flow.md), steps 4–6 and the user's description of this stage.
 
-## How a new stage is added (the pattern)
-1. Agree the steps one by one (needs from previous → constraints → next). Write `docs/stage-03-package.md`.
-2. Keep the stage's records under the project, for example `projects/<PRJ>/packages/<PKG>/…`. Never edit earlier stages' files.
-3. Write `server/workflow/package.js` with the same shape as `tender.js` and `project.js`.
-4. Add one test per rule in `test/package.test.js`.
-5. Add the screens and sample data, then set the stage to `live`.
+## How the stage is expected to work (from the user, to be confirmed step by step)
+Procurement asks about 3 vendors per item, then sends its **first choice for each item** (vendor, price, specs) to **PM for technical approval**. PM approves (final) or asks for edits, which makes a new revision; this repeats until a revision is approved. Price, delivery and payment terms are Procurement's alone. **Project Control can refuse the total price.**
 
-## Questions to settle for Package (to be asked one by one)
-From the flow: *"PM reviews documents and drawings with the Technical team and cuts the item list into packages. A package is named after the material or equipment (e.g. FRP Piping, Chemical Dosing), not after a department. Where the contractor supplies materials, procurement may only issue a civil scope."*
-
-1. Who creates a package: PM, Technical, or PM with Technical approving?
-2. Is a package built by picking awarded items, by uploading an Excel item list, or both?
-3. Must every awarded item end up in exactly one package? Can an item be split across packages?
-4. Package naming and code (the PO number uses the package name).
-5. Package revisions: Rev 0 at creation; what creates Rev 1, and who approves it?
-6. The "civil scope only" case: is that a package type (supply vs execute → PO vs Contract later)?
-7. What hands over to the PR step?
+## Questions to settle (one by one)
+1. Is the document Procurement sends to PM one per package, or per item?
+2. Must Procurement record all 3 vendor offers, or only the first choice?
+3. What does PM's technical approval cover: vendor + specs per item? Can PM approve some items and return others?
+4. Where does Project Control's price check sit: on every revision, or once PM has approved? What does PC compare against (package estimated cost)?
+5. If Project Control refuses the price, what restarts: a new revision from Procurement with another vendor?
+6. What does Stage 5 (PO) receive: one settled vendor per item, grouped by vendor within the package?
+7. Can PM reopen packages once an RFQ has started (open point 1 of Stage 3)?

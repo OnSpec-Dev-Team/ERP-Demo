@@ -3,7 +3,7 @@
 Turns an awarded tender into a **project** and tells Procurement about it.
 
 ```
-Awarded tender ──► Open project ──► Procurement acknowledgement ──► Ready for Package (Stage 3)
+Awarded tender ──► Open project ──► Procurement acknowledgement ──► Packaging (Stage 3)
  (handoff file)       (PM)                 (PROC)
 ```
 
@@ -51,7 +51,7 @@ Each department is treated as **one person**. There are no individual assignment
 |---|---|
 | **Needs from previous** | An opened project with status `active` |
 | **Constraints** | Procurement **must acknowledge** the new project. The project **cannot move to Package** until it does. The acknowledgement date is logged. |
-| **Next step** | The project is **ready for Package** (Stage 3, PM). |
+| **Next step** | Step **Packaging** (Stage 3, PM). See [stage-03-package.md](stage-03-package.md). |
 
 ---
 

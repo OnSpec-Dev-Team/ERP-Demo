@@ -1,13 +1,15 @@
 'use strict';
-// Stage 2: Award.  See docs/stage-02-award.md.
-// Turns an awarded tender (its handoff/award.json) into a project, and lets Procurement acknowledge it.
+// Stage 2: Award (docs/stage-02-award.md) and Stage 3: Package (docs/stage-03-package.md).
+// Turns an awarded tender (its handoff/award.json) into a project, lets Procurement acknowledge it,
+// then PM groups the awarded items into packages and releases them to Procurement.
 // Same pattern as tender.js: check department, status/step, constraints; then write files + history.
 
 const { RuleError, ForbiddenError, NotFoundError } = require('./errors');
 
 const STEP_LABELS = {
   procurement_ack: 'Procurement acknowledgement',
-  ready_for_package: 'Ready for Package',
+  packaging: 'Packaging',
+  ready_for_rfq: 'Ready for RFQ',
 };
 const pad = (n, w) => String(n).padStart(w, '0');
 const blank = (s) => s === undefined || s === null || String(s).trim() === '';
@@ -43,6 +45,8 @@ class ProjectService {
   log(id, user, action, extra) { this.store.appendJsonl(this.f(id, 'history.jsonl'), { at: this.stamp(), by: user.id, action, ...extra }); }
   history(id) { return this.store.readJsonl(this.f(id, 'history.jsonl')); }
   baseline(id) { return this.store.readJson(this.f(id, 'baseline/award.json')); }
+  packages(id) { return this.store.readJson(this.f(id, 'packages.json'), null); }
+  category(code) { return this.master.lists.package_categories.find((c) => c.code === code); }
 
   // ---------- reading ----------
   list() { return this.store.listDirs('projects').map((id) => this.summary(this.load(id))); }
@@ -53,18 +57,54 @@ class ProjectService {
       contract_value: p.contract.value, currency: p.contract.currency, award_date: p.contract.award_date,
       status: p.status, stage: p.stage, step: p.step, step_label: STEP_LABELS[p.step] || p.step,
       procurement_ack: p.procurement_ack ? p.procurement_ack.at.slice(0, 10) : null, updated_at: p.updated_at,
+      packages: this.packageCounts(p),
     };
+  }
+
+  // { packages, unassigned, release_no } for lists and banners.
+  packageCounts(p) {
+    const pk = this.packages(p.id);
+    if (!pk) return null;
+    const used = new Set(Object.values(pk.assign));
+    return { packages: used.size, unassigned: p.items.filter((l) => !pk.assign[l.line_id]).length, release_no: pk.release_no };
+  }
+
+  // Packages as they stand now, with their items and estimated cost (for screens and the next stage).
+  packageView(p) {
+    const pk = this.packages(p.id);
+    if (!pk) return null;
+    const groups = new Map();
+    for (const l of p.items) {
+      const code = pk.assign[l.line_id];
+      if (!code) continue;
+      if (!groups.has(code)) groups.set(code, []);
+      groups.get(code).push(l);
+    }
+    const released = new Map((pk.released || []).map((x) => [x.code, x]));
+    const order = this.master.lists.package_categories.map((c) => c.code);
+    const current = [...groups.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((code) => {
+      const items = groups.get(code);
+      const r = released.get(code);
+      return {
+        id: p.id + '-' + code, code, name: (this.category(code) || {}).label || code,
+        items: items.map((l) => l.line_id), est_cost: round2(items.reduce((s, l) => s + (l.est_total_cost || 0), 0)),
+        rev: r ? r.rev : null, released_at: r ? r.released_at : null,
+      };
+    });
+    return { ...pk, current, unassigned: p.items.filter((l) => !pk.assign[l.line_id]).map((l) => l.line_id) };
   }
 
   detail(id, user) {
     const p = this.load(id);
-    return { project: p, summary: this.summary(p), baseline: this.baseline(id), history: this.history(id).reverse(), actions: user ? this.allowedActions(p, user) : [] };
+    return { project: p, summary: this.summary(p), baseline: this.baseline(id), packages: this.packageView(p), history: this.history(id).reverse(), actions: user ? this.allowedActions(p, user) : [] };
   }
 
   allowedActions(p, user) {
     const a = [];
     if (user.department === 'PROC' && p.status === 'active' && p.step === 'procurement_ack') a.push('acknowledge');
     if (user.department === 'PM') {
+      if (p.status === 'active' && p.step === 'packaging') a.push('save_packages', 'release_packages');
+      if (p.status === 'active' && p.step === 'ready_for_rfq') a.push('reopen_packages');
       if (p.status === 'active') a.push('hold', 'close');
       if (p.status === 'on_hold') a.push('resume', 'close');
     }
@@ -129,10 +169,99 @@ class ProjectService {
       this.requireStatus(p, 'active');
       if (p.step !== 'procurement_ack') throw new RuleError('Procurement already acknowledged this project.');
       p.procurement_ack = { at: this.stamp(), by: user.id };
-      p.step = 'ready_for_package';
+      p.stage = 'package';
+      p.step = 'packaging';
       this.save(p);
-      this.log(id, user, 'procurement_acknowledged', { from: 'procurement_ack', to: 'ready_for_package', notify: ['PM'] });
+      this.store.writeJson(this.f(id, 'packages.json'), { schema: 1, project_id: id, release_no: 0, assign: {}, released: [], released_at: null, reopen: null });
+      this.log(id, user, 'procurement_acknowledged', { from: 'procurement_ack', to: 'packaging', notify: ['PM'] });
       return p;
+    });
+  }
+
+  // ---------- Stage 3: Package (PM) ----------
+  packagingContext(user, id, step = 'packaging') {
+    this.requireDept(user, 'PM');
+    const p = this.load(id);
+    this.requireStatus(p, 'active');
+    if (p.step !== step) {
+      throw new RuleError(p.step === 'ready_for_rfq' ? 'Packages are released and locked. Reopen packaging first (reason mandatory).'
+        : p.step === 'procurement_ack' ? 'Procurement must acknowledge the project before packaging.' : 'Not allowed at step "' + (STEP_LABELS[p.step] || p.step) + '".');
+    }
+    return { p, pk: this.packages(id) };
+  }
+
+  // input.assign: { line_id: category_code | '' }. Only the lines given are changed.
+  async savePackages(user, id, input) {
+    return this.store.withLock(id, () => {
+      const { p, pk } = this.packagingContext(user, id);
+      const assign = (input && input.assign) || {};
+      if (typeof assign !== 'object' || Array.isArray(assign)) throw new RuleError('Nothing to save.');
+      const byId = new Map(p.items.map((l) => [l.line_id, l]));
+      const changes = [];
+      for (const [lineId, raw] of Object.entries(assign)) {
+        const l = byId.get(lineId);
+        if (!l) throw new RuleError('Item ' + lineId + ' is not in the awarded item list.');
+        const code = blank(raw) ? null : String(raw);
+        if (code && !this.category(code)) throw new RuleError('Item ' + l.item_no + ': package must be picked from the master list.');
+        const before = pk.assign[lineId] || null;
+        if (before === code) continue;
+        if (code) pk.assign[lineId] = code; else delete pk.assign[lineId];
+        changes.push({ item_no: l.item_no, from: before, to: code });
+      }
+      if (!changes.length) return this.packageView(p);
+      this.store.writeJson(this.f(id, 'packages.json'), pk);
+      this.save(p);
+      this.log(id, user, 'packages_saved', { changes });
+      return this.packageView(p);
+    });
+  }
+
+  async releasePackages(user, id) {
+    return this.store.withLock(id, () => {
+      const { p, pk } = this.packagingContext(user, id);
+      const missing = p.items.filter((l) => !pk.assign[l.line_id]);
+      if (missing.length) throw new RuleError(missing.length + ' item(s) have no package yet: ' + missing.map((l) => l.item_no).join(', ') + '. Every item must be in a package before release.');
+      const now = this.stamp();
+      const prev = new Map((pk.released || []).map((x) => [x.code, x]));
+      const view = this.packageView(p);
+      const result = [];
+      const summary = [];
+      for (const c of view.current) {
+        const old = prev.get(c.code);
+        const same = old && !old.cancelled && old.items.length === c.items.length && old.items.every((x) => c.items.includes(x));
+        const rev = !old ? 0 : same ? old.rev : old.rev + 1;
+        result.push({ code: c.code, name: c.name, rev, items: c.items, est_cost: c.est_cost, released_at: same ? old.released_at : now, cancelled: false });
+        summary.push({ code: c.code, rev, change: !old ? 'new' : same ? 'unchanged' : (old.cancelled ? 'reinstated' : 'revised'), items: c.items.length });
+        prev.delete(c.code);
+      }
+      // Packages released before but now empty stay on record as cancelled.
+      for (const old of prev.values()) {
+        if (!old.cancelled) summary.push({ code: old.code, rev: old.rev, change: 'cancelled', items: 0 });
+        result.push({ ...old, cancelled: true, items: [] });
+      }
+      pk.release_no += 1;
+      pk.released = result;
+      pk.released_at = now;
+      pk.reopen = null;
+      this.store.writeJson(this.f(id, 'packages.json'), pk);
+      p.step = 'ready_for_rfq';
+      this.save(p);
+      this.log(id, user, 'packages_released', { release_no: pk.release_no, packages: summary, from: 'packaging', to: 'ready_for_rfq', notify: ['PROC'] });
+      return this.packageView(p);
+    });
+  }
+
+  async reopenPackages(user, id, input) {
+    return this.store.withLock(id, () => {
+      const { p, pk } = this.packagingContext(user, id, 'ready_for_rfq');
+      const r = this.master.reason('package_reopen', (input || {}).reason_code);
+      if (blank(input.note)) throw new RuleError('A note is mandatory to reopen packaging.');
+      pk.reopen = { reason_code: r.code, note: input.note.trim(), at: this.stamp(), by: user.id };
+      this.store.writeJson(this.f(id, 'packages.json'), pk);
+      p.step = 'packaging';
+      this.save(p);
+      this.log(id, user, 'packages_reopened', { reason_code: r.code, note: pk.reopen.note, from: 'ready_for_rfq', to: 'packaging', notify: ['PROC'] });
+      return this.packageView(p);
     });
   }
 

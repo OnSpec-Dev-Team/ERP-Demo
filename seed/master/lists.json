@@ -106,5 +106,67 @@
       "code": "PC",
       "label": "Project Control"
     }
+  ],
+  "package_categories": [
+    {
+      "code": "GRP",
+      "label": "GRP / FRP Piping"
+    },
+    {
+      "code": "CSP",
+      "label": "Carbon Steel Piping"
+    },
+    {
+      "code": "DIP",
+      "label": "Ductile Iron Piping"
+    },
+    {
+      "code": "SSP",
+      "label": "Stainless Steel Piping"
+    },
+    {
+      "code": "PLP",
+      "label": "UPVC / HDPE Piping"
+    },
+    {
+      "code": "VLV",
+      "label": "Valves"
+    },
+    {
+      "code": "PMP",
+      "label": "Pumps"
+    },
+    {
+      "code": "DOS",
+      "label": "Chemical Dosing"
+    },
+    {
+      "code": "MEQ",
+      "label": "Mechanical Equipment"
+    },
+    {
+      "code": "STL",
+      "label": "Steel Structures & Supports"
+    },
+    {
+      "code": "ELP",
+      "label": "Electrical Panels"
+    },
+    {
+      "code": "CBL",
+      "label": "Cables"
+    },
+    {
+      "code": "INS",
+      "label": "Instrumentation"
+    },
+    {
+      "code": "CIV",
+      "label": "Civil Works"
+    },
+    {
+      "code": "WPF",
+      "label": "Waterproofing"
+    }
   ]
 }

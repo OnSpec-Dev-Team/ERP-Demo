@@ -1,30 +1,108 @@
 {
   "hold": [
-    { "code": "SCOPE_REVISION", "label": "Client revising scope" },
-    { "code": "FUNDING_PENDING", "label": "Funding / budget pending" },
-    { "code": "CLARIFICATION_PENDING", "label": "Waiting for clarification answers" },
-    { "code": "CLIENT_POSTPONED", "label": "Client postponed the tender" },
-    { "code": "INTERNAL_DECISION", "label": "Internal decision" },
-    { "code": "OTHER", "label": "Other" }
+    {
+      "code": "SCOPE_REVISION",
+      "label": "Client revising scope"
+    },
+    {
+      "code": "FUNDING_PENDING",
+      "label": "Funding / budget pending"
+    },
+    {
+      "code": "CLARIFICATION_PENDING",
+      "label": "Waiting for clarification answers"
+    },
+    {
+      "code": "CLIENT_POSTPONED",
+      "label": "Client postponed the tender"
+    },
+    {
+      "code": "INTERNAL_DECISION",
+      "label": "Internal decision"
+    },
+    {
+      "code": "OTHER",
+      "label": "Other"
+    }
   ],
   "close": [
-    { "code": "LOST_PRICE", "label": "Lost on price" },
-    { "code": "LOST_TECHNICAL", "label": "Lost on technical evaluation" },
-    { "code": "CANCELLED_BY_CLIENT", "label": "Cancelled by client" },
-    { "code": "NO_GO", "label": "Not submitted (no-go decision)" },
-    { "code": "DEADLINE_MISSED", "label": "Deadline missed" },
-    { "code": "OTHER", "label": "Other" }
+    {
+      "code": "LOST_PRICE",
+      "label": "Lost on price"
+    },
+    {
+      "code": "LOST_TECHNICAL",
+      "label": "Lost on technical evaluation"
+    },
+    {
+      "code": "CANCELLED_BY_CLIENT",
+      "label": "Cancelled by client"
+    },
+    {
+      "code": "NO_GO",
+      "label": "Not submitted (no-go decision)"
+    },
+    {
+      "code": "DEADLINE_MISSED",
+      "label": "Deadline missed"
+    },
+    {
+      "code": "OTHER",
+      "label": "Other"
+    }
   ],
   "project_hold": [
-    { "code": "CLIENT_SUSPENDED", "label": "Client suspended works" },
-    { "code": "CONTRACT_SIGNATURE", "label": "Waiting for contract signature" },
-    { "code": "CLIENT_PAYMENT_DELAY", "label": "Client payment delay" },
-    { "code": "SITE_ACCESS", "label": "Waiting for site access" },
-    { "code": "OTHER", "label": "Other" }
+    {
+      "code": "CLIENT_SUSPENDED",
+      "label": "Client suspended works"
+    },
+    {
+      "code": "CONTRACT_SIGNATURE",
+      "label": "Waiting for contract signature"
+    },
+    {
+      "code": "CLIENT_PAYMENT_DELAY",
+      "label": "Client payment delay"
+    },
+    {
+      "code": "SITE_ACCESS",
+      "label": "Waiting for site access"
+    },
+    {
+      "code": "OTHER",
+      "label": "Other"
+    }
   ],
   "project_close": [
-    { "code": "CONTRACT_CANCELLED", "label": "Contract cancelled by client" },
-    { "code": "CONTRACT_TERMINATED", "label": "Contract terminated" },
-    { "code": "OTHER", "label": "Other" }
+    {
+      "code": "CONTRACT_CANCELLED",
+      "label": "Contract cancelled by client"
+    },
+    {
+      "code": "CONTRACT_TERMINATED",
+      "label": "Contract terminated"
+    },
+    {
+      "code": "OTHER",
+      "label": "Other"
+    }
+  ],
+  "package_reopen": [
+    {
+      "code": "CLIENT_CHANGE",
+      "label": "Client change / variation"
+    },
+    {
+      "code": "WRONG_GROUPING",
+      "label": "Items grouped wrongly"
+    },
+    {
+      "code": "VENDOR_MARKET",
+      "label": "Vendor market needs a different split"
+    },
+    {
+      "code": "OTHER",
+      "label": "Other"
+    }
   ]
 }

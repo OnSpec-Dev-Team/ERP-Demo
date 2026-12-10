@@ -32,6 +32,7 @@ data/
     └── PRJ-2601/                  one folder per project (Stage 2 onwards)
         ├── project.json           header: contract, items with estimated cost, design, status, step
         ├── baseline/award.json    frozen copy of the tender's handoff file
+        ├── packages.json          Stage 3: item → package assignment and the released package set
         └── history.jsonl          append-only event log
 ```
 
@@ -172,7 +173,7 @@ When PM opens the project, the handoff gets `status: "consumed"`, `consumed_by: 
   "design": { "lines": [ … ], "total": 75000 },
   "estimate_totals": { … },
   "budget": null,
-  "stage": "award", "step": "procurement_ack | ready_for_package",
+  "stage": "award | package", "step": "procurement_ack | packaging | ready_for_rfq",
   "status": "active | on_hold | closed | completed",
   "hold": null, "close": null,
   "procurement_ack": { "at": "…", "by": "PROC" },
@@ -182,4 +183,24 @@ When PM opens the project, the handoff gets `status: "consumed"`, `consumed_by: 
 - Project number `PRJ-YYNN`: 2-digit year + running number per year (counter `PRJ` in `counters.json`).
 - `budget` stays `null` until it is decided with Project Control.
 
-Project history actions: `project_opened, procurement_acknowledged, status_changed`.
+Project history actions: `project_opened, procurement_acknowledged, packages_saved, packages_released, packages_reopened, status_changed`.
+
+---
+
+## `projects/<PRJ>/packages.json` (Stage 3)
+Created when Procurement acknowledges the project.
+```json
+{
+  "schema": 1, "project_id": "PRJ-2601", "release_no": 2,
+  "assign": { "L-0001": "GRP", "L-0002": "GRP", "L-0003": "VLV" },
+  "released": [
+    { "code": "GRP", "name": "GRP / FRP Piping", "rev": 1, "items": ["L-0001", "L-0002"], "est_cost": 185073, "released_at": "…", "cancelled": false }
+  ],
+  "released_at": "…",
+  "reopen": null
+}
+```
+- `assign` is the working state PM edits: one package code per item line (codes from `master/lists.json` → `package_categories`). An item missing from `assign` has no package.
+- `released` is the locked set Stage 4 reads. Package ID = `<PRJ>-<code>`, e.g. `PRJ-2601-GRP`.
+- On each release: unchanged package keeps `rev`, changed package gets `rev + 1`, new package `rev 0`, emptied package stays with `cancelled: true`.
+- `reopen` holds the reason while PM is editing again after a release.

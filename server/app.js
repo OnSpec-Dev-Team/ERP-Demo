@@ -121,6 +121,9 @@ function createApp(opts = {}) {
     hold: (u, id, d) => projects.hold(u, id, d),
     resume: (u, id, d) => projects.resume(u, id, d),
     close: (u, id, d) => projects.close(u, id, d),
+    save_packages: (u, id, d) => projects.savePackages(u, id, d),
+    release_packages: (u, id) => projects.releasePackages(u, id),
+    reopen_packages: (u, id, d) => projects.reopenPackages(u, id, d),
   };
   app.post('/api/projects/:id/actions/:action', wrap(async (req, res) => {
     const fn = PROJECT_ACTIONS[req.params.action];

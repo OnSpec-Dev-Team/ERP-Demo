@@ -175,6 +175,17 @@ async function seed(dataDir, opts = {}) {
     const p = await prj.open(PM, t.id);
     at(1, 14);
     await prj.acknowledge(PROC, p.id);
+    // Stage 3: PM groups the items, releases, reopens once (valves moved out of piping), releases again.
+    const byNo = (map) => Object.fromEntries(prj.load(p.id).items.filter((l) => map[l.item_no]).map((l) => [l.line_id, map[l.item_no]]));
+    at(1, 15);
+    await prj.savePackages(PM, p.id, { assign: byNo({ '1.1': 'GRP', '1.2': 'GRP', '1.3': 'GRP', '2.1': 'DOS', '3.1': 'ELP', '3.2': 'CBL', '4.1': 'CIV' }) });
+    at(1, 16);
+    await prj.releasePackages(PM, p.id);
+    at(0, 8);
+    await prj.reopenPackages(PM, p.id, { reason_code: 'VENDOR_MARKET', note: 'GRP pipe vendors do not supply butterfly valves; move valves to their own package.' });
+    await prj.savePackages(PM, p.id, { assign: byNo({ '1.3': 'VLV' }) });
+    at(0, 9);
+    await prj.releasePackages(PM, p.id);
   }
 
   // ---------- 2. Submitted, waiting for the client ----------
@@ -348,6 +359,25 @@ async function seed(dataDir, opts = {}) {
     });
     at(0, 8);
     await prj.open(PM, t.id);
+  }
+
+  // ---------- 12. Awarded, project opened and acknowledged, PM still packaging ----------
+  {
+    const t = await quickAward(26, {
+      tender: { name: 'Chlorination Building Upgrade (fake)', client_id: 'CMP-0003', client_ref: 'GCW-CL-2026-07', submission_deadline: day(-18), currency: 'USD' },
+      docs: ['Invitation GCW-CL-07', 'Chlorination P&ID'],
+      info: { consultant_id: 'CMP-0012', scope: { description: 'Replacement of chlorinators, gas detection, UPVC dosing lines and building repairs.', disciplines: ['mechanical', 'piping', 'instrumentation', 'civil'] }, dates: { expected_start: day(25), duration_months: 8 } },
+      lines: [L('1', 'Vacuum gas chlorinator 10 kg/h', 'mechanical', 'nos', 3, 14500), L('2', 'Chlorine gas detector', 'instrumentation', 'nos', 4, 3200), L('3', 'UPVC pipe DN50 PN16', 'piping', 'm', 600, 14), L('4', 'Ball valve UPVC DN50', 'piping', 'nos', 30, 95), L('5', 'Building repair and coating', 'civil', 'm2', 900, 40)],
+      markups: { overhead_pct: 8, contingency_pct: 5, margin_pct: 10 },
+      awardDaysAgo: 2,
+    });
+    at(1, 10);
+    const p = await prj.open(PM, t.id);
+    at(1, 12);
+    await prj.acknowledge(PROC, p.id);
+    at(0, 8);
+    const ids = prj.load(p.id).items;
+    await prj.savePackages(PM, p.id, { assign: { [ids[0].line_id]: 'DOS', [ids[1].line_id]: 'INS', [ids[3].line_id]: 'VLV' } });
   }
 
   // ---------- 11. Awarded, waiting for PM to open the project ----------
