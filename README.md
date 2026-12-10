@@ -24,17 +24,18 @@ npm start
 
 Then open http://localhost:3000.
 
-- On first start the server creates `data/` with 9 fake sample tenders, one for every status and step. Sample dates are relative to the day the data is created. `npm run seed` resets it.
-- To see what each department can do, switch **Acting as** at the top (Business Development, Procurement, Project Management, Project Control). There is no login.
+- On first start the server creates `data/` with fake sample data: 11 tenders, one for every status and step, and 2 projects. Sample dates are relative to the day the data is created. `npm run seed` resets it.
+- To see what each department can do, switch **Acting as** at the top (Business Development, Procurement, Technical, Project Management, Project Control). Each department acts as one person. There is no login.
 - `npm test` runs the rule tests. Every rule in the stage spec has a test.
 
 ## Stage progress
 
 | # | Stage | Status |
 |---|---|---|
-| 1 | **Tender**: received → extract information → cost estimation → submission → decision | **Live** |
-| 2 | **Award** | **Next.** Receives `handoff/award.json`; see [docs/next-stage.md](docs/next-stage.md) |
-| 3–11 | Package, Purchase Request, RFQ, Technical loop, CBE, PO / Contract, Handover to PM, Shipping, Payment | Planned |
+| 1 | **Tender**: received → extract information → cost estimation (Procurement items + Technical design) → submission → decision | **Live** |
+| 2 | **Award**: open project (PM, one click) → Procurement acknowledgement | **Live** |
+| 3 | **Package** | **Next.** See [docs/next-stage.md](docs/next-stage.md) |
+| 4–11 | Purchase Request, RFQ, Technical loop, CBE, PO / Contract, Handover to PM, Shipping, Payment | Planned |
 
 ## Documents
 
@@ -42,8 +43,10 @@ Then open http://localhost:3000.
 |---|---|
 | [docs/foundations.md](docs/foundations.md) | Purpose, technology, departments, and the rules every stage follows |
 | [docs/stage-01-tender.md](docs/stage-01-tender.md) | Stage 1: steps, statuses, the three axes of each step, open points |
+| [docs/stage-02-award.md](docs/stage-02-award.md) | Stage 2: open project, Procurement acknowledgement, project statuses |
+| [docs/reference-flow-v2.md](docs/reference-flow-v2.md) | Summary of the shared flow artifact (v2), mapped to the demo's stages, with each stage's open questions |
 | [docs/data-model.md](docs/data-model.md) | Folder layout and the shape of every JSON file, including the handoff contract |
-| [docs/next-stage.md](docs/next-stage.md) | What is ready for Stage 2 (Award) and the questions to settle first |
+| [docs/next-stage.md](docs/next-stage.md) | What is ready for Stage 3 (Package) and the questions to settle first |
 
 ## Project layout
 
@@ -52,6 +55,7 @@ server/
   store.js              file database (atomic writes, append-only history, locks)
   app.js                HTTP API (one endpoint per workflow action)
   workflow/tender.js    Stage 1 rules: every action checks department, step/status, constraints
+  workflow/project.js   Stage 2 rules: open project from the award handoff, acknowledgement, project status
   workflow/stages.js    the 11 stages of the cycle and their handoffs
   workflow/boq-excel.js BOQ Excel template and import
 public/                 browser app (plain HTML/JS, no build step)

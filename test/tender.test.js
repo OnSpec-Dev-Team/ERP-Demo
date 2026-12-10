@@ -22,7 +22,7 @@ function setup() {
   const clock = { now: new Date('2026-12-01T09:00:00Z') };
   const svc = new TenderService(store, master, { now: () => clock.now });
   const u = (id) => master.user(id);
-  return { dir, store, master, svc, clock, BD: u('USR-01'), PROC: u('USR-03'), PM: u('USR-05') };
+  return { dir, store, master, svc, clock, BD: u('BD'), PROC: u('PROC'), TECH: u('TECH'), PM: u('PM') };
 }
 const file = (name = 'doc.pdf') => ({ originalname: name, buffer: Buffer.from('%PDF fake ' + name) });
 const base = { name: 'Test tender', client_id: 'CMP-0001', client_ref: 'REF-1', submission_deadline: '2026-12-20' };
@@ -217,6 +217,38 @@ test('Step 3: return to BD needs a comment and sends the work back to extract', 
   await assert.rejects(c.svc.saveBoq(c.BD, id, { lines: LINES }), /locked/);
 });
 
+test('Step 3 (design): with design in scope, the estimate completes only when Procurement AND Technical are done', async () => {
+  const c = setup();
+  const t = await c.svc.create(c.BD, base, [file()]);
+  await c.svc.startExtraction(c.BD, t.id);
+  await c.svc.updateInfo(c.BD, t.id, { ...info, scope: { ...info.scope, design_in_scope: true } });
+  await c.svc.saveBoq(c.BD, t.id, { lines: LINES });
+  await c.svc.handover(c.BD, t.id);
+  assert.deepEqual(c.svc.history(t.id).pop().notify, ['PROC', 'TECH']);
+  const q = await quote3(c, t.id);
+  for (const l of c.svc.estimate(t.id, 0).lines) await c.svc.selectQuote(c.PROC, t.id, { line_id: l.line_id, quote_id: q[0].id });
+  await c.svc.completeEstimate(c.PROC, t.id);
+  assert.equal(c.svc.load(t.id).step, 'estimation', 'waits for Technical');
+  await assert.rejects(c.svc.setMarkups(c.PROC, t.id, { overhead_pct: 1, contingency_pct: 0, margin_pct: 0 }), /Waiting for Technical/);
+  await assert.rejects(c.svc.completeDesign(c.TECH, t.id), /at least one design line/);
+  await assert.rejects(c.svc.saveDesign(c.TECH, t.id, { lines: [{ description: 'Process design', discipline: 'piping', amount: 0 }] }), /greater than 0/);
+  await c.svc.saveDesign(c.TECH, t.id, { lines: [{ description: 'Process design', discipline: 'piping', amount: 500 }] });
+  await c.svc.completeDesign(c.TECH, t.id);
+  const est = c.svc.estimate(t.id, 0);
+  assert.equal(c.svc.load(t.id).step, 'submission');
+  assert.equal(est.totals.items_cost, 1500);
+  assert.equal(est.totals.design_cost, 500);
+  assert.equal(est.totals.cost, 2000);
+});
+
+test('Step 3 (design): Technical has no part when design is not in scope', async () => {
+  const c = setup();
+  const id = await toEstimation(c);
+  assert.equal(c.svc.estimate(id, 0).design, null);
+  await assert.rejects(c.svc.saveDesign(c.TECH, id, { lines: [] }), /not in the scope/);
+  assert.deepEqual(c.svc.allowedActions(c.svc.load(id), c.TECH), []);
+});
+
 // ---------------- Step 4 ----------------
 test('Step 4: submission needs proof file and a date not after the deadline', async () => {
   const c = setup();
@@ -293,7 +325,6 @@ test('Status: award only after submission, needs LOA, value, date; writes the Aw
   assert.equal(h.status, 'waiting');
   assert.equal(h.boq.lines.length, 2);
   assert.ok(h.documents.some((d) => d.type === 'loa'));
-  assert.equal(c.svc.awardInbox().length, 1);
 });
 
 test('Roles: PM and Project Control can view but have no actions in the tender stage', async () => {

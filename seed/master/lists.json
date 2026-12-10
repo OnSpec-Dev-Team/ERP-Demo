@@ -1,34 +1,110 @@
 {
   "disciplines": [
-    { "code": "piping", "label": "Piping" },
-    { "code": "mechanical", "label": "Mechanical" },
-    { "code": "electrical", "label": "Electrical" },
-    { "code": "civil", "label": "Civil" },
-    { "code": "instrumentation", "label": "Instrumentation" }
+    {
+      "code": "piping",
+      "label": "Piping"
+    },
+    {
+      "code": "mechanical",
+      "label": "Mechanical"
+    },
+    {
+      "code": "electrical",
+      "label": "Electrical"
+    },
+    {
+      "code": "civil",
+      "label": "Civil"
+    },
+    {
+      "code": "instrumentation",
+      "label": "Instrumentation"
+    }
   ],
   "units": [
-    { "code": "m", "label": "Metre" },
-    { "code": "m2", "label": "Square metre" },
-    { "code": "m3", "label": "Cubic metre" },
-    { "code": "kg", "label": "Kilogram" },
-    { "code": "ton", "label": "Ton" },
-    { "code": "nos", "label": "Number" },
-    { "code": "set", "label": "Set" },
-    { "code": "lot", "label": "Lot" },
-    { "code": "ls", "label": "Lump sum" }
+    {
+      "code": "m",
+      "label": "Metre"
+    },
+    {
+      "code": "m2",
+      "label": "Square metre"
+    },
+    {
+      "code": "m3",
+      "label": "Cubic metre"
+    },
+    {
+      "code": "kg",
+      "label": "Kilogram"
+    },
+    {
+      "code": "ton",
+      "label": "Ton"
+    },
+    {
+      "code": "nos",
+      "label": "Number"
+    },
+    {
+      "code": "set",
+      "label": "Set"
+    },
+    {
+      "code": "lot",
+      "label": "Lot"
+    },
+    {
+      "code": "ls",
+      "label": "Lump sum"
+    }
   ],
   "currencies": [
-    { "code": "USD", "label": "US Dollar" },
-    { "code": "EUR", "label": "Euro" },
-    { "code": "EGP", "label": "Egyptian Pound" },
-    { "code": "AED", "label": "UAE Dirham" },
-    { "code": "SAR", "label": "Saudi Riyal" },
-    { "code": "GBP", "label": "British Pound" }
+    {
+      "code": "USD",
+      "label": "US Dollar"
+    },
+    {
+      "code": "EUR",
+      "label": "Euro"
+    },
+    {
+      "code": "EGP",
+      "label": "Egyptian Pound"
+    },
+    {
+      "code": "AED",
+      "label": "UAE Dirham"
+    },
+    {
+      "code": "SAR",
+      "label": "Saudi Riyal"
+    },
+    {
+      "code": "GBP",
+      "label": "British Pound"
+    }
   ],
   "departments": [
-    { "code": "BD", "label": "Business Development" },
-    { "code": "PROC", "label": "Procurement" },
-    { "code": "PM", "label": "Project Management" },
-    { "code": "PC", "label": "Project Control" }
+    {
+      "code": "BD",
+      "label": "Business Development"
+    },
+    {
+      "code": "PROC",
+      "label": "Procurement"
+    },
+    {
+      "code": "TECH",
+      "label": "Technical"
+    },
+    {
+      "code": "PM",
+      "label": "Project Management"
+    },
+    {
+      "code": "PC",
+      "label": "Project Control"
+    }
   ]
 }

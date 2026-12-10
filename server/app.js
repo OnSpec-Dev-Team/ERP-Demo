@@ -10,12 +10,14 @@ const { Master } = require('./workflow/master');
 const { TenderService, STEP_LABELS } = require('./workflow/tender');
 const { buildTemplate, parseBoq } = require('./workflow/boq-excel');
 const { STAGES } = require('./workflow/stages');
+const { ProjectService, STEP_LABELS: PROJECT_STEPS } = require('./workflow/project');
 const { NotFoundError } = require('./workflow/errors');
 
 function createApp(opts = {}) {
   const store = new Store(opts.dataDir || path.join(__dirname, '..', 'data'));
   const master = new Master(store);
   const tenders = new TenderService(store, master, { now: opts.now });
+  const projects = new ProjectService(store, master, tenders, { now: opts.now });
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 10 } });
 
   const app = express();
@@ -27,7 +29,7 @@ function createApp(opts = {}) {
   // Multipart requests carry the JSON payload in a "data" field.
   const body = (req) => (req.is('multipart/form-data') ? JSON.parse(req.body.data || '{}') : req.body || {});
 
-  app.get('/api/master', (req, res) => res.json({ ...master.all(), steps: STEP_LABELS, stages: STAGES }));
+  app.get('/api/master', (req, res) => res.json({ ...master.all(), steps: STEP_LABELS, project_steps: PROJECT_STEPS, stages: STAGES }));
   app.get('/api/stages', (req, res) => res.json(STAGES));
 
   app.get('/api/tenders', wrap((req, res) => res.json(tenders.list())));
@@ -83,6 +85,8 @@ function createApp(opts = {}) {
     set_markups: (u, id, d) => tenders.setMarkups(u, id, d),
     select_quote: (u, id, d) => tenders.selectQuote(u, id, d),
     complete_estimate: (u, id) => tenders.completeEstimate(u, id),
+    save_design: (u, id, d) => tenders.saveDesign(u, id, d),
+    complete_design: (u, id) => tenders.completeDesign(u, id),
     return_to_bd: (u, id, d) => tenders.returnToBd(u, id, d),
     submit: (u, id, d, f) => tenders.submit(u, id, d, f),
     hold: (u, id, d) => tenders.hold(u, id, d),
@@ -100,7 +104,29 @@ function createApp(opts = {}) {
   }));
 
   // Ready for the next workflow cycle: awarded tenders waiting for the Award stage.
-  app.get('/api/handoffs/award', wrap((req, res) => res.json(tenders.awardInbox())));
+  app.get('/api/handoffs/award', wrap((req, res) => res.json(projects.inbox())));
+
+  // ---------- Stage 2: Award (projects) ----------
+  app.post('/api/handoffs/award/:tenderId/open', wrap(async (req, res) => {
+    res.status(201).json(await projects.open(who(req), req.params.tenderId));
+  }));
+  app.get('/api/projects', wrap((req, res) => res.json(projects.list())));
+  app.get('/api/projects/:id', wrap((req, res) => {
+    let user = null;
+    try { user = who(req); } catch (e) { /* view only */ }
+    res.json(projects.detail(req.params.id, user));
+  }));
+  const PROJECT_ACTIONS = {
+    acknowledge: (u, id) => projects.acknowledge(u, id),
+    hold: (u, id, d) => projects.hold(u, id, d),
+    resume: (u, id, d) => projects.resume(u, id, d),
+    close: (u, id, d) => projects.close(u, id, d),
+  };
+  app.post('/api/projects/:id/actions/:action', wrap(async (req, res) => {
+    const fn = PROJECT_ACTIONS[req.params.action];
+    if (!fn) throw new NotFoundError('Unknown action "' + req.params.action + '".');
+    res.json({ ok: true, result: await fn(who(req), req.params.id, req.body || {}) });
+  }));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
   // eslint-disable-next-line no-unused-vars
@@ -110,7 +136,7 @@ function createApp(opts = {}) {
     res.status(status).json({ error: status === 500 ? 'Unexpected server error: ' + err.message : err.message });
   });
 
-  return { app, store, master, tenders };
+  return { app, store, master, tenders, projects };
 }
 
 module.exports = { createApp };

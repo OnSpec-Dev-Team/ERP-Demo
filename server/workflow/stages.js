@@ -5,8 +5,8 @@
 
 const STAGES = [
   { code: 'tender',    no: 1,  name: 'Tender',            owner: 'BD',   status: 'live',    receives: null,              hands_over: 'handoff/award.json' },
-  { code: 'award',     no: 2,  name: 'Award',             owner: 'PM',   status: 'next',    receives: 'handoff/award.json', hands_over: null },
-  { code: 'package',   no: 3,  name: 'Package',           owner: 'PM',   status: 'planned' },
+  { code: 'award',     no: 2,  name: 'Award',             owner: 'PM',   status: 'live',    receives: 'handoff/award.json', hands_over: 'projects/<PRJ>/project.json' },
+  { code: 'package',   no: 3,  name: 'Package',           owner: 'PM',   status: 'next',    receives: 'projects/<PRJ>/project.json', hands_over: null },
   { code: 'pr',        no: 4,  name: 'Purchase Request',  owner: 'PM',   status: 'planned' },
   { code: 'rfq',       no: 5,  name: 'RFQ',               owner: 'PROC', status: 'planned' },
   { code: 'tech_loop', no: 6,  name: 'Technical loop',    owner: 'PM',   status: 'planned' },

@@ -1,28 +1,27 @@
-# Moving to the next workflow cycle: Stage 2 (Award)
+# Moving to the next workflow cycle: Stage 3 (Package)
 
-The Tender stage is built and ends with a clean handoff. This page lists what is already in place for the next stage, and the questions to settle before building it. It uses the same step-by-step method as the tender stage.
+Stages 1 (Tender) and 2 (Award) are built. A project that Procurement has acknowledged is **ready for Package**.
 
 ## Already in place
-- **The handoff file.** Every awarded tender writes `tenders/<id>/handoff/award.json` (see [data-model.md](data-model.md#handoffawardjson-the-contract-with-the-next-stage)). It holds the client, consultant, scope, award value and date, LOA, the final awarded BOQ revision, the estimate and the vendor quotes behind it, and all documents.
-- **The inbox.** `GET /api/handoffs/award` and the "Ready for Award" screen list the awarded tenders waiting for Stage 2.
-- **The stage registry.** `server/workflow/stages.js` lists all 11 stages. Award is marked `next`. When it is built it becomes `live`.
-- **Departments and users.** PM and Project Control users already exist. They can view tenders but have no actions in Stage 1; their work starts in Award.
+- **The project record.** `projects/<PRJ>/project.json` holds client, consultant, scope, contract value, the awarded item list with estimated unit and total costs (`items`), and the design estimate (`design`). Its frozen baseline is in `projects/<PRJ>/baseline/award.json`.
+- **Ready projects.** Projects with `step: "ready_for_package"` and `status: "active"`. The Projects screen lists them.
+- **Stage registry.** In `server/workflow/stages.js`, Package is marked `next`.
+- **Reference.** [reference-flow-v2.md](reference-flow-v2.md), step 7 and its open questions.
 
 ## How a new stage is added (the pattern)
-1. Write `docs/stage-02-award.md`: the three axes for each step, plus statuses and transitions.
-2. Add the stage's records in their own folder (for example `data/projects/<PRJ-id>/…`), created from the handoff file. Never edit tender files.
-3. Write `server/workflow/award.js` with the same structure as `tender.js`. Every action checks department, step/status and constraints, then writes files and appends to `history.jsonl`.
-4. Add rule tests in `test/award.test.js`, one test per rule.
-5. Add the screens, add sample data to `scripts/seed.js`, and set the stage to `live` in `stages.js`.
-6. When the stage picks up a handoff, set `status: "consumed"` and `consumed_by` in `award.json`.
+1. Agree the steps one by one (needs from previous → constraints → next). Write `docs/stage-03-package.md`.
+2. Keep the stage's records under the project, for example `projects/<PRJ>/packages/<PKG>/…`. Never edit earlier stages' files.
+3. Write `server/workflow/package.js` with the same shape as `tender.js` and `project.js`.
+4. Add one test per rule in `test/package.test.js`.
+5. Add the screens and sample data, then set the stage to `live`.
 
-## Questions to settle for Stage 2 (Award), asked one by one
-From the procurement flow: *"The project is won and moves to execution. A Project Manager and a Procurement Manager are assigned to this project."*
+## Questions to settle for Package (to be asked one by one)
+From the flow: *"PM reviews documents and drawings with the Technical team and cuts the item list into packages. A package is named after the material or equipment (e.g. FRP Piping, Chemical Dosing), not after a department. Where the contractor supplies materials, procurement may only issue a civil scope."*
 
-1. **Project number.** Does the award create a project number (like `2403` in the PO example), linked back to the tender? What is its format?
-2. **Who sets up the project?** PM, management, or BD at award time?
-3. **Assignments.** One PM and one Procurement Manager per project, or shared across projects? Who assigns them?
-4. **Kick-off data.** What is mandatory before execution starts: contract signed, advance payment, performance bond, project schedule?
-5. **Budget baseline.** Is the awarded estimate the Project Control budget, and does the award value replace the tender price?
-6. **Next step.** Award → Package (PM + Technical). What exactly does Package need from Award?
-7. **Open points carried over from Stage 1:** negotiation after submission (new BOQ revision?), and reusing tender-stage vendor quotes in procurement.
+1. Who creates a package: PM, Technical, or PM with Technical approving?
+2. Is a package built by picking awarded items, by uploading an Excel item list, or both?
+3. Must every awarded item end up in exactly one package? Can an item be split across packages?
+4. Package naming and code (the PO number uses the package name).
+5. Package revisions: Rev 0 at creation; what creates Rev 1, and who approves it?
+6. The "civil scope only" case: is that a package type (supply vs execute → PO vs Contract later)?
+7. What hands over to the PR step?

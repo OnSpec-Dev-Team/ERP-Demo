@@ -4,7 +4,7 @@ Covers the tender from the moment it arrives until it is **awarded** or **closed
 
 ```
 Tender received ──► Extract information ──► Cost estimation ──► Submission ──► Decision
-     (BD)                 (BD)                  (PROC)              (BD)           (BD)
+     (BD)                 (BD)            (PROC items + TECH design)   (BD)           (BD)
                             ▲                     │
                             └── returned to BD ───┘
                                (comment + new Rev)
@@ -67,8 +67,8 @@ Any other change is refused.
 | Axis | Definition |
 |---|---|
 | **Needs from previous** | The tender record and its documents |
-| **Constraints** | Fill in:<br>• **Scope:** a short description and at least one discipline (piping, electrical, civil, mechanical, instrumentation…)<br>• **Key dates and parties:** Consultant, site visit date, clarification deadline, project duration, expected start<br>• **BOQ:** imported from the **Excel template** (item no., description, discipline, unit, quantity), then reviewed and edited on screen. Every line needs a discipline, a unit, and a quantity greater than 0.<br>Commercial terms (bonds, retention, LDs) are **not** captured at this stage. |
-| **Next step** | BD hands the BOQ over to Cost estimation (Procurement). That BOQ Rev is now **locked**. |
+| **Constraints** | Fill in:<br>• **Design in scope?** yes / no. If yes, Technical prices the engineering design in Step 3.<br>• **Scope:** a short description and at least one discipline (piping, electrical, civil, mechanical, instrumentation…)<br>• **Key dates and parties:** Consultant, site visit date, clarification deadline, project duration, expected start<br>• **BOQ:** imported from the **Excel template** (item no., description, discipline, unit, quantity), then reviewed and edited on screen. Every line needs a discipline, a unit, and a quantity greater than 0.<br>Commercial terms (bonds, retention, LDs) are **not** captured at this stage. |
+| **Next step** | BD hands the BOQ over to Cost estimation. Procurement is notified, and Technical too if design is in scope. That BOQ Rev is now **locked**. |
 
 **BOQ revisions**
 - The first BOQ is **Rev 0**.
@@ -79,7 +79,15 @@ Any other change is refused.
 ---
 
 ## Step 3: Cost estimation
-**Who:** Procurement.
+**Who:** Procurement (items) and, **in parallel**, Technical (engineering design, only when BD marked *design in scope* in Step 2).
+
+**Technical's part (design estimate):**
+- Technical enters design lines (discipline, description, amount in the tender currency) and completes them.
+- The design total is added to the item cost **before** the markups.
+- Technical can also return the tender to BD with a comment.
+- The estimate is **complete only when both parts are complete**: items (Procurement) and design (Technical, if in scope). Whichever finishes last moves the tender to Submission.
+
+**Procurement's part (items):**
 
 | Axis | Definition |
 |---|---|
@@ -119,7 +127,9 @@ Any other change is refused.
 
 ---
 
-## Open points for the domain experts
-1. After submission, if the client negotiates and quantities or prices change, does BD create a new BOQ Rev while the tender is `submitted`, and does Procurement re-estimate it?
-2. Should the tender-stage vendor quotes be reused later in the procurement RFQ step, or does procurement start fresh after the award?
-3. Who receives the deadline reminders: only the BD owner, or also Procurement while the tender is in estimation?
+## Open points
+| # | Point | Decision |
+|---|---|---|
+| 1 | Negotiation after submission | **Closed.** Negotiation is part of the Tender stage. The award records the final result: award value and the awarded BOQ revision. BD has no role after award. |
+| 2 | Reuse tender-stage vendor quotes later in procurement | Open, to decide in the RFQ stage. The quotes travel in the award handoff. |
+| 3 | Who receives deadline reminders | BD (departments are treated as one person each). |

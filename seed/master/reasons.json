@@ -14,5 +14,17 @@
     { "code": "NO_GO", "label": "Not submitted (no-go decision)" },
     { "code": "DEADLINE_MISSED", "label": "Deadline missed" },
     { "code": "OTHER", "label": "Other" }
+  ],
+  "project_hold": [
+    { "code": "CLIENT_SUSPENDED", "label": "Client suspended works" },
+    { "code": "CONTRACT_SIGNATURE", "label": "Waiting for contract signature" },
+    { "code": "CLIENT_PAYMENT_DELAY", "label": "Client payment delay" },
+    { "code": "SITE_ACCESS", "label": "Waiting for site access" },
+    { "code": "OTHER", "label": "Other" }
+  ],
+  "project_close": [
+    { "code": "CONTRACT_CANCELLED", "label": "Contract cancelled by client" },
+    { "code": "CONTRACT_TERMINATED", "label": "Contract terminated" },
+    { "code": "OTHER", "label": "Other" }
   ]
 }

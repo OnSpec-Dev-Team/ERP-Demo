@@ -18,13 +18,14 @@ These are decisions that apply to every stage of the simulation.
 | Department | Code | Responsibilities in the flow |
 |---|---|---|
 | Business Development | `BD` | Registers tenders, extracts the data, submits bids, decides the tender status |
-| Procurement | `PROC` | Vendor quotes, cost estimation, RFQ, routing offers for technical approval, PO |
+| Procurement | `PROC` | Vendor quotes, item cost estimation, RFQ, routing offers for technical approval, PO |
+| Technical | `TECH` | Engineering design estimate at tender (only when design is in scope); later packages and technical review |
 | Project Management | `PM` | Technical approval; Onspec's key contact with the client and consultant (their approval or rejection) |
 | Project Control | `PC` | Watches the whole cycle, over/under budget, invoices, finance reports |
 
 ## 4. Users in the simulation
-- There is no login. A **role picker** at the top of the screen sets who you are acting as (for example "Karim, Business Development").
-- There are fake users for each department, stored in `data/master/users.json`.
+- There is no login. A **picker** at the top of the screen sets which department you are acting as.
+- **Each department is treated as one person.** There are no individual users or assignments inside a department (`data/master/users.json` has one entry per department).
 - The screens show **only the actions your department is allowed to take**, so experts can see who does what.
 
 ## 5. The three axes: how every step is defined

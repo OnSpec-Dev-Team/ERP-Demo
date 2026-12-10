@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  const S = { master: null, user: localStorage.getItem('erp-user') || 'USR-01', filter: 'all', detail: null, boqView: null };
+  const S = { master: null, user: localStorage.getItem('erp-user') || 'BD', filter: 'all', detail: null, boqView: null };
   const $ = (s, el) => (el || document).querySelector(s);
   const esc = (v) => String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const money = (n, c) => (n === null || n === undefined ? '–' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (c ? ' ' + c : ''));
@@ -14,7 +14,7 @@
   // ---------- lookups ----------
   const M = () => S.master;
   const company = (id) => (M().companies.find((c) => c.id === id) || { name: id || '–' }).name;
-  const userName = (id) => { const u = M().users.find((x) => x.id === id); return u ? u.name + ' (' + u.department + ')' : id; };
+  const userName = (id) => { const u = M().users.find((x) => x.id === id); return u ? u.name : id; };
   const me = () => M().users.find((u) => u.id === S.user) || M().users[0];
   const label = (list, code) => ((M()[list] || []).find((x) => x.code === code) || { label: code || '–' }).label;
   const reasonLabel = (kind, code) => (M().reasons[kind].find((r) => r.code === code) || { label: code }).label;
@@ -108,12 +108,12 @@
     },
     extract: {
       needs: ['The tender record and its documents.'],
-      rules: ['Consultant, scope description and at least one discipline.', 'BOQ from the Excel template; every line needs item no., description, discipline, unit and quantity > 0.', 'Hand-over locks the BOQ revision. Any later change (client addendum or BD correction) = new revision.'],
-      next: ['Cost estimation (Procurement), notified at hand-over.'],
+      rules: ['Consultant, scope description, at least one discipline, and whether engineering design is in scope.', 'BOQ from the Excel template; every line needs item no., description, discipline, unit and quantity > 0.', 'Hand-over locks the BOQ revision. Any later change (client addendum or BD correction) = new revision.'],
+      next: ['Cost estimation: Procurement (items) and Technical (design, if in scope), both notified at hand-over.'],
     },
     estimation: {
       needs: ['A locked BOQ revision.'],
-      rules: ['Prices only from vendor indicative quotes.', 'At least 3 quotes per line, otherwise a reason.', 'A reason when the selected quote is not the lowest.', 'Exchange rate (rate + date) for every foreign currency.', 'Procurement sets overhead, contingency and margin. No approval step.', 'Procurement can return the tender to BD with a comment.'],
+      rules: ['Procurement prices the items; Technical prices engineering design in parallel, only when design is in scope.', 'Prices only from vendor indicative quotes.', 'At least 3 quotes per line, otherwise a reason.', 'A reason when the selected quote is not the lowest.', 'Exchange rate (rate + date) for every foreign currency.', 'Procurement sets overhead, contingency and margin. No approval step.', 'Procurement or Technical can return the tender to BD with a comment.', 'Complete only when items (Procurement) and design (Technical, if in scope) are both complete.'],
       next: ['Submission (Business Development).'],
     },
     submission: {
@@ -134,7 +134,7 @@
   }
   function renderUserPicker() {
     const sel = $('#user');
-    sel.innerHTML = M().departments.map((d) => '<optgroup label="' + esc(d.label) + '">' + M().users.filter((u) => u.department === d.code).map((u) => '<option value="' + u.id + '"' + (u.id === S.user ? ' selected' : '') + '>' + esc(u.name) + ' – ' + esc(d.label) + '</option>').join('') + '</optgroup>').join('');
+    sel.innerHTML = M().users.map((u) => '<option value="' + u.id + '"' + (u.id === S.user ? ' selected' : '') + '>' + esc(u.name) + '</option>').join('');
     sel.onchange = () => { S.user = sel.value; localStorage.setItem('erp-user', S.user); route(); };
   }
 
@@ -148,6 +148,8 @@
       if (h === '/') await viewList(view);
       else if (h === '/new') viewNew(view);
       else if (h === '/handoffs') await viewHandoffs(view);
+      else if (h === '/projects') await viewProjects(view);
+      else if ((m = h.match(/^\/p\/(PRJ-\d{4,})(?:\/(\w+))?$/))) await viewProject(view, m[1], m[2]);
       else if (h === '/cycle') viewCycle(view);
       else if ((m = h.match(/^\/t\/(TND-\d{4}-\d{4})(?:\/(\w+))?$/))) await viewTender(view, m[1], m[2]);
       else view.innerHTML = '<div class="panel empty">Page not found. <a href="#/">Back to tenders</a></div>';
@@ -170,20 +172,22 @@
       mine = list.filter((t) => (t.status === 'tendering' && ['received', 'extract', 'submission'].includes(t.step)) || t.status === 'submitted' || t.overdue)
         .map((t) => [t, t.overdue ? 'Overdue – extend, hold or close' : t.status === 'submitted' ? 'Waiting for client decision' : t.step === 'received' ? 'Start extraction' : t.step === 'extract' ? 'Extract information / BOQ' : 'Submit the bid']);
     } else if (d === 'PROC') {
-      mine = list.filter((t) => t.status === 'tendering' && t.step === 'estimation').map((t) => [t, 'Cost estimation']);
+      mine = list.filter((t) => t.status === 'tendering' && t.step === 'estimation' && t.items_status !== 'complete').map((t) => [t, 'Cost estimation (items)']);
+    } else if (d === 'TECH') {
+      mine = list.filter((t) => t.status === 'tendering' && t.step === 'estimation' && t.design_status && t.design_status !== 'complete').map((t) => [t, 'Design estimate']);
     }
 
     view.innerHTML =
-      '<div class="row"><div><h1>Tenders</h1><p class="muted" style="margin:2px 0 0">Stage 1 of the workflow cycle. Acting as <b>' + esc(me().name) + '</b> – ' + esc(label('departments', d)) + '.</p></div><span class="sp"></span>' +
+      '<div class="row"><div><h1>Tenders</h1><p class="muted" style="margin:2px 0 0">Stage 1 of the workflow cycle. Acting as <b>' + esc(me().name) + '</b>.</p></div><span class="sp"></span>' +
       (d === 'BD' ? '<a class="btn primary" href="#/new">+ Register tender</a>' : '') + '</div>' +
       '<div class="grid g4">' + tiles.map(([k, l]) => '<button class="kpi' + (S.filter === k ? ' on' : '') + '" data-f="' + k + '"><div class="n">' + counts[k] + '</div><div class="l">' + l + '</div></button>').join('') + '</div>' +
       '<div class="panel"><h2>Your work</h2>' + (mine.length
         ? '<table style="margin-top:8px"><tbody>' + mine.map(([t, what]) => '<tr class="click" data-id="' + t.id + '"><td class="mono nowrap">' + t.id + '</td><td>' + esc(t.name) + '</td><td>' + esc(what) + '</td><td class="nowrap">' + (t.overdue ? '<span class="badge a-overdue">Overdue</span>' : t.reminder ? '<span class="badge a-reminder">' + t.days_left + ' days left</span>' : '') + '</td></tr>').join('') + '</tbody></table>'
-        : '<p class="muted" style="margin:6px 0 0">' + (['PM', 'PC'].includes(d) ? 'Nothing to do in the Tender stage: ' + esc(label('departments', d)) + ' can view tenders. Your work starts from the Award stage.' : 'Nothing waiting for you.') + '</p>') + '</div>' +
-      '<div class="panel tbl-wrap"><table><thead><tr><th>Tender</th><th>Name</th><th>Client</th><th>Status</th><th>Step</th><th>Deadline</th><th>BOQ</th><th class="num">Tender price</th><th>BD owner</th></tr></thead><tbody>' +
+        : '<p class="muted" style="margin:6px 0 0">' + (['PM', 'PC'].includes(d) ? 'Nothing to do in the Tender stage: ' + esc(label('departments', d)) + ' can view tenders. See <a href="#/projects">Projects</a> and <a href="#/handoffs">Ready for Award</a>.' : 'Nothing waiting for you.') + '</p>') + '</div>' +
+      '<div class="panel tbl-wrap"><table><thead><tr><th>Tender</th><th>Name</th><th>Client</th><th>Status</th><th>Step</th><th>Deadline</th><th>BOQ</th><th class="num">Tender price</th></tr></thead><tbody>' +
       (shown.length ? shown.map((t) => '<tr class="click" data-id="' + t.id + '"><td class="mono nowrap">' + t.id + '</td><td>' + esc(t.name) + '<div class="small muted">' + esc(t.client_ref) + '</div></td><td>' + esc(t.client) + '</td><td>' + statusBadge(t.status) + '</td><td class="nowrap">' + esc(t.step_label) + '</td><td class="nowrap">' + esc(t.submission_deadline) +
-        (t.overdue ? ' <span class="badge a-overdue">Overdue</span>' : t.reminder ? ' <span class="badge a-reminder">' + t.days_left + 'd</span>' : '') + '</td><td>' + (t.boq_rev === null ? '–' : 'Rev ' + t.boq_rev) + '</td><td class="num">' + money(t.tender_price, t.currency) + '</td><td>' + esc(t.bd_owner) + '</td></tr>').join('')
-        : '<tr><td colspan="9" class="empty">No tenders in this view.</td></tr>') + '</tbody></table></div>';
+        (t.overdue ? ' <span class="badge a-overdue">Overdue</span>' : t.reminder ? ' <span class="badge a-reminder">' + t.days_left + 'd</span>' : '') + '</td><td>' + (t.boq_rev === null ? '–' : 'Rev ' + t.boq_rev) + '</td><td class="num">' + money(t.tender_price, t.currency) + '</td></tr>').join('')
+        : '<tr><td colspan="8" class="empty">No tenders in this view.</td></tr>') + '</tbody></table></div>';
     view.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { S.filter = b.dataset.f; route(); }));
     view.querySelectorAll('tr[data-id]').forEach((r) => (r.onclick = () => (location.hash = '#/t/' + r.dataset.id)));
   }
@@ -223,7 +227,7 @@
     const stepsOrder = ['received', 'extract', 'estimation', 'submission'];
     const curIdx = t.step === 'handed_over' ? 4 : stepsOrder.indexOf(t.step);
     const finalStep = { k: 'decision', label: 'Decision', who: 'BD' };
-    const stepWho = { received: 'BD', extract: 'BD', estimation: 'Procurement', submission: 'BD' };
+    const stepWho = { received: 'BD', extract: 'BD', estimation: 'Procurement + Technical', submission: 'BD' };
     const stepsHtml = stepsOrder.map((s, i) => '<div class="step ' + (i < curIdx || t.status === 'submitted' && i <= curIdx ? 'done' : i === curIdx && t.status === 'tendering' ? 'on' : '') + '"><span class="muted small">' + (i + 1) + ' · ' + stepWho[s] + '</span><b>' + esc(stepLabel(s)) + '</b></div>').join('') +
       '<div class="step ' + (['awarded', 'closed'].includes(t.status) ? 'done' : t.status === 'submitted' ? 'on' : '') + '"><span class="muted small">' + finalStep.who + '</span><b>' + finalStep.label + '</b></div>';
 
@@ -268,7 +272,8 @@
       ['add_quote', 'Add vendor quote', true, () => dlgQuote(D)],
       ['set_fx', 'Exchange rates', false, () => dlgFx(D)],
       ['set_markups', 'Markups', false, () => dlgMarkups(D)],
-      ['complete_estimate', 'Complete estimate →', true, () => confirmRun('Complete the estimate?', 'Tender price: <b>' + money(D.estimate && D.estimate.totals.tender_price, t.currency) + '</b>. The tender goes back to BD for submission.', () => act(t.id, 'complete_estimate'), 'Estimate complete. BD notified.')],
+      ['complete_estimate', 'Complete item estimate →', true, () => confirmRun('Complete the item estimate?', 'Tender price: <b>' + money(D.estimate && D.estimate.totals.tender_price, t.currency) + '</b>.' + (D.estimate && D.estimate.design && D.estimate.design.status !== 'complete' ? ' Technical has not completed the design estimate yet: the tender moves to Submission when both are complete.' : ' The tender goes back to BD for submission.'), () => act(t.id, 'complete_estimate'), 'Item estimate complete.')],
+      ['complete_design', 'Complete design estimate →', true, () => confirmRun('Complete the design estimate?', 'Design total: <b>' + money(D.estimate && D.estimate.totals.design_cost, t.currency) + '</b>.' + (D.estimate && D.estimate.items_status !== 'complete' ? ' Procurement has not completed the item estimate yet.' : ' The tender goes back to BD for submission.'), () => act(t.id, 'complete_design'), 'Design estimate complete.')],
       ['return_to_bd', 'Return to BD', false, () => dlgSimple('Return to BD', 'Tell BD what is missing or unclear. BD will fix it in a new BOQ revision.', [{ name: 'comment', label: 'Comment', type: 'textarea', required: true }], (v) => act(t.id, 'return_to_bd', v), 'Returned to BD.')],
       ['submit', 'Record submission →', true, () => dlgSimple('Record submission', 'Status becomes <b>Submitted</b>.', [{ name: 'date', label: 'Submission date', type: 'date', required: true, value: today() }, { name: 'file', label: 'Proof of submission', type: 'file', required: true }], (v) => act(t.id, 'submit', { date: v.date }, v.file), 'Bid submitted.')],
       ['award', 'Awarded', true, () => dlgAward(D)],
@@ -282,7 +287,7 @@
     const shown = defs.filter(([k]) => A.includes(k));
     box.innerHTML = shown.length
       ? shown.map(([k, l, p], i) => '<button class="btn' + (p ? ' primary' : '') + (k === 'close' ? ' danger' : '') + '" data-i="' + i + '">' + esc(l) + '</button>').join('')
-      : '<span class="muted small">' + (['closed', 'awarded'].includes(t.status) ? 'No further actions in the Tender stage.' : 'No actions for ' + esc(me().name) + ' (' + esc(label('departments', me().department)) + ') at this step. Switch "Acting as" to see other departments.') + '</span>';
+      : '<span class="muted small">' + (['closed', 'awarded'].includes(t.status) ? 'No further actions in the Tender stage.' : 'No actions for ' + esc(me().name) + ' at this step. Switch "Acting as" to see other departments.') + '</span>';
     box.querySelectorAll('[data-i]').forEach((b) => (b.onclick = shown[b.dataset.i][3]));
   }
 
@@ -322,6 +327,7 @@
         { name: 'consultant_id', label: 'Consultant', type: 'select', value: t.consultant_id, options: M().companies.filter((c) => c.roles.includes('consultant')).map((c) => [c.id, c.name]) },
         { name: 'description', label: 'Scope description', type: 'textarea', value: t.scope.description },
         { name: 'disciplines', label: 'Disciplines', type: 'checks', value: t.scope.disciplines, options: M().disciplines.map((d) => [d.code, d.label]) },
+        { name: 'design_in_scope', label: 'Engineering design in scope?', type: 'select', placeholder: false, value: t.scope.design_in_scope ? 'yes' : 'no', options: [['no', 'No: supply only (Procurement prices items)'], ['yes', 'Yes: Technical also prices the design']] },
         { name: 'site_visit', label: 'Site visit date', type: 'date', value: t.dates.site_visit },
         { name: 'clarification_deadline', label: 'Clarification deadline', type: 'date', value: t.dates.clarification_deadline },
         { name: 'expected_start', label: 'Expected project start', type: 'date', value: t.dates.expected_start },
@@ -329,7 +335,7 @@
         { name: 'currency', label: 'Tender currency', type: 'select', value: t.currency, placeholder: false, options: M().currencies.map((c) => [c.code, c.code + ' – ' + c.label]) },
       ],
       onSubmit: async (v) => {
-        await act(t.id, 'update_info', { consultant_id: v.consultant_id, currency: v.currency, scope: { description: v.description, disciplines: v.disciplines }, dates: { site_visit: v.site_visit, clarification_deadline: v.clarification_deadline, expected_start: v.expected_start, duration_months: v.duration_months } });
+        await act(t.id, 'update_info', { consultant_id: v.consultant_id, currency: v.currency, scope: { description: v.description, disciplines: v.disciplines, design_in_scope: v.design_in_scope === 'yes' }, dates: { site_visit: v.site_visit, clarification_deadline: v.clarification_deadline, expected_start: v.expected_start, duration_months: v.duration_months } });
         reload();
         return 'Information saved.';
       },
@@ -436,9 +442,9 @@
       '<div class="three"><div><h3>Needs from previous step</h3>' + li(info.needs) + '</div><div><h3>Constraints</h3>' + li(info.rules) + '</div><div><h3>Next step</h3>' + li(info.next) + '</div></div>' +
       '<h2 style="margin-top:20px">Tender information</h2><dl class="kv" style="margin-top:10px">' +
       [['Onspec number', '<span class="mono">' + t.id + '</span>'], ['Client', esc(company(t.client_id))], ["Client's reference", esc(t.client_ref)], ['Consultant', t.consultant_id ? esc(company(t.consultant_id)) : '<span class="muted">not set</span>'],
-        ['BD owner', esc(userName(t.bd_owner_id))], ['Currency', esc(t.currency)], ['Scope', t.scope.description ? esc(t.scope.description) : '<span class="muted">not set</span>'],
+        ['Currency', esc(t.currency)], ['Scope', t.scope.description ? esc(t.scope.description) : '<span class="muted">not set</span>'],
         ['Disciplines', t.scope.disciplines.map((d) => '<span class="pill">' + esc(label('disciplines', d)) + '</span>').join(' ') || '<span class="muted">none</span>'],
-        ['Received', esc(t.dates.received)], ['Submission deadline', '<b>' + esc(t.dates.submission_deadline) + '</b>'], ['Site visit', esc(t.dates.site_visit || '–')], ['Clarification deadline', esc(t.dates.clarification_deadline || '–')],
+        ['Engineering design', t.scope.design_in_scope ? 'In scope (Technical prices it)' : 'Not in scope (supply only)'], ['Received', esc(t.dates.received)], ['Submission deadline', '<b>' + esc(t.dates.submission_deadline) + '</b>'], ['Site visit', esc(t.dates.site_visit || '–')], ['Clarification deadline', esc(t.dates.clarification_deadline || '–')],
         ['Expected start', esc(t.dates.expected_start || '–')], ['Duration', t.dates.duration_months ? t.dates.duration_months + ' months' : '–'], ['Submitted', esc(t.dates.submitted || '–')],
         ['Tender price', D.summary.tender_price !== null ? '<b>' + money(D.summary.tender_price, t.currency) + '</b>' : '–']]
         .map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('') + '</dl>';
@@ -500,9 +506,11 @@
     const qById = new Map(D.quotes.map((q) => [q.id, q]));
     const tot = E.totals || {};
     const stat = { in_progress: 'In progress', complete: 'Complete', returned_to_bd: 'Returned to BD', superseded: 'Superseded' }[E.status] || E.status;
+    const part = (s) => (s === 'complete' ? '<span class="badge s-awarded">complete</span>' : '<span class="badge s-tendering">in progress</span>');
     el.innerHTML =
       '<div class="row"><h2>Estimate for BOQ Rev ' + E.boq_rev + '</h2><span class="badge ' + (E.status === 'complete' ? 's-awarded' : 's-tendering') + '">' + esc(stat) + '</span><span class="sp"></span><span class="small muted">Tender currency ' + esc(t.currency) + ' · min. ' + min + ' quotes per line</span></div>' +
-      '<div class="grid g4" style="margin:12px 0">' + [['Cost', tot.cost], ['Overhead ' + E.markups.overhead_pct + '%', tot.overhead], ['Contingency ' + E.markups.contingency_pct + '%', tot.contingency], ['Margin ' + E.markups.margin_pct + '%', tot.margin], ['Tender price', tot.tender_price]]
+      '<p class="small" style="margin:6px 0 0">Items (Procurement): ' + part(E.items_status) + (E.design ? ' · Design (Technical): ' + part(E.design.status) : ' · Engineering design not in scope') + '</p>' +
+      '<div class="grid g4" style="margin:12px 0">' + [['Cost' + (E.design ? ' (items ' + money(tot.items_cost) + ' + design ' + money(tot.design_cost) + ')' : ''), tot.cost], ['Overhead ' + E.markups.overhead_pct + '%', tot.overhead], ['Contingency ' + E.markups.contingency_pct + '%', tot.contingency], ['Margin ' + E.markups.margin_pct + '%', tot.margin], ['Tender price', tot.tender_price]]
         .map(([l, v], i) => '<div class="kpi" style="cursor:default' + (i === 4 ? ';border-color:var(--accent)' : '') + '"><div class="n" style="font-size:18px">' + money(v) + '</div><div class="l">' + esc(l) + '</div></div>').join('') + '</div>' +
       '<p class="small muted">Exchange rates: ' + ((E.fx || []).length ? E.fx.map((r) => '1 ' + r.from + ' = ' + r.rate + ' ' + r.to + ' (' + r.date + ')').join(' · ') : 'none') + (tot.lines_missing ? ' · <b style="color:var(--warn)">' + tot.lines_missing + ' line(s) not priced yet</b>' : '') + '</p>' +
       '<div class="tbl-wrap"><table><thead><tr><th>Item</th><th>Description</th><th class="num">Qty</th><th>Quotes</th><th>Selected quote (unit cost in ' + esc(t.currency) + ')</th><th class="num">Total</th><th>Reason</th></tr></thead><tbody>' +
@@ -519,7 +527,8 @@
         return '<tr><td class="mono">' + esc(b.item_no) + '</td><td>' + esc(b.description) + (b.change && b.change !== 'new' ? ' <span class="small chg-' + b.change + '">(' + b.change + ')</span>' : '') + '</td><td class="num">' + qtyFmt(b.qty) + ' ' + esc(b.unit) + '</td>' +
           '<td class="nowrap"' + (fewer ? ' style="color:var(--warn)"' : '') + '>' + l.quotes_count + ' / ' + min + '</td><td style="min-width:280px">' + cell + '</td><td class="num">' + money(l.total_cost) + '</td>' +
           '<td class="small">' + (l.selection_reason ? esc(l.selection_reason) : l.reason_needed ? '<span style="color:var(--bad)">needed: ' + esc(l.reason_needed) + '</span>' : '') + '</td></tr>';
-      }).join('') + '</tbody><tfoot><tr><td colspan="5">Total cost</td><td class="num">' + money(tot.cost) + '</td><td></td></tr></tfoot></table></div>' +
+      }).join('') + '</tbody><tfoot><tr><td colspan="5">Items cost</td><td class="num">' + money(tot.items_cost) + '</td><td></td></tr></tfoot></table></div>' +
+      (E.design ? '<h2 style="margin-top:20px">Engineering design estimate (Technical)</h2><div id="designbox" style="margin-top:8px"></div>' : '') +
       '<h2 style="margin-top:20px">Vendor quotes (' + D.quotes.length + ')</h2>' +
       (D.quotes.length ? '<div class="tbl-wrap"><table style="margin-top:8px"><thead><tr><th>Quote</th><th>Vendor</th><th>Date</th><th>Currency</th><th>Ref</th><th class="num">Lines priced</th><th>BOQ rev</th><th>File</th><th></th></tr></thead><tbody>' +
         D.quotes.map((q) => '<tr><td class="mono">' + q.id + '</td><td>' + esc(company(q.vendor_id)) + '</td><td>' + esc(q.date) + '</td><td>' + esc(q.currency) + '</td><td>' + esc(q.ref) + '</td><td class="num">' + q.lines.length + '</td><td>Rev ' + q.boq_rev + '</td><td>' + (q.doc_id ? '<a href="/api/tenders/' + t.id + '/documents/' + q.doc_id + '">' + q.doc_id + '</a>' : '–') + '</td><td>' + (D.actions.includes('delete_quote') && q.boq_rev === E.boq_rev ? '<button class="btn sm danger" data-delq="' + q.id + '">Delete</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>'
@@ -546,6 +555,28 @@
     }));
     el.querySelectorAll('[data-delq]').forEach((b) => (b.onclick = () => run(act(t.id, 'delete_quote', { quote_id: b.dataset.delq }), 'Quote deleted.')));
     void qById;
+    if (E.design) designBox($('#designbox', el), D);
+  }
+
+  function designBox(box, D) {
+    const t = D.tender;
+    const E = D.estimate;
+    const lines = E.design.lines;
+    if (!D.actions.includes('save_design')) {
+      box.innerHTML = lines.length
+        ? '<div class="tbl-wrap"><table><thead><tr><th>Discipline</th><th>Description</th><th class="num">Amount</th></tr></thead><tbody>' + lines.map((l) => '<tr><td>' + esc(label('disciplines', l.discipline)) + '</td><td>' + esc(l.description) + '</td><td class="num">' + money(l.amount) + '</td></tr>').join('') + '</tbody><tfoot><tr><td colspan="2">Design total</td><td class="num">' + money(E.totals.design_cost) + '</td></tr></tfoot></table></div>'
+        : '<p class="muted">Technical has not entered the design estimate yet.</p>';
+      return;
+    }
+    const opt = (v) => '<option value=""></option>' + M().disciplines.map((x) => '<option value="' + x.code + '"' + (x.code === v ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('');
+    const row = (l) => '<tr><td style="width:170px"><select name="discipline">' + opt(l.discipline) + '</select></td><td><input name="description" value="' + esc(l.description) + '"></td><td style="width:150px"><input name="amount" type="number" step="0.01" value="' + esc(l.amount) + '"></td><td style="width:40px"><button type="button" class="btn sm danger" data-del>✕</button></td></tr>';
+    box.innerHTML = '<p class="small muted">Amounts in ' + esc(t.currency) + ' (hours × rate, or a fixed sum). Added to the item cost before markups.</p><div class="tbl-wrap"><table><thead><tr><th>Discipline</th><th>Description</th><th class="num">Amount</th><th></th></tr></thead><tbody id="drows">' + (lines.length ? lines : [{ discipline: '', description: '', amount: '' }]).map(row).join('') + '</tbody></table></div>' +
+      '<div class="row" style="margin-top:10px"><button type="button" class="btn" id="dadd">+ Add line</button><span class="sp"></span><button type="button" class="btn primary" id="dsave">Save design estimate</button></div>';
+    const rows = $('#drows', box);
+    const bind = () => rows.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => b.closest('tr').remove()));
+    bind();
+    $('#dadd', box).onclick = () => { rows.insertAdjacentHTML('beforeend', row({ discipline: '', description: '', amount: '' })); bind(); };
+    $('#dsave', box).onclick = () => run(act(t.id, 'save_design', { lines: [...rows.querySelectorAll('tr')].map((r) => ({ discipline: r.querySelector('[name=discipline]').value, description: r.querySelector('[name=description]').value, amount: r.querySelector('[name=amount]').value })).filter((l) => l.discipline || l.description || l.amount) }), 'Design estimate saved.');
   }
 
   function tabDocs(el, D) {
@@ -566,12 +597,16 @@
       case 'boq_saved': return 'BOQ Rev ' + e.boq_rev + ' saved (' + e.lines + ' lines).';
       case 'boq_copied': return 'BOQ copied from the closed tender (' + e.lines + ' lines).';
       case 'boq_rev_created': return 'New BOQ Rev ' + e.boq_rev + ' (' + e.cause + '): ' + e.note + (e.notify && e.notify.length ? ' Procurement notified.' : '');
-      case 'handed_over_to_estimation': return 'BOQ Rev ' + e.boq_rev + ' locked and handed over to Procurement. Lines: ' + e.changes.new + ' new, ' + e.changes.changed + ' changed, ' + e.changes.unchanged + ' unchanged, ' + e.changes.removed + ' removed.';
+      case 'handed_over_to_estimation': return 'BOQ Rev ' + e.boq_rev + ' locked and handed over to ' + (e.design_in_scope ? 'Procurement and Technical' : 'Procurement') + '. Lines: ' + e.changes.new + ' new, ' + e.changes.changed + ' changed, ' + e.changes.unchanged + ' unchanged, ' + e.changes.removed + ' removed.';
       case 'quote_added': return 'Quote ' + e.quote_id + ' from ' + company(e.vendor_id) + ' (' + e.currency + ', ' + e.lines + ' lines).';
       case 'quote_deleted': return 'Quote ' + e.quote_id + ' deleted.';
       case 'fx_set': return 'Exchange rates: ' + e.rates.map((r) => r.from + ' ' + r.rate).join(', ') + '.';
       case 'markups_set': return 'Markups: overhead ' + e.overhead_pct + '%, contingency ' + e.contingency_pct + '%, margin ' + e.margin_pct + '%.';
       case 'quote_selected': return 'Line ' + e.line_id + ': selected ' + e.quote_id + (e.reason ? ' – reason: ' + e.reason : '') + '.';
+      case 'design_saved': return 'Design estimate saved: ' + e.lines + ' line(s), total ' + money(e.total) + '.';
+      case 'design_completed': return 'Design estimate complete (' + money(e.total) + ').' + (e.waiting_for ? ' Waiting for Procurement.' : '');
+      case 'items_estimate_completed': return 'Item estimate complete (' + money(e.items_cost) + ').' + (e.waiting_for ? ' Waiting for Technical.' : '');
+      case 'project_opened': return 'Opened as project ' + e.project_id + '.';
       case 'estimate_completed': return 'Estimate complete. Tender price ' + money(e.tender_price, e.currency) + '. Back to BD for submission.';
       case 'returned_to_bd': return 'Returned to BD: ' + e.comment;
       case 'retendered_as': return 'Re-tendered as ' + e.new_tender_id + '.';
@@ -593,25 +628,127 @@
 
   function tabHandoff(el, D) {
     const h = D.handoff;
-    el.innerHTML = '<div class="row"><h2>What the Award stage receives</h2><span class="badge s-submitted">' + esc(h.status) + '</span></div>' +
-      '<p class="muted small">Snapshot written to <span class="mono">tenders/' + esc(h.tender_id) + '/handoff/award.json</span> when the tender was awarded. Later stages read this file; they never change tender files.</p>' +
+    el.innerHTML = '<div class="row"><h2>What the Award stage receives</h2><span class="badge ' + (h.status === 'consumed' ? 's-awarded' : 's-submitted') + '">' + esc(h.status) + '</span></div>' +
+      '<p class="muted small">Snapshot written to <span class="mono">tenders/' + esc(h.tender_id) + '/handoff/award.json</span> when the tender was awarded. The project copies it as its baseline; later stages never change tender files.</p>' +
       '<dl class="kv" style="margin-top:10px">' +
       [['Client / Consultant', esc(company(h.tender.client_id)) + ' / ' + esc(company(h.tender.consultant_id))], ['Award value', '<b>' + money(h.award.value, h.award.currency) + '</b> on ' + esc(h.award.date)],
         ['Submitted price', money(h.submitted.tender_price, h.submitted.currency)], ['Letter of Award', '<a href="/api/tenders/' + h.tender_id + '/documents/' + h.award.loa_doc_id + '">' + h.award.loa_doc_id + '</a>'],
         ['Awarded BOQ', 'Rev ' + h.boq.rev + ' · ' + h.boq.lines.length + ' lines'], ['Estimate', 'cost ' + money(h.estimate.totals.cost) + ' · tender price ' + money(h.estimate.totals.tender_price)],
         ['Vendor quotes used', h.vendor_quotes.length + ' (' + h.vendor_quotes.map((q) => company(q.vendor_id)).join(', ') + ')'], ['Documents', h.documents.length], ['Scope', esc(h.tender.scope.description)],
-        ['Expected start / duration', esc(h.tender.dates.expected_start || '–') + ' / ' + (h.tender.dates.duration_months || '–') + ' months'], ['Picked up by', h.consumed_by ? esc(h.consumed_by) : '<span class="muted">not yet – Award stage is the next to build</span>']]
+        ['Expected start / duration', esc(h.tender.dates.expected_start || '–') + ' / ' + (h.tender.dates.duration_months || '–') + ' months'], ['Picked up by', h.consumed_by ? '<a href="#/p/' + esc(h.consumed_by) + '">' + esc(h.consumed_by) + '</a> on ' + esc((h.consumed_at || '').slice(0, 10)) : '<span class="muted">not yet: waiting for Project Management to open the project</span>']]
         .map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('') + '</dl>';
   }
 
-  // ---------- handoffs & cycle ----------
+  // ---------- Stage 2: Award ----------
+  const P_STATUS = { active: 'Active', on_hold: 'On hold', closed: 'Closed', completed: 'Completed' };
+  const pBadge = (s) => '<span class="badge ' + ({ active: 's-tendering', on_hold: 's-on_hold', closed: 's-closed', completed: 's-awarded' }[s] || '') + '">' + esc(P_STATUS[s] || s) + '</span>';
+
   async function viewHandoffs(view) {
     const list = await api('GET', '/api/handoffs/award');
-    view.innerHTML = '<div class="panel"><h1>Ready for the Award stage</h1><p class="muted">Awarded tenders waiting to be picked up by Stage 2 (Award). This list is the entry point of the next workflow cycle.</p>' +
-      '<div class="tbl-wrap"><table style="margin-top:10px"><thead><tr><th>Tender</th><th>Name</th><th>Client</th><th class="num">Award value</th><th>Award date</th><th>Handoff</th></tr></thead><tbody>' +
-      (list.length ? list.map((h) => '<tr class="click" data-id="' + h.tender_id + '"><td class="mono">' + h.tender_id + '</td><td>' + esc(h.name) + '</td><td>' + esc(h.client) + '</td><td class="num">' + money(h.value, h.currency) + '</td><td>' + esc(h.date) + '</td><td><span class="badge s-submitted">' + esc(h.status) + '</span></td></tr>').join('') : '<tr><td colspan="6" class="empty">Nothing awarded yet.</td></tr>') +
+    const isPM = me().department === 'PM';
+    view.innerHTML = '<div class="panel"><h1>Ready for Award</h1><p class="muted">Awarded tenders. Project Management opens each one as a project with one click ("We have an awarded project"); Procurement is then notified.' + (isPM ? '' : ' Switch "Acting as" to Project Management to open projects.') + '</p>' +
+      '<div class="tbl-wrap"><table style="margin-top:10px"><thead><tr><th>Tender</th><th>Name</th><th>Client</th><th class="num">Award value</th><th>Award date</th><th>Project</th></tr></thead><tbody>' +
+      (list.length ? list.map((h) => '<tr><td class="mono"><a href="#/t/' + h.tender_id + '/handoff">' + h.tender_id + '</a></td><td>' + esc(h.name) + '</td><td>' + esc(h.client) + '</td><td class="num">' + money(h.value, h.currency) + '</td><td>' + esc(h.date) + '</td><td>' +
+        (h.project_id ? '<a class="mono" href="#/p/' + h.project_id + '">' + h.project_id + '</a>' : isPM ? '<button class="btn sm primary" data-open="' + h.tender_id + '">We have an awarded project</button>' : '<span class="badge s-submitted">waiting for PM</span>') + '</td></tr>').join('')
+        : '<tr><td colspan="6" class="empty">Nothing awarded yet.</td></tr>') +
       '</tbody></table></div></div>';
-    view.querySelectorAll('tr[data-id]').forEach((r) => (r.onclick = () => (location.hash = '#/t/' + r.dataset.id + '/handoff')));
+    view.querySelectorAll('[data-open]').forEach((b) => (b.onclick = () => {
+      const tid = b.dataset.open;
+      const h = list.find((x) => x.tender_id === tid);
+      openForm({
+        title: 'We have an awarded project', submitLabel: 'Open project',
+        intro: '<b>' + esc(h.name) + '</b> (' + tid + '), awarded ' + esc(h.date) + ' for ' + money(h.value, h.currency) + '.<br>Everything comes from the awarded tender: client, consultant, scope, award value, LOA, final BOQ with estimated costs, design estimate and documents. A project number is created and <b>Procurement is notified</b>.',
+        fields: [],
+        onSubmit: async () => { const p = await api('POST', '/api/handoffs/award/' + tid + '/open'); location.hash = '#/p/' + p.id; return 'Project ' + p.id + ' opened. Procurement notified.'; },
+      });
+    }));
+  }
+
+  async function viewProjects(view) {
+    const list = await api('GET', '/api/projects');
+    const d = me().department;
+    let mine = [];
+    if (d === 'PROC') mine = list.filter((p) => p.status === 'active' && p.step === 'procurement_ack').map((p) => [p, 'New awarded project: acknowledge']);
+    if (d === 'PM') mine = list.filter((p) => p.status === 'on_hold').map((p) => [p, 'On hold']);
+    view.innerHTML = '<div class="row"><div><h1>Projects</h1><p class="muted" style="margin:2px 0 0">Opened from awarded tenders (Stage 2 · Award). Acting as <b>' + esc(me().name) + '</b>.</p></div></div>' +
+      (mine.length ? '<div class="panel"><h2>Your work</h2><table style="margin-top:8px"><tbody>' + mine.map(([p, w]) => '<tr class="click" data-id="' + p.id + '"><td class="mono nowrap">' + p.id + '</td><td>' + esc(p.name) + '</td><td>' + esc(w) + '</td></tr>').join('') + '</tbody></table></div>' : '') +
+      '<div class="panel tbl-wrap"><table><thead><tr><th>Project</th><th>Name</th><th>Client</th><th>Status</th><th>Step</th><th class="num">Contract value</th><th>Awarded</th><th>Procurement ack.</th><th>Tender</th></tr></thead><tbody>' +
+      (list.length ? list.slice().reverse().map((p) => '<tr class="click" data-id="' + p.id + '"><td class="mono">' + p.id + '</td><td>' + esc(p.name) + '</td><td>' + esc(p.client) + '</td><td>' + pBadge(p.status) + '</td><td class="nowrap">' + esc(p.step_label) + '</td><td class="num">' + money(p.contract_value, p.currency) + '</td><td>' + esc(p.award_date) + '</td><td>' + (p.procurement_ack ? esc(p.procurement_ack) : '<span class="badge a-reminder">pending</span>') + '</td><td class="mono">' + p.tender_id + '</td></tr>').join('')
+        : '<tr><td colspan="9" class="empty">No projects yet. Open one from <a href="#/handoffs">Ready for Award</a>.</td></tr>') + '</tbody></table></div>';
+    view.querySelectorAll('tr[data-id]').forEach((r) => (r.onclick = () => (location.hash = '#/p/' + r.dataset.id)));
+  }
+
+  const P_STEP_INFO = {
+    procurement_ack: {
+      needs: ['The project, opened by Project Management from the awarded tender (award value, LOA, final BOQ with estimated costs, design estimate, documents).'],
+      rules: ['Procurement only.', 'Procurement must acknowledge the new project; the project cannot move to Package before that.', 'Not possible while the project is on hold.'],
+      next: ['Ready for Package (Stage 3, Project Management).'],
+    },
+    ready_for_package: {
+      needs: ['Procurement acknowledgement.'],
+      rules: ['Package is the next stage to build: PM (with Technical) cuts the item list into packages.'],
+      next: ['Package (Stage 3).'],
+    },
+  };
+
+  async function viewProject(view, id, tab) {
+    const D = await api('GET', '/api/projects/' + id);
+    const p = D.project;
+    const B = D.baseline;
+    tab = tab || 'overview';
+    const order = [['open', 'Open project', 'PM'], ['procurement_ack', 'Procurement acknowledgement', 'Procurement'], ['ready_for_package', 'Package (Stage 3)', 'PM']];
+    const idx = p.step === 'procurement_ack' ? 1 : 2;
+    const banners = [];
+    if (p.status === 'on_hold') banners.push('<div class="alert hold"><b>On hold</b> since ' + esc(p.hold.since) + ': ' + esc(reasonLabel('project_hold', p.hold.reason_code)) + ': ' + esc(p.hold.note) + '</div>');
+    if (p.status === 'closed') banners.push('<div class="alert closed"><b>Closed</b> on ' + esc(p.close.date) + ': ' + esc(reasonLabel('project_close', p.close.reason_code)) + ': ' + esc(p.close.note) + '. Closed is final.</div>');
+    if (p.step === 'procurement_ack' && p.status === 'active') banners.push('<div class="alert reminder">Waiting for <b>Procurement</b> to acknowledge this new project.</div>');
+    if (p.step === 'ready_for_package' && p.status === 'active') banners.push('<div class="alert awarded">Procurement acknowledged on ' + esc(p.procurement_ack.at.slice(0, 10)) + '. <b>Ready for Package</b> (Stage 3, next to build).</div>');
+
+    const tabs = [['overview', 'Overview'], ['items', 'Items (' + p.items.length + ')'], ['documents', 'Documents (' + B.documents.length + ')'], ['history', 'History (' + D.history.length + ')']];
+    view.innerHTML =
+      '<div class="panel thead"><div class="row"><div><div class="mono muted">' + p.id + ' · ' + esc(company(p.client_id)) + ' · from <a href="#/t/' + p.tender_id + '">' + p.tender_id + '</a></div><h1>' + esc(p.name) + '</h1></div><span class="sp"></span>' + pBadge(p.status) + '</div>' +
+      '<div class="steps">' + order.map(([k, l, who], i) => '<div class="step ' + (i < idx ? 'done' : i === idx && p.status === 'active' && k !== 'ready_for_package' ? 'on' : '') + '"><span class="muted small">' + (i + 1) + ' · ' + who + '</span><b>' + esc(l) + '</b></div>').join('') + '</div></div>' +
+      banners.join('') + '<div class="actions" id="acts"></div>' +
+      '<div><div class="tabs">' + tabs.map(([k, l]) => '<button class="tab' + (k === tab ? ' on' : '') + '" data-tab="' + k + '">' + esc(l) + '</button>').join('') + '</div><div class="panel" style="border-top-left-radius:0" id="tabbody"></div></div>';
+    view.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => (location.hash = '#/p/' + id + '/' + b.dataset.tab)));
+
+    // actions
+    const pact = (action, data) => api('POST', '/api/projects/' + id + '/actions/' + action, data || {});
+    const defs = [
+      ['acknowledge', 'Acknowledge new project', true, () => confirmRun('Acknowledge the new project?', 'Procurement confirms it received <b>' + esc(p.name) + '</b>. The project becomes ready for Package.', () => pact('acknowledge'), 'Acknowledged.')],
+      ['resume', 'Resume', true, () => dlgSimple('Resume project', 'On hold because: <b>' + esc(reasonLabel('project_hold', p.hold.reason_code)) + '</b>. The project returns to where it was.', [{ name: 'note', label: 'Resume note', type: 'textarea', required: true }], (v) => pact('resume', v), 'Project resumed.')],
+      ['hold', 'Put on hold', false, () => dlgSimple('Put project on hold', 'Reason and note are mandatory.', [{ name: 'reason_code', label: 'Reason', type: 'select', required: true, options: M().reasons.project_hold.map((r) => [r.code, r.label]) }, { name: 'note', label: 'Note', type: 'textarea', required: true }], (v) => pact('hold', v), 'Project on hold.')],
+      ['close', 'Close project', false, () => dlgSimple('Close project', '<b>Closed is final.</b> Reason and note are mandatory.', [{ name: 'reason_code', label: 'Reason', type: 'select', required: true, options: M().reasons.project_close.map((r) => [r.code, r.label]) }, { name: 'note', label: 'Note', type: 'textarea', required: true }], (v) => pact('close', v), 'Project closed.')],
+    ].filter(([k]) => D.actions.includes(k));
+    const box = $('#acts');
+    box.innerHTML = defs.length ? defs.map(([k, l, pr], i) => '<button class="btn' + (pr ? ' primary' : '') + (k === 'close' ? ' danger' : '') + '" data-i="' + i + '">' + esc(l) + '</button>').join('') : '<span class="muted small">No actions for ' + esc(me().name) + ' on this project now.</span>';
+    box.querySelectorAll('[data-i]').forEach((b) => (b.onclick = defs[b.dataset.i][3]));
+
+    const el = $('#tabbody');
+    const li = (a) => '<ul>' + a.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>';
+    if (tab === 'items') {
+      el.innerHTML = '<p class="small muted" style="margin-top:0">Awarded BOQ Rev ' + p.contract.boq_rev + ' with the estimated cost from the tender. Budget: to be decided with Project Control.</p><div class="tbl-wrap"><table><thead><tr><th>Item</th><th>Description</th><th>Discipline</th><th class="num">Qty</th><th>Unit</th><th class="num">Est. unit cost</th><th class="num">Est. total</th></tr></thead><tbody>' +
+        p.items.map((l) => '<tr><td class="mono">' + esc(l.item_no) + '</td><td>' + esc(l.description) + '</td><td>' + esc(label('disciplines', l.discipline)) + '</td><td class="num">' + qtyFmt(l.qty) + '</td><td>' + esc(l.unit) + '</td><td class="num">' + money(l.est_unit_cost) + '</td><td class="num">' + money(l.est_total_cost) + '</td></tr>').join('') +
+        '</tbody><tfoot><tr><td colspan="6">Items</td><td class="num">' + money(p.estimate_totals.items_cost) + '</td></tr>' + (p.design ? '<tr><td colspan="6">Engineering design (' + p.design.lines.length + ' line(s))</td><td class="num">' + money(p.design.total) + '</td></tr>' : '') + '<tr><td colspan="6">Estimated cost</td><td class="num">' + money(p.estimate_totals.cost, p.currency) + '</td></tr></tfoot></table></div>';
+    } else if (tab === 'documents') {
+      el.innerHTML = '<p class="small muted" style="margin-top:0">Documents from the tender (read-only).</p><div class="tbl-wrap"><table><thead><tr><th>Doc</th><th>Type</th><th>Name</th></tr></thead><tbody>' +
+        B.documents.map((d) => '<tr><td class="mono">' + d.id + '</td><td>' + esc(d.type) + '</td><td><a href="/api/tenders/' + p.tender_id + '/documents/' + d.id + '">' + esc(d.name) + '</a></td></tr>').join('') + '</tbody></table></div>';
+    } else if (tab === 'history') {
+      const pd = (e) => ({
+        project_opened: 'Project opened from ' + e.tender_id + ' (contract ' + money(e.contract_value, e.currency) + '). Procurement notified.',
+        procurement_acknowledged: 'Procurement acknowledged the project. Ready for Package.',
+      }[e.action] || (e.action === 'status_changed' ? (e.to === 'on_hold' ? 'On hold: ' + reasonLabel('project_hold', e.reason_code) + ': ' + e.note : e.to === 'closed' ? 'Closed: ' + reasonLabel('project_close', e.reason_code) + ': ' + e.note : 'Resumed after ' + e.hold_days + ' day(s): ' + e.note) : e.action));
+      el.innerHTML = '<ul class="hist">' + D.history.map((e) => '<li><span class="mono muted">' + esc(fmtTime(e.at)) + '</span> · <b>' + esc(userName(e.by)) + '</b><br>' + esc(pd(e)) + '</li>').join('') + '</ul>';
+    } else {
+      const info = P_STEP_INFO[p.step];
+      el.innerHTML = '<h2>Current step: ' + esc(M().project_steps[p.step]) + '</h2><div class="three" style="margin-top:10px"><div><h3>Needs from previous step</h3>' + li(info.needs) + '</div><div><h3>Constraints</h3>' + li(info.rules) + '</div><div><h3>Next step</h3>' + li(info.next) + '</div></div>' +
+        '<h2 style="margin-top:20px">Project</h2><dl class="kv" style="margin-top:10px">' +
+        [['Project number', '<span class="mono">' + p.id + '</span>'], ['Tender', '<a href="#/t/' + p.tender_id + '">' + p.tender_id + '</a>'], ['Client', esc(company(p.client_id))], ["Client's reference", esc(p.client_ref)], ['Consultant', esc(company(p.consultant_id))],
+          ['Contract value', '<b>' + money(p.contract.value, p.contract.currency) + '</b>'], ['Award date', esc(p.contract.award_date)], ['Letter of Award', '<a href="/api/tenders/' + p.tender_id + '/documents/' + p.contract.loa_doc_id + '">' + p.contract.loa_doc_id + '</a>'],
+          ['Awarded BOQ', 'Rev ' + p.contract.boq_rev + ' · ' + p.items.length + ' items'], ['Estimated cost', money(p.estimate_totals.cost, p.currency) + (p.design ? ' (incl. design ' + money(p.design.total) + ')' : '')], ['Budget', '<span class="muted">to be decided with Project Control</span>'],
+          ['Scope', esc(p.scope.description)], ['Disciplines', p.scope.disciplines.map((x) => '<span class="pill">' + esc(label('disciplines', x)) + '</span>').join(' ')], ['Opened', esc(fmtTime(p.created_at))], ['Procurement ack.', p.procurement_ack ? esc(fmtTime(p.procurement_ack.at)) : '<span class="muted">pending</span>']]
+          .map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('') + '</dl>';
+    }
   }
 
   function viewCycle(view) {

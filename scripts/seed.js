@@ -10,6 +10,7 @@ const path = require('path');
 const { Store } = require('../server/store');
 const { Master } = require('../server/workflow/master');
 const { TenderService } = require('../server/workflow/tender');
+const { ProjectService } = require('../server/workflow/project');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -29,12 +30,15 @@ async function seed(dataDir, opts = {}) {
   const at = (daysAgo, hour = 9) => { clock = new Date(base); clock.setUTCDate(clock.getUTCDate() - daysAgo); clock.setUTCHours(hour, 0, 0, 0); };
   const day = (offset) => { const d = new Date(base); d.setUTCDate(d.getUTCDate() + offset); return d.toISOString().slice(0, 10); };
   const svc = new TenderService(store, master, { now: () => clock });
+  const prj = new ProjectService(store, master, svc, { now: () => clock });
 
   const U = Object.fromEntries(master.users.map((u) => [u.id, u]));
-  const BD = U['USR-01'];
-  const BD2 = U['USR-02'];
-  const PROC = U['USR-03'];
-  const PROC2 = U['USR-04'];
+  const BD = U['BD'];
+  const BD2 = U['BD'];
+  const PROC = U['PROC'];
+  const PROC2 = U['PROC'];
+  const TECH = U['TECH'];
+  const PM = U['PM'];
 
   const doc = (title) => ({ originalname: title.replace(/[^A-Za-z0-9]+/g, '-') + '.pdf', buffer: fakePdf(title) });
 
@@ -125,7 +129,7 @@ async function seed(dataDir, opts = {}) {
     at(38);
     await extract(t.id, BD, {
       consultant_id: 'CMP-0011',
-      scope: { description: 'Supply and installation of process piping, dosing pumps, MCC panels and civil works for a 40,000 m3/day expansion.', disciplines: ['piping', 'mechanical', 'electrical', 'civil'] },
+      scope: { description: 'Engineering, supply and installation of process piping, dosing pumps, MCC panels and civil works for a 40,000 m3/day expansion.', disciplines: ['piping', 'mechanical', 'electrical', 'civil'], design_in_scope: true },
       dates: { site_visit: day(-33), clarification_deadline: day(-25), expected_start: day(60), duration_months: 14 },
     }, [
       L('1.1', 'GRP pipe DN300 PN10', 'piping', 'm', 850, 95),
@@ -153,6 +157,13 @@ async function seed(dataDir, opts = {}) {
     await fx(t.id, PROC);
     await selectAll(t.id, PROC, 'CMP-0102');
     await svc.setMarkups(PROC, t.id, { overhead_pct: 8, contingency_pct: 5, margin_pct: 12 });
+    at(28);
+    await svc.saveDesign(TECH, t.id, { lines: [
+      { discipline: 'piping', description: 'Process & piping design, hydraulic calculations', amount: 38000 },
+      { discipline: 'electrical', description: 'Electrical design: single-line diagram, cable schedule', amount: 21000 },
+      { discipline: 'civil', description: 'Structural design of pump house', amount: 16000 },
+    ] });
+    await svc.completeDesign(TECH, t.id);
     at(25);
     await svc.completeEstimate(PROC, t.id);
     at(14);
@@ -160,6 +171,10 @@ async function seed(dataDir, opts = {}) {
     at(2);
     const est = svc.estimate(t.id, 1);
     await svc.award(BD, t.id, { value: Math.round(est.totals.tender_price * 0.97), currency: 'USD', date: day(-2), boq_rev: 1, note: 'Awarded after 3% negotiation discount.' }, doc('Letter of Award NWA-045'));
+    at(1);
+    const p = await prj.open(PM, t.id);
+    at(1, 14);
+    await prj.acknowledge(PROC, p.id);
   }
 
   // ---------- 2. Submitted, waiting for the client ----------
@@ -196,7 +211,7 @@ async function seed(dataDir, opts = {}) {
     at(11);
     await extract(t.id, BD, {
       consultant_id: 'CMP-0012',
-      scope: { description: 'Intake pumps, discharge header, instrumentation and electrical for a seawater intake station.', disciplines: ['mechanical', 'piping', 'instrumentation', 'electrical'] },
+      scope: { description: 'Design and supply of intake pumps, discharge header, instrumentation and electrical for a seawater intake station.', disciplines: ['mechanical', 'piping', 'instrumentation', 'electrical'], design_in_scope: true },
       dates: { site_visit: day(-6), clarification_deadline: day(4), expected_start: day(90), duration_months: 18 },
     }, [
       L('A1', 'Vertical turbine pump 1,200 m3/h', 'mechanical', 'nos', 3, 96000),
@@ -211,6 +226,8 @@ async function seed(dataDir, opts = {}) {
     at(5);
     await quoteAll(t.id, PROC, 3, ['C1']);
     await fx(t.id, PROC);
+    at(4);
+    await svc.saveDesign(TECH, t.id, { lines: [{ discipline: 'mechanical', description: 'Pump selection and intake hydraulic design', amount: 27000 }] });
   }
 
   // ---------- 4. Extract information (BD working, deadline close -> reminder) ----------
@@ -299,7 +316,51 @@ async function seed(dataDir, opts = {}) {
     await svc.retender(BD2, lostId, { client_ref: 'NWA/T/2026/019-R', submission_deadline: day(25), name: 'Sludge Dewatering Facility – Re-tender (fake)' });
   }
 
-  return { store, master, svc };
+  // Supply-only tender driven straight to Awarded (used for the Award stage samples).
+  async function quickAward(daysAgo, spec) {
+    const t = await newTender(daysAgo, BD, spec.tender, spec.docs);
+    at(daysAgo - 1);
+    await extract(t.id, BD, spec.info, spec.lines);
+    await svc.handover(BD, t.id);
+    at(daysAgo - 4);
+    await quoteAll(t.id, PROC, 3);
+    await fx(t.id, PROC);
+    await selectAll(t.id, PROC);
+    await svc.setMarkups(PROC, t.id, spec.markups);
+    await svc.completeEstimate(PROC, t.id);
+    at(daysAgo - 8);
+    await svc.submit(BD, t.id, { date: day(-(daysAgo - 8)) }, doc('Submission receipt ' + spec.tender.client_ref));
+    at(spec.awardDaysAgo);
+    const est = svc.estimate(t.id, 0);
+    await svc.award(BD, t.id, { value: Math.round(est.totals.tender_price), currency: spec.tender.currency, date: day(-spec.awardDaysAgo) }, doc('Letter of Award ' + spec.tender.client_ref));
+    return t;
+  }
+
+  // ---------- 10. Awarded, project opened, waiting for Procurement acknowledgement ----------
+  {
+    const t = await quickAward(35, {
+      tender: { name: 'Booster Pump Station BPS-4 (fake)', client_id: 'CMP-0002', client_ref: 'RSP-BPS-04', submission_deadline: day(-20), currency: 'USD' },
+      docs: ['Invitation RSP-BPS-04', 'Pump station layout'],
+      info: { consultant_id: 'CMP-0013', scope: { description: 'Supply of booster pumps, valves and control panel.', disciplines: ['mechanical', 'piping', 'electrical'] }, dates: { expected_start: day(30), duration_months: 6 } },
+      lines: [L('1', 'Horizontal split-case pump 300 l/s', 'mechanical', 'nos', 3, 54000), L('2', 'Gate valve DN400', 'piping', 'nos', 6, 3900), L('3', 'Pump control panel', 'electrical', 'nos', 1, 31000)],
+      markups: { overhead_pct: 7, contingency_pct: 4, margin_pct: 11 },
+      awardDaysAgo: 3,
+    });
+    at(0, 8);
+    await prj.open(PM, t.id);
+  }
+
+  // ---------- 11. Awarded, waiting for PM to open the project ----------
+  await quickAward(28, {
+    tender: { name: 'Ground Storage Tanks GST-2 (fake)', client_id: 'CMP-0001', client_ref: 'NWA/T/2026/052', submission_deadline: day(-15), currency: 'USD' },
+    docs: ['Invitation NWA-052', 'Tank drawings'],
+    info: { consultant_id: 'CMP-0011', scope: { description: 'Civil works and inlet/outlet piping for two 10,000 m3 ground storage tanks.', disciplines: ['civil', 'piping'] }, dates: { expected_start: day(40), duration_months: 12 } },
+    lines: [L('C1', 'Reinforced concrete tank walls', 'civil', 'm3', 2100, 240), L('C2', 'Waterproofing membrane', 'civil', 'm2', 5200, 18), L('P1', 'Ductile iron pipe DN600', 'piping', 'm', 380, 310)],
+    markups: { overhead_pct: 8, contingency_pct: 5, margin_pct: 10 },
+    awardDaysAgo: 1,
+  });
+
+  return { store, master, svc, prj };
 }
 
 // Minimal valid one-page PDF with a title, so sample documents open in a browser.
@@ -326,8 +387,9 @@ module.exports = { seed, fakePdf };
 
 if (require.main === module) {
   seed(path.join(ROOT, 'data'))
-    .then(({ svc }) => {
+    .then(({ svc, prj }) => {
       for (const s of svc.list()) console.log(s.id.padEnd(15), s.status.padEnd(10), s.step_label.padEnd(22), s.name);
+      for (const p of prj.list()) console.log(p.id.padEnd(15), p.status.padEnd(10), p.step_label.padEnd(28), p.name, '<-', p.tender_id);
       console.log('\nSeed complete. Start with: npm start');
     })
     .catch((e) => { console.error('Seed failed:', e.message); process.exit(1); });

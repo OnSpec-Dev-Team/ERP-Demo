@@ -41,7 +41,7 @@ class Master {
 
   reason(kind, code) {
     const r = this.reasons[kind].find((x) => x.code === code);
-    if (!r) throw new RuleError('A ' + kind + ' reason must be picked from the list.');
+    if (!r) throw new RuleError('A ' + kind.replace('project_', '') + ' reason must be picked from the list.');
     return r;
   }
 }

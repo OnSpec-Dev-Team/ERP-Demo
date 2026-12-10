@@ -13,7 +13,7 @@ All data lives under `data/`. The layout is fixed: every file has a known place 
 data/
 ├── counters.json                  running numbers, e.g. {"TND": {"2026": 9}}
 ├── master/                        shared lists, referenced by ID or code
-│   ├── users.json                 fake users + department (BD, PROC, PM, PC)
+│   ├── users.json                 one user per department (BD, PROC, PM, PC)
 │   ├── companies.json             clients, consultants, vendors (one list, each with roles)
 │   ├── lists.json                 disciplines, units, currencies, departments
 │   ├── reasons.json               hold and close reasons
@@ -28,10 +28,15 @@ data/
         ├── documents/files/       the uploaded files
         ├── history.jsonl          append-only event log
         └── handoff/award.json     written when awarded: what the Award stage receives
+└── projects/
+    └── PRJ-2601/                  one folder per project (Stage 2 onwards)
+        ├── project.json           header: contract, items with estimated cost, design, status, step
+        ├── baseline/award.json    frozen copy of the tender's handoff file
+        └── history.jsonl          append-only event log
 ```
 
 **Naming rules:**
-- IDs use a prefix: `TND-`, `CMP-`, `USR-`, `QT-`, `DOC-`, and `L-` for BOQ lines.
+- IDs use a prefix: `TND-`, `PRJ-`, `CMP-`, `QT-`, `DOC-`, and `L-` for BOQ lines.
 - Keys are `snake_case`.
 - Dates are `YYYY-MM-DD`; timestamps are ISO in UTC.
 - Money is a number, always stored next to its currency.
@@ -59,7 +64,7 @@ data/
   "client_id": "CMP-0001",
   "client_ref": "NWA/T/2026/045",
   "consultant_id": "CMP-0011",
-  "bd_owner_id": "USR-01",
+  "bd_owner_id": "BD",
   "currency": "USD",
   "scope": { "description": "…", "disciplines": ["piping", "civil"] },
   "dates": {
@@ -76,7 +81,7 @@ data/
   "boq_current_rev": 1,
   "next_line_seq": 8,
   "linked_tender_id": null,
-  "created_at": "…", "created_by": "USR-01", "updated_at": "…"
+  "created_at": "…", "created_by": "BD", "updated_at": "…"
 }
 ```
 - `hold`, `close`, `submission` and `award` are `null` until they apply.
@@ -87,7 +92,7 @@ data/
 {
   "schema": 1, "rev": 1, "cause": "initial | addendum | correction | rework", "note": "…",
   "addendum_doc_id": "DOC-0011", "locked": true, "locked_at": "…",
-  "created_at": "…", "created_by": "USR-01",
+  "created_at": "…", "created_by": "BD",
   "lines": [
     { "line_id": "L-0001", "item_no": "1.1", "description": "GRP pipe DN300", "discipline": "piping", "unit": "m", "qty": 1020, "change": "changed" }
   ],
@@ -101,7 +106,7 @@ data/
 ```json
 [{ "id": "QT-0001", "vendor_id": "CMP-0101", "date": "2026-11-05", "currency": "AED", "ref": "Q-0101-1",
    "doc_id": "DOC-0004", "boq_rev": 0, "lines": [{ "line_id": "L-0001", "unit_price": 410 }],
-   "added_by": "USR-03", "added_at": "…" }]
+   "added_by": "PROC", "added_at": "…" }]
 ```
 A quote may price only some of the lines. Quotes are kept across revisions: a quote stays valid for the line IDs it priced.
 
@@ -110,14 +115,18 @@ A quote may price only some of the lines. Quotes are kept across revisions: a qu
 {
   "schema": 1, "boq_rev": 1, "currency": "USD",
   "status": "in_progress | returned_to_bd | complete | superseded",
+  "items_status": "in_progress | complete",
+  "design": { "status": "in_progress | complete", "lines": [{ "id": "D-001", "discipline": "piping", "description": "…", "amount": 38000 }] },
   "fx": [{ "from": "AED", "to": "USD", "rate": 0.2723, "date": "2026-11-12" }],
   "markups": { "overhead_pct": 8, "contingency_pct": 5, "margin_pct": 12 },
   "lines": [{ "line_id": "L-0001", "selected_quote_id": "QT-0002", "selection_reason": "…",
               "quotes_count": 3, "unit_cost": 101.2, "total_cost": 103224, "reason_needed": null, "fx_missing": [] }],
-  "totals": { "cost": 0, "overhead": 0, "contingency": 0, "margin": 0, "tender_price": 0, "lines_missing": 0 },
-  "returned": { "by": "USR-03", "at": "…", "comment": "…" }
+  "totals": { "items_cost": 0, "design_cost": 0, "cost": 0, "overhead": 0, "contingency": 0, "margin": 0, "tender_price": 0, "lines_missing": 0 },
+  "returned": { "by": "PROC", "at": "…", "comment": "…" }
 }
 ```
+- `design` is `null` when engineering design is not in scope (`tender.scope.design_in_scope`). Cost = items cost + design cost.
+- `status` becomes `complete` only when `items_status` and `design.status` (if any) are both `complete`.
 - Overhead and contingency are % of cost. Margin is % of (cost + overhead + contingency).
 - `selection_reason` is required when the selected quote is not the lowest (after currency conversion), or when the line has fewer than `min_quotes_per_line` quotes.
 
@@ -129,7 +138,7 @@ Types: `tender_invitation, tender_document, boq_excel, addendum, deadline_extens
 ## `history.jsonl`
 One event per line: `{ at, by, action, …details }`.
 
-Actions: `tender_created, deadline_changed, document_uploaded, step_changed, info_updated, boq_imported, boq_saved, boq_copied, boq_rev_created, handed_over_to_estimation, quote_added, quote_deleted, fx_set, markups_set, quote_selected, estimate_completed, returned_to_bd, status_changed, retendered_as`.
+Actions: `tender_created, design_saved, design_completed, items_estimate_completed, project_opened, deadline_changed, document_uploaded, step_changed, info_updated, boq_imported, boq_saved, boq_copied, boq_rev_created, handed_over_to_estimation, quote_added, quote_deleted, fx_set, markups_set, quote_selected, estimate_completed, returned_to_bd, status_changed, retendered_as`.
 
 Events that notify another department include `"notify": ["PROC"]` or `["BD"]`.
 
@@ -149,4 +158,28 @@ Written once, when the tender is awarded. It is a **snapshot**: later stages rea
   "documents":     [ every tender document, with its path under data/ ]
 }
 ```
-When the Award stage picks a handoff up, it sets `status` and `consumed_by`.
+When PM opens the project, the handoff gets `status: "consumed"`, `consumed_by: "PRJ-…"` and `consumed_at`.
+
+---
+
+## `projects/<PRJ>/project.json` (Stage 2)
+```json
+{
+  "schema": 1, "id": "PRJ-2601", "tender_id": "TND-2026-0001",
+  "name": "…", "client_id": "CMP-0001", "client_ref": "…", "consultant_id": "CMP-0011", "currency": "USD", "scope": { … },
+  "contract": { "value": 609106, "currency": "USD", "award_date": "…", "loa_doc_id": "DOC-0013", "boq_rev": 1, "note": "" },
+  "items": [{ "line_id": "L-0001", "item_no": "1.1", "description": "…", "discipline": "piping", "unit": "m", "qty": 1020, "est_unit_cost": 101.2, "est_total_cost": 103224 }],
+  "design": { "lines": [ … ], "total": 75000 },
+  "estimate_totals": { … },
+  "budget": null,
+  "stage": "award", "step": "procurement_ack | ready_for_package",
+  "status": "active | on_hold | closed | completed",
+  "hold": null, "close": null,
+  "procurement_ack": { "at": "…", "by": "PROC" },
+  "created_at": "…", "created_by": "PM", "updated_at": "…"
+}
+```
+- Project number `PRJ-YYNN`: 2-digit year + running number per year (counter `PRJ` in `counters.json`).
+- `budget` stays `null` until it is decided with Project Control.
+
+Project history actions: `project_opened, procurement_acknowledged, status_changed`.

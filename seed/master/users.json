@@ -1,8 +1,7 @@
 [
-  { "id": "USR-01", "name": "Karim Adel", "department": "BD" },
-  { "id": "USR-02", "name": "Nour Samir", "department": "BD" },
-  { "id": "USR-03", "name": "Mona Fathy", "department": "PROC" },
-  { "id": "USR-04", "name": "Hany Lotfy", "department": "PROC" },
-  { "id": "USR-05", "name": "Youssef Kamal", "department": "PM" },
-  { "id": "USR-06", "name": "Laila Hassan", "department": "PC" }
+  {"id": "BD", "name": "Business Development", "department": "BD"},
+  {"id": "PROC", "name": "Procurement", "department": "PROC"},
+  {"id": "TECH", "name": "Technical", "department": "TECH"},
+  {"id": "PM", "name": "Project Management", "department": "PM"},
+  {"id": "PC", "name": "Project Control", "department": "PC"}
 ]
