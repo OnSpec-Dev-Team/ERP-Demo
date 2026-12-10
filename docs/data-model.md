@@ -17,12 +17,11 @@ data/
 │   ├── companies.json             clients, consultants, vendors (one list, each with roles)
 │   ├── lists.json                 disciplines, units, currencies, departments
 │   ├── reasons.json               hold and close reasons
-│   └── settings.json              min quotes per line, reminder days, default currency
+│   └── settings.json              reminder days, default currency
 └── tenders/
     └── TND-2026-0001/             one folder per tender
         ├── tender.json            header: parties, dates, scope, step, status, hold/close/award
         ├── boq/rev-N.json         one file per BOQ revision
-        ├── quotes.json            vendor indicative quotes (all revisions)
         ├── estimate/rev-N.json    one estimate per BOQ revision
         ├── documents/index.json   list of files with their type
         ├── documents/files/       the uploaded files
@@ -52,7 +51,7 @@ data/
 | `companies.json` | `[{ id, name, roles: ["client" \| "consultant" \| "vendor"], country, disciplines? }]` |
 | `lists.json` | `{ disciplines: [{code,label}], units: [...], currencies: [...], departments: [...] }` |
 | `reasons.json` | `{ hold: [{code,label}], close: [{code,label}] }` |
-| `settings.json` | `{ min_quotes_per_line: 3, deadline_reminder_days: [7,2], default_currency: "USD" }` |
+| `settings.json` | `{ deadline_reminder_days: [7,2], default_currency: "USD" }` |
 
 ---
 
@@ -103,33 +102,29 @@ data/
 - `line_id` stays the same across revisions, so revisions can be compared line by line.
 - `change` (`new | changed | unchanged`) is set when the revision is locked at hand-over.
 
-## `quotes.json`
-```json
-[{ "id": "QT-0001", "vendor_id": "CMP-0101", "date": "2026-11-05", "currency": "AED", "ref": "Q-0101-1",
-   "doc_id": "DOC-0004", "boq_rev": 0, "lines": [{ "line_id": "L-0001", "unit_price": 410 }],
-   "added_by": "PROC", "added_at": "…" }]
-```
-A quote may price only some of the lines. Quotes are kept across revisions: a quote stays valid for the line IDs it priced.
-
 ## `estimate/rev-N.json`
 ```json
 {
-  "schema": 1, "boq_rev": 1, "currency": "USD",
+  "schema": 2, "boq_rev": 1, "currency": "USD",
   "status": "in_progress | returned_to_bd | complete | superseded",
   "items_status": "in_progress | complete",
   "design": { "status": "in_progress | complete", "lines": [{ "id": "D-001", "discipline": "piping", "description": "…", "amount": 38000 }] },
+  "groups": [{ "code": "GRP", "vendor_id": "CMP-0101", "currency": "AED", "items": 2, "total": 648213.6 }],
   "fx": [{ "from": "AED", "to": "USD", "rate": 0.2723, "date": "2026-11-12" }],
   "markups": { "overhead_pct": 8, "contingency_pct": 5, "margin_pct": 12 },
-  "lines": [{ "line_id": "L-0001", "selected_quote_id": "QT-0002", "selection_reason": "…",
-              "quotes_count": 3, "unit_cost": 101.2, "total_cost": 103224, "reason_needed": null, "fx_missing": [] }],
+  "lines": [{ "line_id": "L-0001", "group": "GRP", "unit_price": 372.4, "currency": "AED", "vendor_id": "CMP-0101", "unit_cost": 101.41, "total_cost": 103438.2 }],
   "totals": { "items_cost": 0, "design_cost": 0, "cost": 0, "overhead": 0, "contingency": 0, "margin": 0, "tender_price": 0, "lines_missing": 0 },
+  "sent": { "at": "…", "by": "PROC", "fx": [ the rates frozen when sent to BD ] },
   "returned": { "by": "PROC", "at": "…", "comment": "…" }
 }
 ```
+- The estimate sheet: `group` (code from `package_categories`) and `unit_price` per line, in the line's group currency. `vendor_id` and `currency` live on the group; they are copied on each line for reading.
+- `unit_cost` / `total_cost` are in the tender currency (price × rate × qty).
+- `fx` dates: the day the rate was typed; on **Send to BD** every rate gets that day's date and is kept in `sent.fx`.
+- In a new BOQ revision every line keeps its group; only unchanged lines keep their price. Groups, rates and markups carry over.
 - `design` is `null` when engineering design is not in scope (`tender.scope.design_in_scope`). Cost = items cost + design cost.
 - `status` becomes `complete` only when `items_status` and `design.status` (if any) are both `complete`.
 - Overhead and contingency are % of cost. Margin is % of (cost + overhead + contingency).
-- `selection_reason` is required when the selected quote is not the lowest (after currency conversion), or when the line has fewer than `min_quotes_per_line` quotes.
 
 ## `documents/index.json`
 `[{ id, type, name, file, size, uploaded_by, uploaded_at }]`
@@ -139,7 +134,7 @@ Types: `tender_invitation, tender_document, boq_excel, addendum, deadline_extens
 ## `history.jsonl`
 One event per line: `{ at, by, action, …details }`.
 
-Actions: `tender_created, design_saved, design_completed, items_estimate_completed, project_opened, deadline_changed, document_uploaded, step_changed, info_updated, boq_imported, boq_saved, boq_copied, boq_rev_created, handed_over_to_estimation, quote_added, quote_deleted, fx_set, markups_set, quote_selected, estimate_completed, returned_to_bd, status_changed, retendered_as`.
+Actions: `tender_created, estimate_saved, design_saved, design_completed, items_estimate_completed, project_opened, deadline_changed, document_uploaded, step_changed, info_updated, boq_imported, boq_saved, boq_copied, boq_rev_created, handed_over_to_estimation, estimate_completed, returned_to_bd, status_changed, retendered_as`.
 
 Events that notify another department include `"notify": ["PROC"]` or `["BD"]`.
 
@@ -154,8 +149,7 @@ Written once, when the tender is awarded. It is a **snapshot**: later stages rea
   "award":    { "loa_doc_id", "value", "currency", "date", "boq_rev", "note" },
   "submitted":{ "date", "proof_doc_id", "boq_rev", "tender_price", "currency" },
   "boq":      { "rev", "lines": [ … ] },
-  "estimate": { "boq_rev", "fx", "markups", "totals", "lines": [ … ] },
-  "vendor_quotes": [ only the quotes selected in the awarded estimate ],
+  "estimate": { "boq_rev", "design", "groups", "fx", "markups", "totals", "lines": [ { line_id, group, vendor_id, currency, unit_price, unit_cost, total_cost } ] },
   "documents":     [ every tender document, with its path under data/ ]
 }
 ```

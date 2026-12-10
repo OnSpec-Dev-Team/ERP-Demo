@@ -40,19 +40,14 @@ async function toEstimation(ctx, lines = LINES) {
   await ctx.svc.handover(ctx.BD, t.id);
   return t.id;
 }
-// Three USD quotes for every line: 10, 12, 14 per unit.
-async function quote3(ctx, id) {
-  const boq = ctx.svc.boq(id, ctx.svc.load(id).boq_current_rev);
-  const all = boq.lines.map((l) => l.line_id);
-  for (const [vendor, p] of [['CMP-0102', 10], ['CMP-0103', 12], ['CMP-0101', 14]]) {
-    await ctx.svc.addQuote(ctx.PROC, id, { vendor_id: vendor, date: '2026-12-01', currency: 'USD', lines: all.map((line_id) => ({ line_id, unit_price: p })) });
-  }
-  return ctx.svc.quotes(id);
+// Fill the estimate sheet: every line in group GRP at 10 USD per unit, vendor CMP-0102.
+async function priceAll(ctx, id, price = 10) {
+  const est = ctx.svc.estimate(id, ctx.svc.load(id).boq_current_rev);
+  return ctx.svc.saveSheet(ctx.PROC, id, { lines: est.lines.map((l) => ({ line_id: l.line_id, group: 'GRP', unit_price: price })), groups: [{ code: 'GRP', vendor_id: 'CMP-0102', currency: 'USD' }] });
 }
 async function toSubmitted(ctx) {
   const id = await toEstimation(ctx);
-  const q = await quote3(ctx, id);
-  for (const l of ctx.svc.estimate(id, 0).lines) await ctx.svc.selectQuote(ctx.PROC, id, { line_id: l.line_id, quote_id: q[0].id });
+  await priceAll(ctx, id);
   await ctx.svc.completeEstimate(ctx.PROC, id);
   await ctx.svc.submit(ctx.BD, id, { date: '2026-12-01' }, file('proof.pdf'));
   return id;
@@ -138,11 +133,10 @@ test('Step 2: new revision needs cause + note; addendum needs its file; work ret
   assert.deepEqual(c.svc.history(id).pop().notify, ['PROC']);
 });
 
-test('Step 2 -> 3: unchanged lines keep their selected quote in the new revision, changed lines are re-priced', async () => {
+test('Step 2 -> 3: in a new revision every line keeps its group; only unchanged lines keep their price', async () => {
   const c = setup();
   const id = await toEstimation(c);
-  const q = await quote3(c, id);
-  for (const l of c.svc.estimate(id, 0).lines) await c.svc.selectQuote(c.PROC, id, { line_id: l.line_id, quote_id: q[0].id });
+  await priceAll(c, id);
   await c.svc.newBoqRev(c.BD, id, { cause: 'correction', note: 'Pipe qty' });
   const lines = c.svc.boq(id, 1).lines.map((l) => (l.item_no === '1' ? { ...l, qty: 150 } : l));
   await c.svc.saveBoq(c.BD, id, { lines });
@@ -151,60 +145,57 @@ test('Step 2 -> 3: unchanged lines keep their selected quote in the new revision
   const est = c.svc.estimate(id, 1);
   const byItem = (n) => est.lines.find((l) => l.line_id === boq.lines.find((b) => b.item_no === n).line_id);
   assert.equal(boq.lines.find((l) => l.item_no === '1').change, 'changed');
-  assert.equal(boq.lines.find((l) => l.item_no === '2').change, 'unchanged');
-  assert.equal(byItem('1').selected_quote_id, null);
-  assert.equal(byItem('2').selected_quote_id, q[0].id);
+  assert.equal(byItem('1').group, 'GRP');
+  assert.equal(byItem('1').unit_price, null);
+  assert.equal(byItem('2').unit_price, 10);
+  assert.equal(est.groups[0].vendor_id, 'CMP-0102');
 });
 
 // ---------------- Step 3 ----------------
-test('Step 3: only Procurement can estimate', async () => {
+test('Step 3: only Procurement can fill the estimate sheet', async () => {
   const c = setup();
   const id = await toEstimation(c);
-  await assert.rejects(c.svc.setMarkups(c.BD, id, { overhead_pct: 1, contingency_pct: 1, margin_pct: 1 }), /Only Procurement/);
+  await assert.rejects(c.svc.saveSheet(c.BD, id, { markups: { overhead_pct: 1, contingency_pct: 1, margin_pct: 1 } }), /Only Procurement/);
 });
 
-test('Step 3: reason is mandatory when the selected quote is not the lowest', async () => {
+test('Step 3: the sheet saves partially; group from the master list, price > 0, vendor from the vendor list', async () => {
   const c = setup();
   const id = await toEstimation(c);
-  const q = await quote3(c, id);
-  const line = c.svc.estimate(id, 0).lines[0].line_id;
-  await assert.rejects(c.svc.selectQuote(c.PROC, id, { line_id: line, quote_id: q[2].id }), /not the lowest/);
-  await c.svc.selectQuote(c.PROC, id, { line_id: line, quote_id: q[2].id, reason: 'Faster delivery' });
-  await c.svc.selectQuote(c.PROC, id, { line_id: line, quote_id: q[0].id });
-  assert.equal(c.svc.estimate(id, 0).lines[0].selection_reason, null);
+  const [a, b] = c.svc.estimate(id, 0).lines.map((l) => l.line_id);
+  await assert.rejects(c.svc.saveSheet(c.PROC, id, { lines: [{ line_id: a, group: 'PIPES' }] }), /group must be picked/);
+  await assert.rejects(c.svc.saveSheet(c.PROC, id, { lines: [{ line_id: a, unit_price: -1 }] }), /greater than 0/);
+  await assert.rejects(c.svc.saveSheet(c.PROC, id, { lines: [{ line_id: a, group: 'GRP' }], groups: [{ code: 'GRP', vendor_id: 'CMP-0001' }] }), /Vendor/);
+  const est = await c.svc.saveSheet(c.PROC, id, { lines: [{ line_id: a, group: 'GRP', unit_price: 10 }, { line_id: b, group: 'CBL' }] });
+  assert.deepEqual(est.groups.map((g) => [g.code, g.vendor_id, g.currency]), [['GRP', null, 'USD'], ['CBL', null, 'USD']]);
+  assert.equal(est.totals.lines_missing, 1);
 });
 
-test('Step 3: reason is mandatory with fewer than 3 quotes', async () => {
+test('Step 3: send to BD needs a group, a unit price and a vendor for every item', async () => {
   const c = setup();
   const id = await toEstimation(c);
-  const line = c.svc.estimate(id, 0).lines[0].line_id;
-  const q = await c.svc.addQuote(c.PROC, id, { vendor_id: 'CMP-0102', date: '2026-12-01', currency: 'USD', lines: [{ line_id: line, unit_price: 9 }] });
-  await assert.rejects(c.svc.selectQuote(c.PROC, id, { line_id: line, quote_id: q.id }), /only 1 of 3/);
+  const [a, b] = c.svc.estimate(id, 0).lines.map((l) => l.line_id);
+  await c.svc.saveSheet(c.PROC, id, { lines: [{ line_id: a, group: 'GRP', unit_price: 10 }, { line_id: b, group: 'CBL' }] });
+  await assert.rejects(c.svc.completeEstimate(c.PROC, id), /Item 2: no unit price[\s\S]*Group GRP: no vendor[\s\S]*Group CBL: no vendor/);
 });
 
-test('Step 3: foreign-currency quotes need an exchange rate before comparing; totals are converted', async () => {
+test('Step 3: a foreign currency needs an exchange rate; the rate is frozen with the send date; totals are converted', async () => {
   const c = setup();
   const id = await toEstimation(c, [LINES[0]]);
   const line = c.svc.estimate(id, 0).lines[0].line_id;
-  await c.svc.addQuote(c.PROC, id, { vendor_id: 'CMP-0101', date: '2026-12-01', currency: 'AED', lines: [{ line_id: line, unit_price: 100 }] });
-  await c.svc.addQuote(c.PROC, id, { vendor_id: 'CMP-0102', date: '2026-12-01', currency: 'USD', lines: [{ line_id: line, unit_price: 30 }] });
-  await c.svc.addQuote(c.PROC, id, { vendor_id: 'CMP-0103', date: '2026-12-01', currency: 'USD', lines: [{ line_id: line, unit_price: 40 }] });
-  await assert.rejects(c.svc.selectQuote(c.PROC, id, { line_id: line, quote_id: 'QT-0002' }), /exchange rate for AED/);
-  await c.svc.setFx(c.PROC, id, { rates: [{ from: 'AED', rate: 0.25, date: '2026-12-01' }] });
-  await c.svc.selectQuote(c.PROC, id, { line_id: line, quote_id: 'QT-0001' }); // 25 USD = lowest
-  await c.svc.setMarkups(c.PROC, id, { overhead_pct: 10, contingency_pct: 0, margin_pct: 10 });
+  await c.svc.saveSheet(c.PROC, id, { lines: [{ line_id: line, group: 'GRP', unit_price: 100 }], groups: [{ code: 'GRP', vendor_id: 'CMP-0101', currency: 'AED' }], markups: { overhead_pct: 10, contingency_pct: 0, margin_pct: 10 } });
+  await assert.rejects(c.svc.completeEstimate(c.PROC, id), /Exchange rate AED → USD is missing/);
+  c.clock.now = new Date('2026-12-02T09:00:00Z');
+  await c.svc.saveSheet(c.PROC, id, { fx: [{ from: 'AED', rate: 0.25 }] });
   const tot = c.svc.estimate(id, 0).totals;
   assert.equal(tot.cost, 2500);
   assert.equal(tot.overhead, 250);
   assert.equal(tot.margin, 275);
   assert.equal(tot.tender_price, 3025);
-});
-
-test('Step 3: estimate cannot be completed while a line has no selected quote', async () => {
-  const c = setup();
-  const id = await toEstimation(c);
-  await quote3(c, id);
-  await assert.rejects(c.svc.completeEstimate(c.PROC, id), /no quote selected/);
+  c.clock.now = new Date('2026-12-03T09:00:00Z');
+  await c.svc.completeEstimate(c.PROC, id);
+  const est = c.svc.estimate(id, 0);
+  assert.deepEqual(est.sent.fx, [{ from: 'AED', to: 'USD', rate: 0.25, date: '2026-12-03' }]);
+  assert.equal(c.svc.load(id).step, 'submission');
 });
 
 test('Step 3: return to BD needs a comment and sends the work back to extract', async () => {
@@ -225,11 +216,10 @@ test('Step 3 (design): with design in scope, the estimate completes only when Pr
   await c.svc.saveBoq(c.BD, t.id, { lines: LINES });
   await c.svc.handover(c.BD, t.id);
   assert.deepEqual(c.svc.history(t.id).pop().notify, ['PROC', 'TECH']);
-  const q = await quote3(c, t.id);
-  for (const l of c.svc.estimate(t.id, 0).lines) await c.svc.selectQuote(c.PROC, t.id, { line_id: l.line_id, quote_id: q[0].id });
+  await priceAll(c, t.id);
   await c.svc.completeEstimate(c.PROC, t.id);
   assert.equal(c.svc.load(t.id).step, 'estimation', 'waits for Technical');
-  await assert.rejects(c.svc.setMarkups(c.PROC, t.id, { overhead_pct: 1, contingency_pct: 0, margin_pct: 0 }), /Waiting for Technical/);
+  await assert.rejects(c.svc.saveSheet(c.PROC, t.id, { markups: { overhead_pct: 1, contingency_pct: 0, margin_pct: 0 } }), /Waiting for Technical/);
   await assert.rejects(c.svc.completeDesign(c.TECH, t.id), /at least one design line/);
   await assert.rejects(c.svc.saveDesign(c.TECH, t.id, { lines: [{ description: 'Process design', discipline: 'piping', amount: 0 }] }), /greater than 0/);
   await c.svc.saveDesign(c.TECH, t.id, { lines: [{ description: 'Process design', discipline: 'piping', amount: 500 }] });
@@ -253,8 +243,7 @@ test('Step 3 (design): Technical has no part when design is not in scope', async
 test('Step 4: submission needs proof file and a date not after the deadline', async () => {
   const c = setup();
   const id = await toEstimation(c);
-  const q = await quote3(c, id);
-  for (const l of c.svc.estimate(id, 0).lines) await c.svc.selectQuote(c.PROC, id, { line_id: l.line_id, quote_id: q[0].id });
+  await priceAll(c, id);
   await c.svc.completeEstimate(c.PROC, id);
   await assert.rejects(c.svc.submit(c.BD, id, { date: '2026-12-01' }), /Proof of submission/);
   c.clock.now = new Date('2026-12-25T09:00:00Z');

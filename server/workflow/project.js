@@ -140,7 +140,10 @@ class ProjectService {
         currency: h.tender.currency, scope: h.tender.scope,
         contract: { value: h.award.value, currency: h.award.currency, award_date: h.award.date, loa_doc_id: h.award.loa_doc_id, boq_rev: h.award.boq_rev, note: h.award.note || '' },
         // The item list with its estimated unit cost, as handed to Project Management at award.
-        items: h.boq.lines.map((l) => ({ ...l, est_unit_cost: (lineCost.get(l.line_id) || {}).unit_cost ?? null, est_total_cost: (lineCost.get(l.line_id) || {}).total_cost ?? null })),
+        items: h.boq.lines.map((l) => {
+          const e = lineCost.get(l.line_id) || {};
+          return { ...l, est_group: e.group || null, est_vendor_id: e.vendor_id || null, est_unit_cost: e.unit_cost ?? null, est_total_cost: e.total_cost ?? null };
+        }),
         design: h.estimate.design ? { lines: h.estimate.design.lines, total: round2(h.estimate.design.lines.reduce((s, l) => s + l.amount, 0)) } : null,
         estimate_totals: h.estimate.totals,
         budget: null, // decided later, with Project Control
@@ -150,7 +153,9 @@ class ProjectService {
       };
       this.save(p);
       this.store.writeJson(this.f(id, 'baseline/award.json'), h);
-      this.store.writeJson(this.f(id, 'packages.json'), { schema: 1, project_id: id, release_no: 0, assign: {}, released: [], released_at: null, reopen: null });
+      // Packages start from Procurement's estimate groups; PM adjusts them.
+      const assign = Object.fromEntries(p.items.filter((l) => l.est_group).map((l) => [l.line_id, l.est_group]));
+      this.store.writeJson(this.f(id, 'packages.json'), { schema: 1, project_id: id, release_no: 0, assign, released: [], released_at: null, reopen: null });
       // Procurement is not involved yet: it sees the project only once PM releases the packages.
       this.log(id, user, 'project_opened', { tender_id: tenderId, contract_value: p.contract.value, currency: p.contract.currency });
 

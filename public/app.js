@@ -113,7 +113,7 @@
     },
     estimation: {
       needs: ['A locked BOQ revision.'],
-      rules: ['Procurement prices the items; Technical prices engineering design in parallel, only when design is in scope.', 'Prices only from vendor indicative quotes.', 'At least 3 quotes per line, otherwise a reason.', 'A reason when the selected quote is not the lowest.', 'Exchange rate (rate + date) for every foreign currency.', 'Procurement sets overhead, contingency and margin. No approval step.', 'Procurement or Technical can return the tender to BD with a comment.', 'Complete only when items (Procurement) and design (Technical, if in scope) are both complete.'],
+      rules: ['Procurement and BD only (no technical approval). Technical prices engineering design in parallel, only when design is in scope.', 'One sheet: every item has a group (master list) and a unit price.', 'Every group has one vendor (from the vendor list) and the currency of its prices.', 'An exchange rate for every foreign currency; it is frozen with the date the estimate is sent to BD.', 'Procurement sets overhead, contingency and margin. No approval step.', 'Procurement or Technical can return the tender to BD with a comment.', 'Complete only when items (Procurement) and design (Technical, if in scope) are both complete.'],
       next: ['Submission (Business Development).'],
     },
     submission: {
@@ -288,10 +288,8 @@
       ['import_boq', 'Import BOQ Excel', false, () => dlgImport(D)],
       ['handover', 'Hand over to Cost estimation →', true, () => confirmRun('Hand over to Procurement?', 'BOQ Rev ' + (t.boq_current_rev === null ? 0 : t.boq_current_rev) + ' will be <b>locked</b>. Any later change needs a new revision.', () => act(t.id, 'handover'), 'Handed over. Procurement notified.')],
       ['new_boq_rev', 'New BOQ revision', false, () => dlgNewRev(D)],
-      ['add_quote', 'Add vendor quote', true, () => dlgQuote(D)],
-      ['set_fx', 'Exchange rates', false, () => dlgFx(D)],
-      ['set_markups', 'Markups', false, () => dlgMarkups(D)],
-      ['complete_estimate', 'Complete item estimate →', true, () => confirmRun('Complete the item estimate?', 'Tender price: <b>' + money(D.estimate && D.estimate.totals.tender_price, t.currency) + '</b>.' + (D.estimate && D.estimate.design && D.estimate.design.status !== 'complete' ? ' Technical has not completed the design estimate yet: the tender moves to Submission when both are complete.' : ' The tender goes back to BD for submission.'), () => act(t.id, 'complete_estimate'), 'Item estimate complete.')],
+      ['save_estimate', 'Open estimate sheet', false, () => (location.hash = '#/t/' + t.id + '/estimate')],
+      ['complete_estimate', 'Send to BD →', true, () => confirmRun('Send the estimate to BD?', 'Tender price: <b>' + money(D.estimate && D.estimate.totals.tender_price, t.currency) + '</b>.' + (D.estimate && D.estimate.design && D.estimate.design.status !== 'complete' ? ' Technical has not completed the design estimate yet: the tender moves to Submission when both are complete.' : ' The tender goes back to BD for submission.'), () => act(t.id, 'complete_estimate'), 'Item estimate complete.')],
       ['complete_design', 'Complete design estimate →', true, () => confirmRun('Complete the design estimate?', 'Design total: <b>' + money(D.estimate && D.estimate.totals.design_cost, t.currency) + '</b>.' + (D.estimate && D.estimate.items_status !== 'complete' ? ' Procurement has not completed the item estimate yet.' : ' The tender goes back to BD for submission.'), () => act(t.id, 'complete_design'), 'Design estimate complete.')],
       ['return_to_bd', 'Return to BD', false, () => dlgSimple('Return to BD', 'Tell BD what is missing or unclear. BD will fix it in a new BOQ revision.', [{ name: 'comment', label: 'Comment', type: 'textarea', required: true }], (v) => act(t.id, 'return_to_bd', v), 'Returned to BD.')],
       ['submit', 'Record submission →', true, () => dlgSimple('Record submission', 'Status becomes <b>Submitted</b>.', [{ name: 'date', label: 'Submission date', type: 'date', required: true, value: today() }, { name: 'file', label: 'Proof of submission', type: 'file', required: true }], (v) => act(t.id, 'submit', { date: v.date }, v.file), 'Bid submitted.')],
@@ -396,61 +394,6 @@
       (v) => act(t.id, 'award', { value: v.value, currency: v.currency, date: v.date, boq_rev: v.boq_rev, note: v.note }, v.file), 'Awarded. Handed over to the Award stage.');
   }
 
-  function dlgQuote(D) {
-    const t = D.tender;
-    const lines = D.boq.lines;
-    const html = '<div class="tbl-wrap"><table><thead><tr><th>Item</th><th>Description</th><th class="num">Qty</th><th>Unit</th><th>Unit price</th></tr></thead><tbody>' +
-      lines.map((l) => '<tr><td class="mono">' + esc(l.item_no) + '</td><td>' + esc(l.description) + '<div class="small muted">' + esc(label('disciplines', l.discipline)) + '</div></td><td class="num">' + qtyFmt(l.qty) + '</td><td>' + esc(l.unit) + '</td><td style="width:140px"><input type="number" step="0.01" min="0" data-line="' + l.line_id + '" placeholder="not priced"></td></tr>').join('') + '</tbody></table></div><small class="muted">Leave blank the lines this vendor did not price.</small>';
-    openForm({
-      title: 'Add vendor indicative quote', submitLabel: 'Add quote', wide: true,
-      intro: 'Quote currency can differ from the tender currency (' + esc(t.currency) + '); add its exchange rate before comparing.',
-      fields: [
-        { name: 'vendor_id', label: 'Vendor', type: 'select', required: true, options: M().companies.filter((c) => c.roles.includes('vendor')).map((c) => [c.id, c.name + ' – ' + (c.disciplines || []).join(', ')]) },
-        { name: 'date', label: 'Quote date', type: 'date', required: true, value: today() },
-        { name: 'currency', label: 'Currency', type: 'select', required: true, value: t.currency, placeholder: false, options: M().currencies.map((c) => [c.code, c.code]) },
-        { name: 'ref', label: 'Vendor quote reference' },
-        { name: 'file', label: 'Quote file (optional)', type: 'file' },
-        { type: 'html', label: 'Prices per BOQ line', html },
-      ],
-      onSubmit: async (v, form) => {
-        const priced = [...form.querySelectorAll('[data-line]')].filter((i) => i.value !== '').map((i) => ({ line_id: i.dataset.line, unit_price: Number(i.value) }));
-        await act(t.id, 'add_quote', { vendor_id: v.vendor_id, date: v.date, currency: v.currency, ref: v.ref, lines: priced }, v.file);
-        location.hash = '#/t/' + t.id + '/estimate';
-        reload();
-        return 'Quote added.';
-      },
-    });
-  }
-
-  function dlgFx(D) {
-    const t = D.tender;
-    const used = [...new Set(D.quotes.map((q) => q.currency))].filter((c) => c !== t.currency);
-    const others = M().currencies.map((c) => c.code).filter((c) => c !== t.currency);
-    const cur = Object.fromEntries((D.estimate.fx || []).map((r) => [r.from, r]));
-    const list = [...new Set([...used, ...Object.keys(cur)])];
-    if (!list.length) { toast('All quotes are in ' + t.currency + '. No exchange rate needed.'); return; }
-    openForm({
-      title: 'Exchange rates → ' + t.currency, submitLabel: 'Save rates',
-      intro: 'One rate per quote currency, with the date it was taken. Used to compare quotes and to build the tender price.',
-      fields: list.flatMap((c) => [
-        { name: 'rate_' + c, label: '1 ' + c + ' = ? ' + t.currency, type: 'number', step: '0.000001', required: true, value: cur[c] ? cur[c].rate : '' },
-        { name: 'date_' + c, label: c + ' rate date', type: 'date', required: true, value: cur[c] ? cur[c].date : today() },
-      ]),
-      onSubmit: async (v) => {
-        await act(t.id, 'set_fx', { rates: list.filter((c) => others.includes(c)).map((c) => ({ from: c, rate: Number(v['rate_' + c]), date: v['date_' + c] })) });
-        reload();
-        return 'Exchange rates saved.';
-      },
-    });
-  }
-
-  function dlgMarkups(D) {
-    const m = D.estimate.markups;
-    dlgSimple('Markups', 'Overhead and contingency are % of cost. Margin is % of (cost + overhead + contingency).',
-      [{ name: 'overhead_pct', label: 'Overhead %', type: 'number', step: '0.1', value: m.overhead_pct, required: true }, { name: 'contingency_pct', label: 'Contingency %', type: 'number', step: '0.1', value: m.contingency_pct, required: true }, { name: 'margin_pct', label: 'Margin %', type: 'number', step: '0.1', value: m.margin_pct, required: true }],
-      (v) => act(D.tender.id, 'set_markups', v), 'Markups saved.');
-  }
-
   // ---------- tabs ----------
   function tabOverview(el, D) {
     const t = D.tender;
@@ -515,65 +458,64 @@
     };
   }
 
+  // Cost estimation sheet (Procurement): group per item, vendor + currency per group, unit price per item,
+  // exchange rate per foreign currency, markups. One Save button; "Send to BD" freezes the rates.
   function tabEstimate(el, D) {
     const t = D.tender;
     const E = D.estimate;
     if (!E) { el.innerHTML = '<div class="empty">The estimate opens when BD hands the BOQ over to Procurement.</div>'; return; }
-    const canSel = D.actions.includes('select_quote');
-    const min = M().settings.min_quotes_per_line;
+    const edit = D.actions.includes('save_estimate');
     const items = new Map(D.boq.lines.map((l) => [l.line_id, l]));
-    const qById = new Map(D.quotes.map((q) => [q.id, q]));
+    const groups = new Map((E.groups || []).map((g) => [g.code, g]));
     const tot = E.totals || {};
     const stat = { in_progress: 'In progress', complete: 'Complete', returned_to_bd: 'Returned to BD', superseded: 'Superseded' }[E.status] || E.status;
     const part = (s) => (s === 'complete' ? '<span class="badge s-awarded">complete</span>' : '<span class="badge s-tendering">in progress</span>');
+    const cats = M().package_categories;
+    const vendors = M().companies.filter((c) => c.roles.includes('vendor'));
+    const sel = (name, opts, v, blankLabel) => '<select name="' + name + '">' + (blankLabel !== undefined ? '<option value="">' + blankLabel + '</option>' : '') + opts.map(([k, l]) => '<option value="' + k + '"' + (k === v ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select>';
+    const foreign = [...new Set((E.groups || []).map((g) => g.currency))].filter((c) => c !== t.currency);
+    const rateOf = (c) => (E.fx || []).find((r) => r.from === c);
+
     el.innerHTML =
-      '<div class="row"><h2>Estimate for BOQ Rev ' + E.boq_rev + '</h2><span class="badge ' + (E.status === 'complete' ? 's-awarded' : 's-tendering') + '">' + esc(stat) + '</span><span class="sp"></span><span class="small muted">Tender currency ' + esc(t.currency) + ' · min. ' + min + ' quotes per line</span></div>' +
-      '<p class="small" style="margin:6px 0 0">Items (Procurement): ' + part(E.items_status) + (E.design ? ' · Design (Technical): ' + part(E.design.status) : ' · Engineering design not in scope') + '</p>' +
-      '<div class="grid g4" style="margin:12px 0">' + [['Cost' + (E.design ? ' (items ' + money(tot.items_cost) + ' + design ' + money(tot.design_cost) + ')' : ''), tot.cost], ['Overhead ' + E.markups.overhead_pct + '%', tot.overhead], ['Contingency ' + E.markups.contingency_pct + '%', tot.contingency], ['Margin ' + E.markups.margin_pct + '%', tot.margin], ['Tender price', tot.tender_price]]
+      '<div class="row"><h2>Cost estimate · BOQ Rev ' + E.boq_rev + '</h2><span class="badge ' + (E.status === 'complete' ? 's-awarded' : 's-tendering') + '">' + esc(stat) + '</span><span class="sp"></span><span class="small muted">Tender currency ' + esc(t.currency) + '</span></div>' +
+      '<p class="small" style="margin:6px 0 0">Items (Procurement): ' + part(E.items_status) + (E.design ? ' · Design (Technical): ' + part(E.design.status) : ' · Engineering design not in scope') + (E.sent ? ' · sent to BD ' + esc(fmtTime(E.sent.at)) : '') + '</p>' +
+      (edit ? '<ol class="small" style="margin:10px 0 0;padding-left:18px"><li>For each item pick its <b>group</b> and type the <b>unit price</b>.</li><li>For each group pick the <b>vendor</b> and the <b>currency</b> of its prices.</li><li>Type today\'s <b>exchange rate</b> for each foreign currency, and the <b>markups</b>.</li><li><b>Save</b> any time. When everything is filled, <b>Send to BD</b>: the rates are frozen with that date.</li></ol>' : '') +
+      '<div class="grid g4" style="margin:12px 0">' + [['Cost' + (E.design ? ' (items ' + money(tot.items_cost) + ' + design ' + money(tot.design_cost) + ')' : ''), tot.cost], ['Overhead ' + E.markups.overhead_pct + '%', tot.overhead], ['Contingency ' + E.markups.contingency_pct + '%', tot.contingency], ['Margin ' + E.markups.margin_pct + '%', tot.margin], ['Tender price (' + t.currency + ')', tot.tender_price]]
         .map(([l, v], i) => '<div class="kpi" style="cursor:default' + (i === 4 ? ';border-color:var(--accent)' : '') + '"><div class="n" style="font-size:18px">' + money(v) + '</div><div class="l">' + esc(l) + '</div></div>').join('') + '</div>' +
-      '<p class="small muted">Exchange rates: ' + ((E.fx || []).length ? E.fx.map((r) => '1 ' + r.from + ' = ' + r.rate + ' ' + r.to + ' (' + r.date + ')').join(' · ') : 'none') + (tot.lines_missing ? ' · <b style="color:var(--warn)">' + tot.lines_missing + ' line(s) not priced yet</b>' : '') + '</p>' +
-      '<div class="tbl-wrap"><table><thead><tr><th>Item</th><th>Description</th><th class="num">Qty</th><th>Quotes</th><th>Selected quote (unit cost in ' + esc(t.currency) + ')</th><th class="num">Total</th><th>Reason</th></tr></thead><tbody>' +
+      (tot.lines_missing ? '<p class="small" style="color:var(--warn);margin:0 0 8px"><b>' + tot.lines_missing + '</b> item(s) still need a group, a unit price or an exchange rate.</p>' : '') +
+      '<h2>Items</h2><div class="tbl-wrap"><table id="est-items" style="margin-top:8px"><thead><tr><th>Item</th><th>Description</th><th class="num">Qty</th><th>Unit</th><th>Group</th><th>Unit price</th><th>Currency</th><th class="num">Total</th><th class="num">Cost (' + esc(t.currency) + ')</th></tr></thead><tbody>' +
       E.lines.map((l) => {
         const b = items.get(l.line_id) || {};
-        const c = (E.candidates[l.line_id] || []).slice().sort((a, z) => (a.unit_cost === null) - (z.unit_cost === null) || a.unit_cost - z.unit_cost);
-        const low = c.length && c[0].unit_cost !== null ? c[0].unit_cost : null;
-        const candLabel = (x) => company(x.vendor_id) + ' · ' + (x.unit_cost === null ? x.unit_price + ' ' + x.currency + ' (no rate)' : money(x.unit_cost) + (x.currency !== t.currency ? ' (' + x.unit_price + ' ' + x.currency + ')' : '')) + (x.unit_cost !== null && x.unit_cost === low ? ' ★ lowest' : '');
-        const sel = c.find((x) => x.quote_id === l.selected_quote_id);
-        const cell = canSel
-          ? '<select data-line="' + l.line_id + '"><option value="">– select –</option>' + c.map((x) => '<option value="' + x.quote_id + '"' + (x.quote_id === l.selected_quote_id ? ' selected' : '') + '>' + esc(candLabel(x)) + '</option>').join('') + '</select>'
-          : sel ? esc(candLabel(sel)) : '<span class="muted">–</span>';
-        const fewer = l.quotes_count < min;
-        return '<tr><td class="mono">' + esc(b.item_no) + '</td><td>' + esc(b.description) + (b.change && b.change !== 'new' ? ' <span class="small chg-' + b.change + '">(' + b.change + ')</span>' : '') + '</td><td class="num">' + qtyFmt(b.qty) + ' ' + esc(b.unit) + '</td>' +
-          '<td class="nowrap"' + (fewer ? ' style="color:var(--warn)"' : '') + '>' + l.quotes_count + ' / ' + min + '</td><td style="min-width:280px">' + cell + '</td><td class="num">' + money(l.total_cost) + '</td>' +
-          '<td class="small">' + (l.selection_reason ? esc(l.selection_reason) : l.reason_needed ? '<span style="color:var(--bad)">needed: ' + esc(l.reason_needed) + '</span>' : '') + '</td></tr>';
-      }).join('') + '</tbody><tfoot><tr><td colspan="5">Items cost</td><td class="num">' + money(tot.items_cost) + '</td><td></td></tr></tfoot></table></div>' +
-      (E.design ? '<h2 style="margin-top:20px">Engineering design estimate (Technical)</h2><div id="designbox" style="margin-top:8px"></div>' : '') +
-      '<h2 style="margin-top:20px">Vendor quotes (' + D.quotes.length + ')</h2>' +
-      (D.quotes.length ? '<div class="tbl-wrap"><table style="margin-top:8px"><thead><tr><th>Quote</th><th>Vendor</th><th>Date</th><th>Currency</th><th>Ref</th><th class="num">Lines priced</th><th>BOQ rev</th><th>File</th><th></th></tr></thead><tbody>' +
-        D.quotes.map((q) => '<tr><td class="mono">' + q.id + '</td><td>' + esc(company(q.vendor_id)) + '</td><td>' + esc(q.date) + '</td><td>' + esc(q.currency) + '</td><td>' + esc(q.ref) + '</td><td class="num">' + q.lines.length + '</td><td>Rev ' + q.boq_rev + '</td><td>' + (q.doc_id ? '<a href="/api/tenders/' + t.id + '/documents/' + q.doc_id + '?as=' + S.user + '">' + q.doc_id + '</a>' : '–') + '</td><td>' + (D.actions.includes('delete_quote') && q.boq_rev === E.boq_rev ? '<button class="btn sm danger" data-delq="' + q.id + '">Delete</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>'
-        : '<p class="muted">No quotes yet.</p>');
+        const total = l.unit_price ? l.unit_price * b.qty : null;
+        return '<tr data-line="' + l.line_id + '"><td class="mono">' + esc(b.item_no) + '</td><td>' + esc(b.description) + (b.change && b.change !== 'new' && b.change !== 'unchanged' ? ' <span class="small chg-' + b.change + '">(' + b.change + ')</span>' : '') + '<div class="small muted">' + esc(label('disciplines', b.discipline)) + '</div></td><td class="num">' + qtyFmt(b.qty) + '</td><td>' + esc(b.unit) + '</td>' +
+          '<td style="min-width:170px">' + (edit ? sel('group', cats.map((c) => [c.code, c.label]), l.group || '', '– group –') : esc(l.group ? label('package_categories', l.group) : '–')) + '</td>' +
+          '<td style="width:130px">' + (edit ? '<input name="unit_price" type="number" step="0.01" min="0" value="' + esc(l.unit_price ?? '') + '">' : money(l.unit_price)) + '</td>' +
+          '<td>' + esc(l.currency || t.currency) + '</td><td class="num">' + money(total) + '</td><td class="num">' + money(l.total_cost) + '</td></tr>';
+      }).join('') + '</tbody><tfoot><tr><td colspan="8">Items cost (' + esc(t.currency) + ')</td><td class="num">' + money(tot.items_cost) + '</td></tr></tfoot></table></div>' +
+      '<h2 style="margin-top:18px">Groups</h2>' + ((E.groups || []).length
+        ? '<div class="tbl-wrap"><table id="est-groups" style="margin-top:8px"><thead><tr><th>Group</th><th>Vendor</th><th>Currency</th><th class="num">Items</th><th class="num">Total (group currency)</th></tr></thead><tbody>' +
+          E.groups.map((g) => '<tr data-group="' + g.code + '"><td>' + esc(label('package_categories', g.code)) + '</td><td style="min-width:240px">' + (edit ? sel('vendor_id', vendors.map((v) => [v.id, v.name]), g.vendor_id || '', '– vendor –') : esc(g.vendor_id ? company(g.vendor_id) : '–')) + '</td>' +
+            '<td style="width:120px">' + (edit ? sel('currency', M().currencies.map((c) => [c.code, c.code]), g.currency) : esc(g.currency)) + '</td><td class="num">' + (g.items || 0) + '</td><td class="num">' + money(g.total, g.currency) + '</td></tr>').join('') + '</tbody></table></div>'
+        : '<p class="muted small">No groups yet: pick a group on the items.</p>') +
+      '<div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px"><div><h2>Exchange rates</h2>' + (foreign.length
+        ? '<table style="margin-top:8px"><tbody>' + foreign.map((c) => '<tr><td class="nowrap">1 ' + c + ' =</td><td style="width:150px">' + (edit ? '<input data-fx="' + c + '" type="number" step="0.000001" min="0" value="' + esc(rateOf(c) ? rateOf(c).rate : '') + '">' : esc(rateOf(c) ? rateOf(c).rate : '–')) + '</td><td>' + esc(t.currency) + (rateOf(c) ? ' <span class="small muted">(' + esc(rateOf(c).date) + ')</span>' : '') + '</td></tr>').join('') + '</tbody></table>'
+        : '<p class="muted small">All groups are priced in ' + esc(t.currency) + ': no rate needed.</p>') + '</div>' +
+      '<div><h2>Markups</h2><table style="margin-top:8px"><tbody>' + [['overhead_pct', 'Overhead % (of cost)'], ['contingency_pct', 'Contingency % (of cost)'], ['margin_pct', 'Margin % (of cost + overhead + contingency)']].map(([k, l]) => '<tr><td>' + l + '</td><td style="width:120px">' + (edit ? '<input data-mk="' + k + '" type="number" step="0.1" min="0" max="100" value="' + esc(E.markups[k]) + '">' : esc(E.markups[k])) + '</td></tr>').join('') + '</tbody></table></div></div>' +
+      (edit ? '<div class="row" style="margin-top:14px"><span class="sp"></span><button class="btn primary" id="est-save">Save estimate</button></div>' : '') +
+      (E.design ? '<h2 style="margin-top:20px">Engineering design estimate (Technical)</h2><div id="designbox" style="margin-top:8px"></div>' : '');
 
-    el.querySelectorAll('select[data-line]').forEach((s) => (s.onchange = () => {
-      const lineId = s.dataset.line;
-      const qid = s.value;
-      if (!qid) return;
-      const c = E.candidates[lineId];
-      const pick = c.find((x) => x.quote_id === qid);
-      const known = c.every((x) => x.unit_cost !== null);
-      const low = known ? Math.min(...c.map((x) => x.unit_cost)) : null;
-      const why = [];
-      if (c.length < min) why.push('only ' + c.length + ' of ' + min + ' required quotes');
-      if (known && pick.unit_cost > low + 0.005) why.push('not the lowest price');
-      if (why.length) {
-        openForm({ title: 'Reason required', intro: 'Item ' + esc(items.get(lineId).item_no) + ': ' + esc(why.join(' and ')) + '.', fields: [{ name: 'reason', label: 'Reason', type: 'textarea', required: true }], submitLabel: 'Select quote',
-          onSubmit: async (v) => { await act(t.id, 'select_quote', { line_id: lineId, quote_id: qid, reason: v.reason }); reload(); return 'Quote selected.'; } });
-        $('#dlg').addEventListener('close', () => reload(), { once: true });
-      } else {
-        run(act(t.id, 'select_quote', { line_id: lineId, quote_id: qid }), 'Quote selected.');
-      }
-    }));
-    el.querySelectorAll('[data-delq]').forEach((b) => (b.onclick = () => run(act(t.id, 'delete_quote', { quote_id: b.dataset.delq }), 'Quote deleted.')));
-    void qById;
+    if (edit) {
+      const collect = () => ({
+        lines: [...el.querySelectorAll('#est-items tr[data-line]')].map((r) => ({ line_id: r.dataset.line, group: r.querySelector('[name=group]').value, unit_price: r.querySelector('[name=unit_price]').value })),
+        groups: [...el.querySelectorAll('#est-groups tr[data-group]')].map((r) => ({ code: r.dataset.group, vendor_id: r.querySelector('[name=vendor_id]').value, currency: r.querySelector('[name=currency]').value })),
+        fx: [...el.querySelectorAll('[data-fx]')].map((i) => ({ from: i.dataset.fx, rate: i.value })),
+        markups: Object.fromEntries([...el.querySelectorAll('[data-mk]')].map((i) => [i.dataset.mk, i.value])),
+      });
+      const save = (msg) => run(act(t.id, 'save_estimate', collect()), msg);
+      $('#est-save', el).onclick = () => save('Estimate saved.');
+      // A new group or currency changes the tables below: save at once so they show up.
+      el.querySelectorAll('[name=group], #est-groups [name=currency]').forEach((x) => (x.onchange = () => save('Saved.')));
+    }
     if (E.design) designBox($('#designbox', el), D);
   }
 
@@ -617,14 +559,10 @@
       case 'boq_copied': return 'BOQ copied from the closed tender (' + e.lines + ' lines).';
       case 'boq_rev_created': return 'New BOQ Rev ' + e.boq_rev + ' (' + e.cause + '): ' + e.note + (e.notify && e.notify.length ? ' Procurement notified.' : '');
       case 'handed_over_to_estimation': return 'BOQ Rev ' + e.boq_rev + ' locked and handed over to ' + (e.design_in_scope ? 'Procurement and Technical' : 'Procurement') + '. Lines: ' + e.changes.new + ' new, ' + e.changes.changed + ' changed, ' + e.changes.unchanged + ' unchanged, ' + e.changes.removed + ' removed.';
-      case 'quote_added': return 'Quote ' + e.quote_id + ' from ' + company(e.vendor_id) + ' (' + e.currency + ', ' + e.lines + ' lines).';
-      case 'quote_deleted': return 'Quote ' + e.quote_id + ' deleted.';
-      case 'fx_set': return 'Exchange rates: ' + e.rates.map((r) => r.from + ' ' + r.rate).join(', ') + '.';
-      case 'markups_set': return 'Markups: overhead ' + e.overhead_pct + '%, contingency ' + e.contingency_pct + '%, margin ' + e.margin_pct + '%.';
-      case 'quote_selected': return 'Line ' + e.line_id + ': selected ' + e.quote_id + (e.reason ? ' – reason: ' + e.reason : '') + '.';
+      case 'estimate_saved': return 'Estimate sheet saved (' + e.groups + ' group(s), items cost ' + money(e.items_cost) + (e.lines_missing ? ', ' + e.lines_missing + ' item(s) still open' : '') + ').';
       case 'design_saved': return 'Design estimate saved: ' + e.lines + ' line(s), total ' + money(e.total) + '.';
       case 'design_completed': return 'Design estimate complete (' + money(e.total) + ').' + (e.waiting_for ? ' Waiting for Procurement.' : '');
-      case 'items_estimate_completed': return 'Item estimate complete (' + money(e.items_cost) + ').' + (e.waiting_for ? ' Waiting for Technical.' : '');
+      case 'items_estimate_completed': return 'Item estimate sent to BD (' + money(e.items_cost) + ')' + (e.fx && e.fx.length ? ', rates ' + e.fx.map((r) => '1 ' + r.from + ' = ' + r.rate + ' ' + r.to).join(', ') : '') + '.' + (e.waiting_for ? ' Waiting for Technical.' : '');
       case 'project_opened': return 'Opened as project ' + e.project_id + '.';
       case 'estimate_completed': return 'Estimate complete. Tender price ' + money(e.tender_price, e.currency) + '. Back to BD for submission.';
       case 'returned_to_bd': return 'Returned to BD: ' + e.comment;
@@ -653,7 +591,7 @@
       [['Client / Consultant', esc(company(h.tender.client_id)) + ' / ' + esc(company(h.tender.consultant_id))], ['Award value', '<b>' + money(h.award.value, h.award.currency) + '</b> on ' + esc(h.award.date)],
         ['Submitted price', money(h.submitted.tender_price, h.submitted.currency)], ['Letter of Award', '<a href="/api/tenders/' + h.tender_id + '/documents/' + h.award.loa_doc_id + '?as=' + S.user + '">' + h.award.loa_doc_id + '</a>'],
         ['Awarded BOQ', 'Rev ' + h.boq.rev + ' · ' + h.boq.lines.length + ' lines'], ['Estimate', 'cost ' + money(h.estimate.totals.cost) + ' · tender price ' + money(h.estimate.totals.tender_price)],
-        ['Vendor quotes used', h.vendor_quotes.length + ' (' + h.vendor_quotes.map((q) => company(q.vendor_id)).join(', ') + ')'], ['Documents', h.documents.length], ['Scope', esc(h.tender.scope.description)],
+        ['Groups / vendors', (h.estimate.groups || []).map((g) => esc(label('package_categories', g.code)) + ': ' + esc(company(g.vendor_id))).join(' · ') || '–'], ['Documents', h.documents.length], ['Scope', esc(h.tender.scope.description)],
         ['Expected start / duration', esc(h.tender.dates.expected_start || '–') + ' / ' + (h.tender.dates.duration_months || '–') + ' months'], ['Picked up by', h.status === 'consumed' ? (h.consumed_by ? (can('projects') ? '<a href="#/p/' + esc(h.consumed_by) + '">' + esc(h.consumed_by) + '</a>' : esc(h.consumed_by)) + ' on ' + esc((h.consumed_at || '').slice(0, 10)) : 'Project Management (no access after the award)') : '<span class="muted">not yet: waiting for Project Management to open the project</span>']]
         .map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('') + '</dl>';
   }

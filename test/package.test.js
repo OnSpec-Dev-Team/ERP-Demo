@@ -11,10 +11,13 @@ const LINES = [
   { item_no: '3', description: 'Pump', discipline: 'mechanical', unit: 'nos', qty: 1 },
 ];
 
-// Project just opened by PM: packaging starts. Returns the project and its line ids.
+// Project just opened by PM: packaging starts. Packages come pre-filled from the estimate groups;
+// these tests clear them to start from nothing. Returns the project and its line ids.
 async function ready(c) {
   const p = await c.projects.open(c.PM, await awarded(c, { design: false, lines: LINES }));
-  return { id: p.id, L: c.projects.load(p.id).items.map((l) => l.line_id) };
+  const L = c.projects.load(p.id).items.map((l) => l.line_id);
+  await c.projects.savePackages(c.PM, p.id, { assign: Object.fromEntries(L.map((x) => [x, ''])) });
+  return { id: p.id, L };
 }
 
 test('Packaging: PM only, right after opening the project', async () => {

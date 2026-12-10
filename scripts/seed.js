@@ -42,58 +42,43 @@ async function seed(dataDir, opts = {}) {
 
   const doc = (title) => ({ originalname: title.replace(/[^A-Za-z0-9]+/g, '-') + '.pdf', buffer: fakePdf(title) });
 
-  // Vendor price book (fake). Quotes are built from these with small variations.
+  // Fake price book. Procurement fills the estimate sheet: group per item, one vendor + currency per group, unit price per item.
   const vendorsFor = (disc) => master.companies.filter((c) => c.roles.includes('vendor') && (c.disciplines || []).includes(disc));
   const CUR = { 'CMP-0101': 'AED', 'CMP-0103': 'EUR', 'CMP-0105': 'AED', 'CMP-0106': 'GBP', 'CMP-0109': 'EUR', 'CMP-0110': 'AED' };
   const FX = { AED: 0.2723, EUR: 1.08, GBP: 1.27, EGP: 0.0203, SAR: 0.2667 };
   const clockDay = (offset) => { const d = new Date(clock); d.setUTCDate(d.getUTCDate() + offset); return d.toISOString().slice(0, 10); };
-  const FX_DATE = () => clockDay(0);
+  const RULES = [[/waterproof/i, 'WPF'], [/concrete|excavation|backfill|precast|building|coating/i, 'CIV'], [/dosing|chlorinator|polymer/i, 'DOS'], [/valve/i, 'VLV'], [/pump/i, 'PMP'], [/GRP|FRP/i, 'GRP'], [/UPVC|HDPE|PVC/i, 'PLP'], [/ductile/i, 'DIP'], [/duplex|stainless/i, 'SSP'], [/CS pipe|carbon/i, 'CSP'],
+    [/cable/i, 'CBL'], [/panel|MCC|starter/i, 'ELP'], [/dosing|chlorinator|polymer/i, 'DOS'], [/meter|transmitter|detector/i, 'INS'], [/support/i, 'STL'], [/waterproof/i, 'WPF']];
+  const DISC = { civil: 'CIV', mechanical: 'MEQ', piping: 'CSP', electrical: 'ELP', instrumentation: 'INS' };
+  const groupOf = (l) => (RULES.find(([re]) => re.test(l.description)) || [null, DISC[l.discipline]])[1];
 
-  // Add quotes so each line gets `perLine` quotes (fewer when fewer vendors exist).
-  async function quoteAll(id, user, perLine, skipLines = []) {
+  async function quoteAll(id, user, _perLine, skipLines = []) {
     const t = svc.load(id);
     const boq = svc.boq(id, t.boq_current_rev);
-    const byVendor = new Map();
-    boq.lines.forEach((l, i) => {
-      if (skipLines.includes(l.item_no)) return;
-      const vs = vendorsFor(l.discipline).slice(0, perLine);
-      vs.forEach((v, k) => {
-        const usd = l.base_usd || 100;
-        const factor = 1 + ((i * 7 + k * 13) % 23) / 100 - 0.08;
-        const cur = CUR[v.id] || 'USD';
-        const price = Math.round((usd * factor) / (cur === 'USD' ? 1 : FX[cur]) * 100) / 100;
-        if (!byVendor.has(v.id)) byVendor.set(v.id, { cur, lines: [] });
-        byVendor.get(v.id).lines.push({ line_id: l.line_id, unit_price: price });
-      });
-    });
-    let n = 0;
-    for (const [vendor_id, q] of byVendor) {
-      await svc.addQuote(user, id, { vendor_id, date: clockDay(-1), currency: q.cur, ref: 'Q-' + vendor_id.slice(4) + '-' + (++n), lines: q.lines },
-        doc('Indicative quote ' + master.companyName(vendor_id)));
+    const groups = new Map();
+    let k = 0;
+    for (const l of boq.lines) {
+      const code = groupOf(l);
+      if (groups.has(code)) continue;
+      const vs = vendorsFor(l.discipline);
+      const v = vs[k++ % vs.length];
+      groups.set(code, { code, vendor_id: v.id, currency: CUR[v.id] || 'USD' });
     }
+    const lines = boq.lines.map((l, i) => {
+      const g = groups.get(groupOf(l));
+      const usd = (l.base_usd || 100) * (1 + ((i * 7) % 11) / 100);
+      return { line_id: l.line_id, group: g.code, unit_price: skipLines.includes(l.item_no) ? '' : Math.round(usd / (g.currency === 'USD' ? 1 : FX[g.currency]) * 100) / 100 };
+    });
+    await svc.saveSheet(user, id, { lines, groups: [...groups.values()] });
   }
 
   async function fx(id, user) {
     const t = svc.load(id);
-    const used = [...new Set(svc.quotes(id).map((q) => q.currency))].filter((c) => c !== t.currency);
-    await svc.setFx(user, id, { rates: used.map((c) => ({ from: c, rate: FX[c], date: FX_DATE() })) });
+    const est = svc.estimate(id, t.boq_current_rev);
+    const used = [...new Set(est.groups.map((g) => g.currency))].filter((c) => c !== t.currency);
+    await svc.saveSheet(user, id, { fx: used.map((c) => ({ from: c, rate: FX[c] })) });
   }
-
-  // Select the lowest quote on every line; where a reason is required, give one.
-  async function selectAll(id, user, preferVendor) {
-    const t = svc.load(id);
-    const est = svc.estimateView(t);
-    for (const l of est.lines) {
-      const c = est.candidates[l.line_id];
-      if (!c.length) continue;
-      let pick = c.reduce((a, b) => (b.unit_cost < a.unit_cost ? b : a));
-      let reason = '';
-      const pref = preferVendor && c.find((x) => x.vendor_id === preferVendor);
-      if (pref && pref.quote_id !== pick.quote_id) { pick = pref; reason = 'Shorter delivery time (4 weeks vs 10) and local stock.'; }
-      if (c.length < master.settings.min_quotes_per_line) reason = reason || 'Only ' + c.length + ' qualified vendor(s) for this item in the vendor list.';
-      await svc.selectQuote(user, id, { line_id: l.line_id, quote_id: pick.quote_id, reason });
-    }
-  }
+  void clockDay;
 
   async function newTender(daysAgo, user, data, docs) {
     at(daysAgo);
@@ -154,9 +139,9 @@ async function seed(dataDir, opts = {}) {
     at(29);
     await svc.handover(BD, t.id);
     at(27);
+    await quoteAll(t.id, PROC, 3); // re-price the changed lines of Rev 1
     await fx(t.id, PROC);
-    await selectAll(t.id, PROC, 'CMP-0102');
-    await svc.setMarkups(PROC, t.id, { overhead_pct: 8, contingency_pct: 5, margin_pct: 12 });
+    await svc.saveSheet(PROC, t.id, { markups: { overhead_pct: 8, contingency_pct: 5, margin_pct: 12 } });
     at(28);
     await svc.saveDesign(TECH, t.id, { lines: [
       { discipline: 'piping', description: 'Process & piping design, hydraulic calculations', amount: 38000 },
@@ -209,8 +194,7 @@ async function seed(dataDir, opts = {}) {
     at(22);
     await quoteAll(t.id, PROC2, 3);
     await fx(t.id, PROC2);
-    await selectAll(t.id, PROC2);
-    await svc.setMarkups(PROC2, t.id, { overhead_pct: 7, contingency_pct: 4, margin_pct: 10 });
+    await svc.saveSheet(PROC2, t.id, { markups: { overhead_pct: 7, contingency_pct: 4, margin_pct: 10 } });
     at(20);
     await svc.completeEstimate(PROC2, t.id);
     at(5);
@@ -306,8 +290,7 @@ async function seed(dataDir, opts = {}) {
     at(50);
     await quoteAll(t.id, PROC, 3);
     await fx(t.id, PROC);
-    await selectAll(t.id, PROC);
-    await svc.setMarkups(PROC, t.id, { overhead_pct: 8, contingency_pct: 5, margin_pct: 15 });
+    await svc.saveSheet(PROC, t.id, { markups: { overhead_pct: 8, contingency_pct: 5, margin_pct: 15 } });
     await svc.completeEstimate(PROC, t.id);
     at(42);
     await svc.submit(BD2, t.id, { date: day(-42) }, doc('Submission receipt NWA-019'));
@@ -338,8 +321,7 @@ async function seed(dataDir, opts = {}) {
     at(daysAgo - 4);
     await quoteAll(t.id, PROC, 3);
     await fx(t.id, PROC);
-    await selectAll(t.id, PROC);
-    await svc.setMarkups(PROC, t.id, spec.markups);
+    await svc.saveSheet(PROC, t.id, { markups: spec.markups });
     await svc.completeEstimate(PROC, t.id);
     at(daysAgo - 8);
     await svc.submit(BD, t.id, { date: day(-(daysAgo - 8)) }, doc('Submission receipt ' + spec.tender.client_ref));

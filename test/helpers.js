@@ -35,8 +35,7 @@ async function awarded(c, { design = true, lines = [{ item_no: '1', description:
   await s.saveBoq(c.BD, t.id, { lines });
   await s.handover(c.BD, t.id);
   const ids = s.estimate(t.id, 0).lines.map((l) => l.line_id);
-  for (const [v, p] of [['CMP-0101', 5], ['CMP-0102', 6], ['CMP-0103', 7]]) await s.addQuote(c.PROC, t.id, { vendor_id: v, date: '2026-12-01', currency: 'USD', lines: ids.map((line_id) => ({ line_id, unit_price: p })) });
-  for (const line_id of ids) await s.selectQuote(c.PROC, t.id, { line_id, quote_id: 'QT-0001' });
+  await s.saveSheet(c.PROC, t.id, { lines: ids.map((line_id) => ({ line_id, group: 'GRP', unit_price: 5 })), groups: [{ code: 'GRP', vendor_id: 'CMP-0101', currency: 'USD' }] });
   await s.completeEstimate(c.PROC, t.id);
   if (design) {
     await s.saveDesign(c.TECH, t.id, { lines: [{ description: 'Design', discipline: 'piping', amount: 100 }] });

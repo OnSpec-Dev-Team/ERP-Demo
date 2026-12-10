@@ -155,7 +155,6 @@ class TenderService {
       revisions: revs,
       boq: t.boq_current_rev === null ? null : this.boq(id, t.boq_current_rev),
       estimate: t.boq_current_rev === null ? null : this.estimateView(t),
-      quotes: this.quotes(id),
       documents: this.docs(id),
       history: this.history(id).reverse(),
       actions: user ? this.allowedActions(t, user) : [],
@@ -186,7 +185,7 @@ class TenderService {
     if (t.status === 'tendering' && t.step === 'estimation') {
       const est = this.estimate(t.id, t.boq_current_rev) || {};
       if (d === 'PROC') {
-        if (est.items_status !== 'complete') a.push('add_quote', 'delete_quote', 'set_fx', 'set_markups', 'select_quote', 'complete_estimate');
+        if (est.items_status !== 'complete') a.push('save_estimate', 'complete_estimate');
         a.push('return_to_bd');
       }
       if (d === 'TECH' && est.design) {
@@ -475,21 +474,21 @@ class TenderService {
       cur.locked_at = this.stamp();
       this.store.writeJson(this.f(id, 'boq/rev-' + cur.rev + '.json'), cur);
 
-      // Open the estimate. Unchanged lines keep their selected quote from the last estimate.
+      // Open the estimate sheet. Every line keeps its group; unchanged lines also keep their price.
       let carry = null;
       for (let r = cur.rev - 1; r >= 0 && !carry; r--) carry = this.estimate(id, r);
       const carryMap = new Map((carry ? carry.lines : []).map((l) => [l.line_id, l]));
       const est = {
-        schema: 1, boq_rev: cur.rev, status: 'in_progress', items_status: 'in_progress', currency: t.currency,
+        schema: 2, boq_rev: cur.rev, status: 'in_progress', items_status: 'in_progress', currency: t.currency,
         design: t.scope.design_in_scope ? { status: 'in_progress', lines: carry && carry.design ? carry.design.lines : [] } : null,
-        fx: carry ? carry.fx : [],
+        groups: carry && carry.groups ? carry.groups.map(({ code, vendor_id, currency }) => ({ code, vendor_id, currency })) : [],
+        fx: carry && carry.fx ? carry.fx : [],
         markups: carry ? carry.markups : { overhead_pct: 0, contingency_pct: 0, margin_pct: 0 },
         lines: cur.lines.map((l) => {
           const c = carryMap.get(l.line_id);
-          const keep = c && l.change === 'unchanged' && c.selected_quote_id;
-          return { line_id: l.line_id, selected_quote_id: keep ? c.selected_quote_id : null, selection_reason: keep ? c.selection_reason : null };
+          return { line_id: l.line_id, group: c && c.group ? c.group : null, unit_price: c && l.change === 'unchanged' ? c.unit_price ?? null : null };
         }),
-        totals: null, returned: null, created_at: this.stamp(),
+        totals: null, returned: null, sent: null, created_at: this.stamp(),
       };
       this.computeEstimate(t, cur, est);
       this.store.writeJson(this.f(id, 'estimate/rev-' + cur.rev + '.json'), est);
@@ -573,44 +572,24 @@ class TenderService {
     return r ? r.rate : null;
   }
 
-  // Candidate quotes for one line, with prices converted to the tender currency.
-  candidates(t, est, lineId, quotes) {
-    return quotes
-      .filter((q) => q.lines.some((l) => l.line_id === lineId))
-      .map((q) => {
-        const unit = q.lines.find((l) => l.line_id === lineId).unit_price;
-        const rate = this.rate(est, q.currency, t.currency);
-        return { quote_id: q.id, vendor_id: q.vendor_id, currency: q.currency, unit_price: unit, rate, unit_cost: rate === null ? null : round2(unit * rate) };
-      });
-  }
-
-  // Is a reason required for this selection? Returns the reason text needed, or null.
-  reasonNeeded(cands, selectedId) {
-    const min = this.master.settings.min_quotes_per_line;
-    const why = [];
-    if (cands.length < min) why.push('only ' + cands.length + ' of ' + min + ' required quotes');
-    const sel = cands.find((c) => c.quote_id === selectedId);
-    const lowest = Math.min(...cands.map((c) => c.unit_cost));
-    if (sel && sel.unit_cost > lowest + 0.005) why.push('not the lowest price');
-    return why.length ? why.join(' and ') : null;
-  }
-
-  // Recalculate every line cost and the totals (in place).
+  // Recalculate every line cost, the group totals and the totals (in place).
+  // A line's price is in its group's currency; cost is converted to the tender currency.
   computeEstimate(t, boq, est) {
-    const quotes = this.quotes(t.id);
     const qty = new Map(boq.lines.map((l) => [l.line_id, l.qty]));
+    const groups = new Map((est.groups || []).map((g) => [g.code, g]));
+    for (const g of groups.values()) { g.items = 0; g.total = 0; }
     let cost = 0;
     let missing = 0;
     for (const l of est.lines) {
-      const cands = this.candidates(t, est, l.line_id, quotes);
-      l.quotes_count = cands.length;
-      l.fx_missing = [...new Set(cands.filter((c) => c.unit_cost === null).map((c) => c.currency))];
-      const sel = cands.find((c) => c.quote_id === l.selected_quote_id);
-      if (!sel) { l.selected_quote_id = null; l.unit_cost = null; l.total_cost = null; missing++; continue; }
-      l.unit_cost = sel.unit_cost;
-      l.total_cost = sel.unit_cost === null ? null : round2(sel.unit_cost * qty.get(l.line_id));
-      l.reason_needed = cands.every((c) => c.unit_cost !== null) ? this.reasonNeeded(cands, sel.quote_id) : null;
-      if (l.total_cost === null) missing++; else cost += l.total_cost;
+      const g = l.group ? groups.get(l.group) : null;
+      l.currency = g ? g.currency : t.currency;
+      l.vendor_id = g ? g.vendor_id : null;
+      const rate = this.rate(est, l.currency, t.currency);
+      if (g) { g.items++; if (l.unit_price) g.total = round2(g.total + l.unit_price * qty.get(l.line_id)); }
+      if (!g || !l.unit_price || rate === null) { l.unit_cost = null; l.total_cost = null; missing++; continue; }
+      l.unit_cost = round2(l.unit_price * rate);
+      l.total_cost = round2(l.unit_price * rate * qty.get(l.line_id));
+      cost += l.total_cost;
     }
     const itemsCost = round2(cost);
     const designCost = est.design ? round2(est.design.lines.reduce((sum, l) => sum + l.amount, 0)) : 0;
@@ -623,122 +602,70 @@ class TenderService {
     return est;
   }
 
-  estimateView(t) {
-    const est = this.estimate(t.id, t.boq_current_rev);
-    if (!est) return null;
-    const quotes = this.quotes(t.id);
-    return { ...est, candidates: Object.fromEntries(est.lines.map((l) => [l.line_id, this.candidates(t, est, l.line_id, quotes)])) };
-  }
+  estimateView(t) { return this.estimate(t.id, t.boq_current_rev); }
 
-  async addQuote(user, id, input, file) {
+  // The estimate sheet (Procurement). Everything is optional: save what you have, complete it later.
+  // input: { lines: [{ line_id, group, unit_price }], groups: [{ code, vendor_id, currency }], fx: [{ from, rate }], markups: {…} }
+  async saveSheet(user, id, input) {
     return this.store.withLock(id, () => {
       const { t, boq, est } = this.estimationContext(user, id);
-      this.master.company(input.vendor_id, 'vendor', 'Vendor');
-      if (!validDate(input.date)) throw new RuleError('Quote date is mandatory.');
-      if (input.date > this.today()) throw new RuleError('Quote date cannot be in the future.');
-      if (!this.master.isCurrency(input.currency)) throw new RuleError('Quote currency must be picked from the list.');
-      if (!Array.isArray(input.lines) || !input.lines.length) throw new RuleError('The quote must price at least one BOQ line.');
-      const ids = new Set(boq.lines.map((l) => l.line_id));
-      const lines = [];
-      for (const l of input.lines) {
-        if (!ids.has(l.line_id)) throw new RuleError('Line ' + l.line_id + ' is not in BOQ Rev ' + boq.rev + '.');
-        const price = Number(l.unit_price);
-        if (!(price > 0)) throw new RuleError('Unit prices must be greater than 0.');
-        if (lines.some((x) => x.line_id === l.line_id)) throw new RuleError('A line is priced twice in the same quote.');
-        lines.push({ line_id: l.line_id, unit_price: price });
+      const item = new Map(boq.lines.map((l) => [l.line_id, l.item_no]));
+      const blankNum = (v) => v === undefined || v === null || v === '';
+      for (const x of input.lines || []) {
+        const l = est.lines.find((y) => y.line_id === x.line_id);
+        if (!l) throw new RuleError('Line ' + x.line_id + ' is not in BOQ Rev ' + boq.rev + '.');
+        if ('group' in x) {
+          if (!blank(x.group) && !this.master.lists.package_categories.some((c) => c.code === x.group)) throw new RuleError('Item ' + item.get(l.line_id) + ': group must be picked from the list.');
+          l.group = blank(x.group) ? null : x.group;
+        }
+        if ('unit_price' in x) {
+          if (!blankNum(x.unit_price) && !(Number(x.unit_price) > 0)) throw new RuleError('Item ' + item.get(l.line_id) + ': unit price must be greater than 0.');
+          l.unit_price = blankNum(x.unit_price) ? null : round2(Number(x.unit_price));
+        }
       }
-      const quotes = this.quotes(id);
-      const doc = file ? this.addDoc(id, user, 'vendor_quote', file) : null;
-      const q = {
-        id: 'QT-' + pad(quotes.reduce((mx, x) => Math.max(mx, Number(x.id.slice(3))), 0) + 1, 4),
-        vendor_id: input.vendor_id, date: input.date, currency: input.currency, ref: String(input.ref || '').trim(),
-        doc_id: doc && doc.id, boq_rev: boq.rev, lines, added_by: user.id, added_at: this.stamp(),
-      };
-      quotes.push(q);
-      this.store.writeJson(this.f(id, 'quotes.json'), quotes);
-      this.computeEstimate(t, boq, est);
-      this.saveEstimate(t, est);
-      this.log(id, user, 'quote_added', { quote_id: q.id, vendor_id: q.vendor_id, currency: q.currency, lines: lines.length });
-      return q;
-    });
-  }
-
-  async deleteQuote(user, id, input) {
-    return this.store.withLock(id, () => {
-      const { t, boq, est } = this.estimationContext(user, id);
-      const quotes = this.quotes(id);
-      const q = quotes.find((x) => x.id === input.quote_id);
-      if (!q) throw new RuleError('Quote not found.');
-      if (q.boq_rev !== boq.rev) throw new RuleError('Quotes from earlier revisions are kept for the record and cannot be deleted.');
-      if (est.lines.some((l) => l.selected_quote_id === q.id)) throw new RuleError('This quote is selected on a line. Select another quote first.');
-      this.store.writeJson(this.f(id, 'quotes.json'), quotes.filter((x) => x.id !== q.id));
-      this.computeEstimate(t, boq, est);
-      this.saveEstimate(t, est);
-      this.log(id, user, 'quote_deleted', { quote_id: q.id, reason: String(input.reason || '').trim() });
-      return q;
-    });
-  }
-
-  async setFx(user, id, input) {
-    return this.store.withLock(id, () => {
-      const { t, boq, est } = this.estimationContext(user, id);
-      if (!Array.isArray(input.rates)) throw new RuleError('Exchange rates are missing.');
-      const rates = [];
-      for (const r of input.rates) {
-        if (!this.master.isCurrency(r.from) || r.from === t.currency) throw new RuleError('Invalid currency in exchange rates.');
-        if (!(Number(r.rate) > 0)) throw new RuleError('Exchange rate for ' + r.from + ' must be greater than 0.');
-        if (!validDate(r.date)) throw new RuleError('Exchange rate date for ' + r.from + ' is mandatory.');
-        if (r.date > this.today()) throw new RuleError('Exchange rate date for ' + r.from + ' cannot be in the future.');
-        if (rates.some((x) => x.from === r.from)) throw new RuleError(r.from + ' appears twice.');
-        rates.push({ from: r.from, to: t.currency, rate: Number(r.rate), date: r.date });
+      const old = new Map((est.groups || []).map((g) => [g.code, g]));
+      for (const g of input.groups || []) {
+        const cur = old.get(g.code) || { code: g.code, vendor_id: null, currency: t.currency };
+        if ('vendor_id' in g) { if (!blank(g.vendor_id)) this.master.company(g.vendor_id, 'vendor', 'Vendor'); cur.vendor_id = blank(g.vendor_id) ? null : g.vendor_id; }
+        if ('currency' in g) { if (!this.master.isCurrency(g.currency)) throw new RuleError('Currency must be picked from the list.'); cur.currency = g.currency; }
+        old.set(g.code, cur);
       }
-      est.fx = rates;
+      // Keep one row per group in use, in the order of the master list.
+      const used = new Set(est.lines.map((l) => l.group).filter(Boolean));
+      const order = this.master.lists.package_categories.map((c) => c.code);
+      est.groups = [...used].sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((code) => {
+        const g = old.get(code) || { code, vendor_id: null, currency: t.currency };
+        return { code, vendor_id: g.vendor_id, currency: g.currency };
+      });
+      if (input.fx) {
+        const fx = new Map((est.fx || []).map((r) => [r.from, r]));
+        for (const r of input.fx) {
+          if (!this.master.isCurrency(r.from) || r.from === t.currency) throw new RuleError('Invalid currency in exchange rates.');
+          if (blankNum(r.rate)) { fx.delete(r.from); continue; }
+          if (!(Number(r.rate) > 0)) throw new RuleError('Exchange rate for ' + r.from + ' must be greater than 0.');
+          const prev = fx.get(r.from);
+          fx.set(r.from, { from: r.from, to: t.currency, rate: Number(r.rate), date: prev && prev.rate === Number(r.rate) ? prev.date : this.today() });
+        }
+        est.fx = [...fx.values()];
+      }
+      if (input.markups) {
+        const m = {};
+        for (const k of ['overhead_pct', 'contingency_pct', 'margin_pct']) {
+          const v = Number(input.markups[k]);
+          if (!(Number.isFinite(v) && v >= 0 && v <= 100)) throw new RuleError(k.replace('_pct', '') + ' % must be between 0 and 100.');
+          m[k] = v;
+        }
+        est.markups = m;
+      }
       this.computeEstimate(t, boq, est);
       this.saveEstimate(t, est);
-      this.log(id, user, 'fx_set', { rates });
+      this.log(id, user, 'estimate_saved', { groups: est.groups.length, items_cost: est.totals.items_cost, lines_missing: est.totals.lines_missing });
       return est;
     });
   }
 
-  async setMarkups(user, id, input) {
-    return this.store.withLock(id, () => {
-      const { t, boq, est } = this.estimationContext(user, id);
-      const m = {};
-      for (const k of ['overhead_pct', 'contingency_pct', 'margin_pct']) {
-        const v = Number(input[k]);
-        if (!(Number.isFinite(v) && v >= 0 && v <= 100)) throw new RuleError(k.replace('_pct', '') + ' % must be between 0 and 100.');
-        m[k] = v;
-      }
-      est.markups = m;
-      this.computeEstimate(t, boq, est);
-      this.saveEstimate(t, est);
-      this.log(id, user, 'markups_set', m);
-      return est;
-    });
-  }
-
-  async selectQuote(user, id, input) {
-    return this.store.withLock(id, () => {
-      const { t, boq, est } = this.estimationContext(user, id);
-      const line = est.lines.find((l) => l.line_id === input.line_id);
-      if (!line) throw new RuleError('Line not found in the estimate.');
-      const cands = this.candidates(t, est, line.line_id, this.quotes(id));
-      const sel = cands.find((c) => c.quote_id === input.quote_id);
-      if (!sel) throw new RuleError('That quote does not price this line.');
-      const noRate = cands.filter((c) => c.rate === null).map((c) => c.currency);
-      if (noRate.length) throw new RuleError('Add the exchange rate for ' + [...new Set(noRate)].join(', ') + ' first, so quotes can be compared.');
-      const needed = this.reasonNeeded(cands, sel.quote_id);
-      const reason = String(input.reason || '').trim();
-      if (needed && !reason) throw new RuleError('A reason is mandatory for this selection (' + needed + ').');
-      line.selected_quote_id = sel.quote_id;
-      line.selection_reason = needed ? reason : null;
-      this.computeEstimate(t, boq, est);
-      this.saveEstimate(t, est);
-      this.log(id, user, 'quote_selected', { line_id: line.line_id, quote_id: sel.quote_id, reason: line.selection_reason, reason_needed: needed });
-      return est;
-    });
-  }
-
+  // "Send to BD": every item priced, every group has a vendor, every foreign currency has a rate.
+  // The rates are frozen with today's date: each estimate sent keeps its own rates.
   async completeEstimate(user, id) {
     return this.store.withLock(id, () => {
       const { t, boq, est } = this.estimationContext(user, id);
@@ -746,14 +673,19 @@ class TenderService {
       const item = new Map(boq.lines.map((l) => [l.line_id, l.item_no]));
       const errs = [];
       for (const l of est.lines) {
-        if (!l.selected_quote_id) errs.push('Item ' + item.get(l.line_id) + ': no quote selected.');
-        else if (l.fx_missing.length) errs.push('Item ' + item.get(l.line_id) + ': exchange rate missing for ' + l.fx_missing.join(', ') + '.');
-        else if (l.reason_needed && !l.selection_reason) errs.push('Item ' + item.get(l.line_id) + ': reason needed (' + l.reason_needed + ').');
+        if (!l.group) errs.push('Item ' + item.get(l.line_id) + ': no group.');
+        else if (!l.unit_price) errs.push('Item ' + item.get(l.line_id) + ': no unit price.');
       }
-      if (errs.length) throw new RuleError('Estimate is not complete:\n• ' + errs.slice(0, 12).join('\n• ') + (errs.length > 12 ? '\n• … and ' + (errs.length - 12) + ' more' : ''));
+      for (const g of est.groups) if (!g.vendor_id) errs.push('Group ' + g.code + ': no vendor.');
+      const need = [...new Set(est.groups.map((g) => g.currency))].filter((c) => c !== t.currency && this.rate(est, c, t.currency) === null);
+      for (const c of need) errs.push('Exchange rate ' + c + ' → ' + t.currency + ' is missing.');
+      if (errs.length) throw new RuleError('Cannot send to BD yet:\n• ' + errs.slice(0, 12).join('\n• ') + (errs.length > 12 ? '\n• … and ' + (errs.length - 12) + ' more' : ''));
+      const used = new Set(est.groups.map((g) => g.currency));
+      est.fx = (est.fx || []).filter((r) => used.has(r.from)).map((r) => ({ ...r, date: this.today() }));
       est.items_status = 'complete';
+      est.sent = { at: this.stamp(), by: user.id, fx: est.fx };
       this.saveEstimate(t, est);
-      this.log(id, user, 'items_estimate_completed', { boq_rev: boq.rev, items_cost: est.totals.items_cost, waiting_for: est.design && est.design.status !== 'complete' ? 'TECH' : null });
+      this.log(id, user, 'items_estimate_completed', { boq_rev: boq.rev, items_cost: est.totals.items_cost, fx: est.fx, waiting_for: est.design && est.design.status !== 'complete' ? 'TECH' : null });
       this.finishIfReady(t, est, user);
       return t;
     });
@@ -897,8 +829,6 @@ class TenderService {
   buildAwardHandoff(t, user) {
     const boq = this.boq(t.id, t.award.boq_rev);
     const est = this.estimate(t.id, t.award.boq_rev);
-    const quotes = this.quotes(t.id);
-    const usedQuotes = new Set(est.lines.map((l) => l.selected_quote_id));
     return {
       schema: 1,
       from_stage: 'tender',
@@ -914,8 +844,10 @@ class TenderService {
       award: t.award,
       submitted: t.submission,
       boq: { rev: boq.rev, lines: boq.lines.map(({ change, ...l }) => l) },
-      estimate: { boq_rev: est.boq_rev, design: est.design, fx: est.fx, markups: est.markups, totals: est.totals, lines: est.lines.map((l) => ({ line_id: l.line_id, selected_quote_id: l.selected_quote_id, unit_cost: l.unit_cost, total_cost: l.total_cost, selection_reason: l.selection_reason })) },
-      vendor_quotes: quotes.filter((q) => usedQuotes.has(q.id)),
+      estimate: {
+        boq_rev: est.boq_rev, design: est.design, groups: est.groups, fx: est.fx, markups: est.markups, totals: est.totals,
+        lines: est.lines.map((l) => ({ line_id: l.line_id, group: l.group, vendor_id: l.vendor_id, currency: l.currency, unit_price: l.unit_price, unit_cost: l.unit_cost, total_cost: l.total_cost })),
+      },
       documents: this.docs(t.id).map((d) => ({ ...d, path: path.posix.join('tenders', t.id, 'documents', d.file) })),
       consumed_by: null,
     };

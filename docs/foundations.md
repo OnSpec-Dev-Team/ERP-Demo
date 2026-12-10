@@ -18,7 +18,7 @@ These are decisions that apply to every stage of the simulation.
 | Department | Code | Responsibilities in the flow |
 |---|---|---|
 | Business Development | `BD` | Registers tenders, extracts the data, submits bids, decides the tender status |
-| Procurement | `PROC` | Vendor quotes, item cost estimation, RFQ, routing offers for technical approval, PO |
+| Procurement | `PROC` | Item cost estimation (estimate sheet: group, vendor, price), RFQ, routing offers for technical approval, PO |
 | Technical | `TECH` | Engineering design estimate at tender (only when design is in scope); later packages and technical review |
 | Project Management | `PM` | Technical approval; Onspec's key contact with the client and consultant (their approval or rejection) |
 | Project Control | `PC` | Watches the whole cycle, over/under budget, invoices, finance reports |

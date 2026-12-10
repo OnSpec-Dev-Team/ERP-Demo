@@ -92,7 +92,7 @@ Any other change is refused.
 | Axis | Definition |
 |---|---|
 | **Needs from previous** | A locked BOQ Rev |
-| **Constraints** | **Prices come only from vendor indicative quotes.** Procurement sends a tender-stage RFQ to vendors and records each quote: vendor, date, currency, file, and the lines it prices. A vendor may price only some of the lines.<br>• **At least 3 quotes per line.** Procurement selects the quote to use.<br>• A **reason is mandatory** if the selected quote is not the lowest, or if the line has fewer than 3 quotes.<br>• **Currency:** the tender has one currency. Quotes keep their original currency and are converted at an exchange rate recorded on the estimate (rate + date).<br>• **Markups:** Procurement adds overhead %, contingency % and margin % to reach the **final tender price**.<br>• **No approval step.**<br>• The estimate can be completed only when every BOQ line has a selected quote. |
+| **Constraints** | **Procurement works with BD only; no technical approval.** One **estimate sheet** (decided after the first demo review, replacing per-vendor quote records):<br>• Every item gets a **group** (same master list as packages: GRP Piping, Valves, Pumps…) and a **unit price**.<br>• Every group gets **one vendor** (picked from the vendor list: just a name/reference) and the **currency** of its prices.<br>• **Exchange rate** per foreign currency, typed on the sheet. When the estimate is **sent to BD**, the rates are frozen with that date: each estimate sent keeps its own rates.<br>• **Markups:** Procurement adds overhead %, contingency % and margin % to reach the **final tender price**.<br>• **No approval step**, no minimum number of vendors.<br>• The sheet can be saved partly at any time. **Send to BD** only when every item has a group and a price, every group a vendor, and every foreign currency a rate. |
 | **Next step** | Estimate complete → back to BD for Submission. |
 
 **Returning to BD:** if the BOQ is unclear or incomplete, Procurement returns it to BD with a **mandatory comment**. BD fixes it as a **new BOQ Rev** and hands it over again. The return is logged in the history.
@@ -115,7 +115,7 @@ Any other change is refused.
 - The tender record with the client, consultant, scope and disciplines
 - The **Letter of Award / LOA** file
 - The **award value** and **award date**. The award value may differ from the submitted price after negotiation.
-- The **final awarded BOQ Rev**, with its estimate and the vendor quotes behind it
+- The **final awarded BOQ Rev**, with its estimate sheet (group, vendor, price per item)
 
 ---
 
@@ -131,5 +131,5 @@ Any other change is refused.
 | # | Point | Decision |
 |---|---|---|
 | 1 | Negotiation after submission | **Closed.** Negotiation is part of the Tender stage. The award records the final result: award value and the awarded BOQ revision. BD has no role after award. |
-| 2 | Reuse tender-stage vendor quotes later in procurement | Open, to decide in the RFQ stage. The quotes travel in the award handoff. |
+| 2 | Reuse tender-stage vendors and prices later in procurement | The estimate groups pre-fill the project's packages; vendor and price per item travel in the award handoff. Use in RFQ: decide in Stage 4. |
 | 3 | Who receives deadline reminders | BD (departments are treated as one person each). |

@@ -13,7 +13,8 @@ test('Open project: PM only, one click, number PRJ-YYNN, baseline copied, packag
   assert.equal(p.id, 'PRJ-2601');
   assert.equal(p.status, 'active');
   assert.equal(p.step, 'packaging');
-  assert.deepEqual(c.projects.packages(p.id).assign, {});
+  assert.deepEqual(c.projects.packages(p.id).assign, { [p.items[0].line_id]: 'GRP' }); // packages start from the estimate groups
+  assert.equal(p.items[0].est_vendor_id, 'CMP-0101');
   assert.equal(p.contract.value, 140);
   assert.equal(p.items[0].est_unit_cost, 5);
   assert.equal(p.design.total, 100);

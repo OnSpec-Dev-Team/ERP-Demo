@@ -41,7 +41,7 @@ Each department is treated as **one person**. There are no individual assignment
 | Axis | Definition |
 |---|---|
 | **Needs from previous** | An awarded tender: `tenders/<id>/handoff/award.json` with status `waiting`. It contains the final awarded data, whichever BOQ revision that is. Negotiation is already done inside the Tender stage. |
-| **Constraints** | **One click: "We have an awarded project".** PM adds nothing; everything comes from the handoff (client, consultant, scope, award value and date, LOA, final BOQ, estimate, vendor quotes, documents).<br>A tender can be opened as a project **only once**.<br>The handoff is copied into the project as its frozen **baseline**. The tender's files are never changed by this stage, except the handoff status. |
+| **Constraints** | **One click: "We have an awarded project".** PM adds nothing; everything comes from the handoff (client, consultant, scope, award value and date, LOA, final BOQ, estimate sheet with group, vendor and price per item, documents).<br>A tender can be opened as a project **only once**.<br>The handoff is copied into the project as its frozen **baseline**. The tender's files are never changed by this stage, except the handoff status. |
 | **Next step** | The project number is created, status `active`, step **Packaging** (Stage 3, PM). See [stage-03-package.md](stage-03-package.md). |
 
 ## Procurement acknowledgement: moved to Stage 3

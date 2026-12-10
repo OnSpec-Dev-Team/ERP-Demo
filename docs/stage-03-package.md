@@ -13,7 +13,7 @@ Project opened ──► Packaging (PM) ──► Release all ──► Procurem
 | # | Question | Decision |
 |---|---|---|
 | 1 | What a package holds | **Procurement items only.** Engineering and Construction lines may come later. |
-| 2 | How a package is built | PM **picks items** from the awarded list. Nothing is typed again. |
+| 2 | How a package is built | PM **picks items** from the awarded list. Nothing is typed again. Packages start **pre-filled from Procurement's estimate groups**; PM adjusts. |
 | 3 | Coverage | Each item goes **whole** into **exactly one** package. No splitting. |
 | 4 | Technical's part | **None here.** Technical (led by PM) approves vendor choices in Stage 4. |
 | 5 | When packages go to Procurement | **All at once**, only when every item has a package. |
