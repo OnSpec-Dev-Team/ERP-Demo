@@ -42,6 +42,16 @@ class ProjectService {
     if (!/^PRJ-\d{4,}$/.test(id || '') || !this.store.exists(this.f(id, 'project.json'))) throw new NotFoundError('Project ' + id + ' not found.');
     return this.store.readJson(this.f(id, 'project.json'));
   }
+  refreshPlacements() {
+    for (const id of this.store.listDirs('projects')) {
+      const p = this.load(id);
+      const n = projectPlacement(p, this.packages(id));
+      if (JSON.stringify([p.visible_to, p.action_by]) !== JSON.stringify([n.visible_to, n.action_by])) {
+        this.store.writeJson(this.f(id, 'project.json'), Object.assign(p, n));
+      }
+    }
+  }
+
   save(p) {
     p.updated_at = this.stamp();
     Object.assign(p, projectPlacement(p, this.packages(p.id)));

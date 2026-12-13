@@ -19,6 +19,8 @@ function createApp(opts = {}) {
   const master = new Master(store);
   const tenders = new TenderService(store, master, { now: opts.now });
   const projects = new ProjectService(store, master, tenders, { now: opts.now });
+  tenders.refreshPlacements();
+  projects.refreshPlacements();
   const access = new Access(tenders, projects);
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 10 } });
 

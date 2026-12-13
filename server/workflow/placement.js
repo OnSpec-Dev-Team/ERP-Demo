@@ -15,10 +15,9 @@ function tenderPlacement(t, est) {
   let action = [];
   if (t.status === 'tendering') {
     if (t.step === 'estimation') {
-      visible.push('PROC');
-      if (design) visible.push('TECH');
-      if (!est || est.items_status !== 'complete') action.push('PROC');
-      if (design && (!est || !est.design || est.design.status !== 'complete')) action.push('TECH');
+      // Each department keeps the tender only until it sends its part to BD.
+      if (!est || est.items_status !== 'complete') { visible.push('PROC'); action.push('PROC'); }
+      if (design && (!est || !est.design || est.design.status !== 'complete')) { visible.push('TECH'); action.push('TECH'); }
     } else {
       action = ['BD'];                  // received, extract, submission
     }

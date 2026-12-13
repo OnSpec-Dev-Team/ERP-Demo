@@ -108,6 +108,18 @@ class TenderService {
   }
 
   // ---------- reading ----------
+  // Re-work out visible_to / action_by for every tender (run at start-up, so records saved
+  // under older rules are corrected). Only writes the ones that changed.
+  refreshPlacements() {
+    for (const id of this.store.listDirs('tenders')) {
+      const t = this.load(id);
+      const p = tenderPlacement(t, t.boq_current_rev === null ? null : this.estimate(id, t.boq_current_rev));
+      if (JSON.stringify([t.visible_to, t.action_by]) !== JSON.stringify([p.visible_to, p.action_by])) {
+        this.store.writeJson(this.f(id, 'tender.json'), Object.assign(t, p));
+      }
+    }
+  }
+
   list() {
     return this.store.listDirs('tenders').map((id) => this.summary(this.load(id)));
   }
@@ -193,12 +205,10 @@ class TenderService {
     if (t.status === 'tendering' && t.step === 'estimation') {
       const est = this.estimate(t.id, t.boq_current_rev) || {};
       if (d === 'PROC') {
-        if (est.items_status !== 'complete') a.push('save_estimate', 'complete_estimate');
-        a.push('return_to_bd');
+        if (est.items_status !== 'complete') a.push('save_estimate', 'complete_estimate', 'return_to_bd');
       }
       if (d === 'TECH' && est.design) {
-        if (est.design.status !== 'complete') a.push('save_design', 'complete_design');
-        a.push('return_to_bd');
+        if (est.design.status !== 'complete') a.push('save_design', 'complete_design', 'return_to_bd');
       }
     }
     return a;
@@ -702,7 +712,7 @@ class TenderService {
 
   async returnToBd(user, id, input) {
     return this.store.withLock(id, () => {
-      const { t, est } = this.estimationContext(user, id, ['PROC', 'TECH'], false);
+      const { t, est } = this.estimationContext(user, id, ['PROC', 'TECH'], true);
       if (user.department === 'TECH' && !est.design) throw new RuleError('Engineering design is not in the scope of this tender.');
       if (blank(input.comment)) throw new RuleError('A comment is mandatory: tell BD what is missing or unclear.');
       est.status = 'returned_to_bd';

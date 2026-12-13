@@ -21,11 +21,12 @@ Every `tender.json` and `project.json` carries two fields, worked out on every s
 
 - `visible_to`: departments that see it in their lists and can open it. The server checks this on every read.
 - `action_by`: departments that must act now. It drives "Your work".
+- Recomputed at server start too, so records saved under older rules are corrected without a reseed.
 
 | Tender | visible_to | action_by |
 |---|---|---|
 | tendering · received / extract / submission | BD, PC | BD |
-| tendering · estimation | BD, PC, PROC (+ TECH if design in scope) | whoever has not finished: PROC, TECH |
+| tendering · estimation | BD, PC + each department that has **not yet sent** its part: PROC (items), TECH (design, if in scope) | the same PROC / TECH |
 | submitted, on hold | BD, PC | BD |
 | awarded, closed | BD, PC | none (PM picks awarded ones from Ready for Award) |
 
