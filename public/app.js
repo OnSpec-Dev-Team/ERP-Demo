@@ -278,6 +278,8 @@
   const reload = () => route();
 
   // ---------- action buttons ----------
+  // After Procurement/Technical hands the tender back, it leaves their list: return to the list.
+  const leaveIfGone = (r) => { if (['PROC', 'TECH'].includes(me().department)) location.hash = home(); return r; };
   function renderActions(D) {
     const t = D.tender;
     const A = D.actions;
@@ -289,9 +291,9 @@
       ['handover', 'Hand over to Cost estimation →', true, () => confirmRun('Hand over to Procurement?', 'BOQ Rev ' + (t.boq_current_rev === null ? 0 : t.boq_current_rev) + ' will be <b>locked</b>. Any later change needs a new revision.', () => act(t.id, 'handover'), 'Handed over. Procurement notified.')],
       ['new_boq_rev', 'New BOQ revision', false, () => dlgNewRev(D)],
       ['save_estimate', 'Open estimate sheet', false, () => (location.hash = '#/t/' + t.id + '/estimate')],
-      ['complete_estimate', 'Send to BD →', true, () => confirmRun('Send the estimate to BD?', 'Tender price: <b>' + money(D.estimate && D.estimate.totals.tender_price, t.currency) + '</b>.' + (D.estimate && D.estimate.design && D.estimate.design.status !== 'complete' ? ' Technical has not completed the design estimate yet: the tender moves to Submission when both are complete.' : ' The tender goes back to BD for submission.'), () => act(t.id, 'complete_estimate'), 'Item estimate complete.')],
+      ['complete_estimate', 'Send to BD →', true, () => confirmRun('Send the estimate to BD?', 'Tender price: <b>' + money(D.estimate && D.estimate.totals.tender_price, t.currency) + '</b>.' + (D.estimate && D.estimate.design && D.estimate.design.status !== 'complete' ? ' Technical has not completed the design estimate yet: the tender moves to Submission when both are complete.' : ' The tender goes back to BD for submission.'), () => act(t.id, 'complete_estimate').then(leaveIfGone), 'Item estimate complete.')],
       ['complete_design', 'Complete design estimate →', true, () => confirmRun('Complete the design estimate?', 'Design total: <b>' + money(D.estimate && D.estimate.totals.design_cost, t.currency) + '</b>.' + (D.estimate && D.estimate.items_status !== 'complete' ? ' Procurement has not completed the item estimate yet.' : ' The tender goes back to BD for submission.'), () => act(t.id, 'complete_design'), 'Design estimate complete.')],
-      ['return_to_bd', 'Return to BD', false, () => dlgSimple('Return to BD', 'Tell BD what is missing or unclear. BD will fix it in a new BOQ revision.', [{ name: 'comment', label: 'Comment', type: 'textarea', required: true }], (v) => act(t.id, 'return_to_bd', v), 'Returned to BD.')],
+      ['return_to_bd', 'Return to BD', false, () => dlgSimple('Return to BD', 'Tell BD what is missing or unclear. BD will fix it in a new BOQ revision.', [{ name: 'comment', label: 'Comment', type: 'textarea', required: true }], (v) => act(t.id, 'return_to_bd', v).then(leaveIfGone), 'Returned to BD.')],
       ['submit', 'Record submission →', true, () => dlgSimple('Record submission', 'Status becomes <b>Submitted</b>.', [{ name: 'date', label: 'Submission date', type: 'date', required: true, value: today() }, { name: 'file', label: 'Proof of submission', type: 'file', required: true }], (v) => act(t.id, 'submit', { date: v.date }, v.file), 'Bid submitted.')],
       ['award', 'Awarded', true, () => dlgAward(D)],
       ['resume', 'Resume', true, () => dlgResume(D)],
