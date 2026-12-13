@@ -32,7 +32,7 @@ Then open http://localhost:3000.
 
 | # | Stage | Status |
 |---|---|---|
-| 1 | **Tender**: received → extract information → cost estimation (Procurement items + Technical design) → submission → decision | **Live** |
+| 1 | **Tender**: received → extract information → cost estimation (Procurement, with BD only) → submission → decision | **Live** |
 | 2 | **Award**: open project (PM, one click) | **Live** |
 | 3 | **Package**: PM groups awarded items into packages (master list) → release all → Procurement acknowledges → Ready for RFQ | **Live** |
 | 4 | **RFQ & evaluation**: technical approval (PM) and commercial evaluation (Procurement) in parallel | **Next.** See [docs/next-stage.md](docs/next-stage.md) |

@@ -10,14 +10,13 @@ const ALWAYS_PRJ = ['PM', 'PC'];       // projects: PM owns them, Project Contro
 
 // t = tender.json, est = estimate of the current BOQ revision (or null)
 function tenderPlacement(t, est) {
-  const design = !!(t.scope && t.scope.design_in_scope);
   const visible = [...ALWAYS];
   let action = [];
   if (t.status === 'tendering') {
     if (t.step === 'estimation') {
-      // Each department keeps the tender only until it sends its part to BD.
+      // Tender to award is BD and Procurement only. Procurement has the tender until it sends
+      // the estimate to BD or returns it; then it leaves Procurement's list.
       if (!est || est.items_status !== 'complete') { visible.push('PROC'); action.push('PROC'); }
-      if (design && (!est || !est.design || est.design.status !== 'complete')) { visible.push('TECH'); action.push('TECH'); }
     } else {
       action = ['BD'];                  // received, extract, submission
     }

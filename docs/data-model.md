@@ -110,7 +110,7 @@ Every save also writes `visible_to` and `action_by` (see docs/access.md). `proje
   "schema": 2, "boq_rev": 1, "currency": "USD",
   "status": "in_progress | returned_to_bd | complete | superseded",
   "items_status": "in_progress | complete",
-  "design": { "status": "in_progress | complete", "lines": [{ "id": "D-001", "discipline": "piping", "description": "…", "amount": 38000 }] },
+  "design": null,
   "groups": [{ "code": "GRP", "vendor_id": "CMP-0101", "currency": "AED", "items": 2, "total": 648213.6 }],
   "fx": [{ "from": "AED", "to": "USD", "rate": 0.2723, "date": "2026-11-12" }],
   "markups": { "overhead_pct": 8, "contingency_pct": 5, "margin_pct": 12 },
@@ -124,8 +124,8 @@ Every save also writes `visible_to` and `action_by` (see docs/access.md). `proje
 - `unit_cost` / `total_cost` are in the tender currency (price × rate × qty).
 - `fx` dates: the day the rate was typed; on **Send to BD** every rate gets that day's date and is kept in `sent.fx`.
 - In a new BOQ revision every line keeps its group; only unchanged lines keep their price. Groups, rates and markups carry over.
-- `design` is `null` when engineering design is not in scope (`tender.scope.design_in_scope`). Cost = items cost + design cost.
-- `status` becomes `complete` only when `items_status` and `design.status` (if any) are both `complete`.
+- `design` is always `null`: Technical has no part in the tender stage (kept for older records). Cost = items cost.
+- `status` becomes `complete` when Procurement sends the estimate to BD (`items_status` = `complete`).
 - Overhead and contingency are % of cost. Margin is % of (cost + overhead + contingency).
 
 Each BOQ revision keeps its own estimate file. Nothing is deleted when BD makes a new revision: the old estimate becomes `superseded` (keeping `returned` or `sent`). The Cost estimation tab lists every revision with its estimate, status, tender price and the return comment; older ones open read-only.
@@ -168,7 +168,7 @@ When PM opens the project, the handoff gets `status: "consumed"`, `consumed_by: 
   "name": "…", "client_id": "CMP-0001", "client_ref": "…", "consultant_id": "CMP-0011", "currency": "USD", "scope": { … },
   "contract": { "value": 609106, "currency": "USD", "award_date": "…", "loa_doc_id": "DOC-0013", "boq_rev": 1, "note": "" },
   "items": [{ "line_id": "L-0001", "item_no": "1.1", "description": "…", "discipline": "piping", "unit": "m", "qty": 1020, "est_unit_cost": 101.2, "est_total_cost": 103224 }],
-  "design": { "lines": [ … ], "total": 75000 },
+  "design": null,
   "estimate_totals": { … },
   "budget": null,
   "stage": "package", "step": "packaging | procurement_ack | ready_for_rfq",

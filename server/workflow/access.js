@@ -28,7 +28,7 @@ class Access {
   // Menu entries per department.
   pages(user) {
     return {
-      BD: ['tenders', 'cycle'], PROC: ['tenders', 'projects', 'cycle'], TECH: ['tenders', 'projects', 'cycle'],
+      BD: ['tenders', 'cycle'], PROC: ['tenders', 'projects', 'cycle'], TECH: ['projects', 'cycle'],
       PM: ['handoffs', 'projects', 'cycle'], PC: ['tenders', 'handoffs', 'projects', 'cycle'],
     }[user.department] || ['cycle'];
   }
@@ -38,7 +38,7 @@ class Access {
     if (!this.tenderVisible(user, s)) {
       throw new ForbiddenError(DEPT[user.department] + ' has no access to ' + id + ' ' + ({
         PROC: '(Procurement sees tenders only while at cost estimation).',
-        TECH: '(Technical sees tenders only while a design estimate is in scope at cost estimation).',
+        TECH: '(Technical has no part in tenders: it works on released projects).',
         PM: '(Project Management works on projects, not tenders).',
       }[user.department] || '.'));
     }

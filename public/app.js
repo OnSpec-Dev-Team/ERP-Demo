@@ -108,12 +108,12 @@
     },
     extract: {
       needs: ['The tender record and its documents.'],
-      rules: ['Consultant, scope description, at least one discipline, and whether engineering design is in scope.', 'BOQ from the Excel template; every line needs item no., description, discipline, unit and quantity > 0.', 'Hand-over locks the BOQ revision. Any later change (client addendum or BD correction) = new revision.'],
-      next: ['Cost estimation: Procurement (items) and Technical (design, if in scope), both notified at hand-over.'],
+      rules: ['Consultant, scope description and at least one discipline.', 'BOQ from the Excel template; every line needs item no., description, discipline, unit and quantity > 0.', 'Hand-over locks the BOQ revision. Any later change (client addendum or BD correction) = new revision.'],
+      next: ['Cost estimation: Procurement, notified at hand-over.'],
     },
     estimation: {
       needs: ['A locked BOQ revision.'],
-      rules: ['Procurement and BD only (no technical approval). Technical prices engineering design in parallel, only when design is in scope.', 'One sheet: every item has a group (master list) and a unit price.', 'Every group has one vendor (from the vendor list) and the currency of its prices.', 'An exchange rate for every foreign currency; it is frozen with the date the estimate is sent to BD.', 'Procurement sets overhead, contingency and margin. No approval step.', 'Procurement or Technical can return the tender to BD with a comment.', 'Complete only when items (Procurement) and design (Technical, if in scope) are both complete.'],
+      rules: ['Procurement and BD only. Technical has no part in tenders.', 'One sheet: every item has a group (master list) and a unit price.', 'Every group has one vendor (from the vendor list) and the currency of its prices.', 'An exchange rate for every foreign currency; it is frozen with the date the estimate is sent to BD.', 'Procurement sets overhead, contingency and margin. No approval step.', 'Procurement sends the estimate to BD, or returns the tender to BD with a comment. Either way it leaves Procurement\'s list.'],
       next: ['Submission (Business Development).'],
     },
     submission: {
@@ -186,9 +186,12 @@
     const shown = list.filter((t) => S.filter === 'all' || (S.filter === 'overdue' ? t.overdue : t.status === S.filter)).reverse();
 
     // "Your work" = tenders whose action_by (stored in tender.json) names this department.
-    const what = (t) => d === 'PROC' ? 'Cost estimation (items)' : d === 'TECH' ? 'Design estimate'
+    const what = (t) => d === 'PROC' ? 'Cost estimation'
       : t.overdue ? 'Overdue – extend, hold or close' : t.status === 'on_hold' ? 'On hold – resume or close' : t.status === 'submitted' ? 'Waiting for client decision'
       : t.step === 'received' ? 'Start extraction' : t.step === 'extract' ? 'Extract information / BOQ' : 'Submit the bid';
+    // Who holds the tender now (action_by in tender.json): shows BD where it is waiting.
+    const DEPT_SHORT = { BD: 'BD', PROC: 'Procurement', PM: 'Project Mgmt' };
+    const withWho = (t) => (t.action_by || []).length ? t.action_by.map((x) => '<span class="pill">' + esc(DEPT_SHORT[x] || x) + '</span>').join(' ') : '<span class="muted">–</span>';
     const mine = list.filter((t) => (t.action_by || []).includes(d) || (d === 'BD' && t.overdue)).map((t) => [t, what(t)]);
 
     const title = { PROC: ['Tenders at cost estimation', 'Procurement sees a tender only while it is at cost estimation (with BD).'], TECH: ['Tenders needing a design estimate', 'Technical sees a tender only while its design estimate is in scope at cost estimation.'], PC: ['Tenders', 'Stage 1 of the workflow cycle. Read-only overview.'] }[d] || ['Tenders', 'Stage 1 of the workflow cycle.'];
@@ -199,10 +202,10 @@
       (d === 'PC' ? '' : '<div class="panel"><h2>Your work</h2>' + (mine.length
         ? '<table style="margin-top:8px"><tbody>' + mine.map(([t, what]) => '<tr class="click" data-id="' + t.id + '"><td class="mono nowrap">' + t.id + '</td><td>' + esc(t.name) + '</td><td>' + esc(what) + '</td><td class="nowrap">' + (t.overdue ? '<span class="badge a-overdue">Overdue</span>' : t.reminder ? '<span class="badge a-reminder">' + t.days_left + ' days left</span>' : '') + '</td></tr>').join('') + '</tbody></table>'
         : '<p class="muted" style="margin:6px 0 0">Nothing waiting for you.</p>') + '</div>') +
-      '<div class="panel tbl-wrap"><table><thead><tr><th>Tender</th><th>Name</th><th>Client</th><th>Status</th><th>Step</th><th>Deadline</th><th>BOQ</th><th class="num">Tender price</th></tr></thead><tbody>' +
-      (shown.length ? shown.map((t) => '<tr class="click" data-id="' + t.id + '"><td class="mono nowrap">' + t.id + '</td><td>' + esc(t.name) + '<div class="small muted">' + esc(t.client_ref) + '</div></td><td>' + esc(t.client) + '</td><td>' + statusBadge(t.status) + '</td><td class="nowrap">' + esc(t.step_label) + '</td><td class="nowrap">' + esc(t.submission_deadline) +
+      '<div class="panel tbl-wrap"><table><thead><tr><th>Tender</th><th>Name</th><th>Client</th><th>Status</th><th>Step</th><th>With</th><th>Deadline</th><th>BOQ</th><th class="num">Tender price</th></tr></thead><tbody>' +
+      (shown.length ? shown.map((t) => '<tr class="click" data-id="' + t.id + '"><td class="mono nowrap">' + t.id + '</td><td>' + esc(t.name) + '<div class="small muted">' + esc(t.client_ref) + '</div></td><td>' + esc(t.client) + '</td><td>' + statusBadge(t.status) + '</td><td class="nowrap">' + esc(t.step_label) + '</td><td class="nowrap">' + withWho(t) + '</td><td class="nowrap">' + esc(t.submission_deadline) +
         (t.overdue ? ' <span class="badge a-overdue">Overdue</span>' : t.reminder ? ' <span class="badge a-reminder">' + t.days_left + 'd</span>' : '') + '</td><td>' + (t.boq_rev === null ? '–' : 'Rev ' + t.boq_rev) + '</td><td class="num">' + money(t.tender_price, t.currency) + '</td></tr>').join('')
-        : '<tr><td colspan="8" class="empty">No tenders in this view.</td></tr>') + '</tbody></table></div>';
+        : '<tr><td colspan="9" class="empty">No tenders in this view.</td></tr>') + '</tbody></table></div>';
     view.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { S.filter = b.dataset.f; route(); }));
     view.querySelectorAll('tr[data-id]').forEach((r) => (r.onclick = () => (location.hash = '#/t/' + r.dataset.id)));
   }
@@ -242,7 +245,7 @@
     const stepsOrder = ['received', 'extract', 'estimation', 'submission'];
     const curIdx = t.step === 'handed_over' ? 4 : stepsOrder.indexOf(t.step);
     const finalStep = { k: 'decision', label: 'Decision', who: 'BD' };
-    const stepWho = { received: 'BD', extract: 'BD', estimation: 'Procurement + Technical', submission: 'BD' };
+    const stepWho = { received: 'BD', extract: 'BD', estimation: 'Procurement', submission: 'BD' };
     const stepsHtml = stepsOrder.map((s, i) => '<div class="step ' + (i < curIdx || t.status === 'submitted' && i <= curIdx ? 'done' : i === curIdx && t.status === 'tendering' ? 'on' : '') + '"><span class="muted small">' + (i + 1) + ' · ' + stepWho[s] + '</span><b>' + esc(stepLabel(s)) + '</b></div>').join('') +
       '<div class="step ' + (['awarded', 'closed'].includes(t.status) ? 'done' : t.status === 'submitted' ? 'on' : '') + '"><span class="muted small">' + finalStep.who + '</span><b>' + finalStep.label + '</b></div>';
 
@@ -287,8 +290,7 @@
       ['handover', 'Hand over to Cost estimation →', true, () => confirmRun('Hand over to Procurement?', 'BOQ Rev ' + (t.boq_current_rev === null ? 0 : t.boq_current_rev) + ' will be <b>locked</b>. Any later change needs a new revision.', () => act(t.id, 'handover'), 'Handed over. Procurement notified.')],
       ['new_boq_rev', 'New BOQ revision', false, () => dlgNewRev(D)],
       ['save_estimate', 'Open estimate sheet', false, () => (location.hash = '#/t/' + t.id + '/estimate')],
-      ['complete_estimate', 'Send to BD →', true, () => confirmRun('Send the estimate to BD?', 'Tender price: <b>' + money(D.estimate && D.estimate.totals.tender_price, t.currency) + '</b>.' + (D.estimate && D.estimate.design && D.estimate.design.status !== 'complete' ? ' Technical has not completed the design estimate yet: the tender moves to Submission when both are complete.' : ' The tender goes back to BD for submission.'), () => act(t.id, 'complete_estimate').then(leaveIfGone), 'Item estimate complete.')],
-      ['complete_design', 'Complete design estimate →', true, () => confirmRun('Complete the design estimate?', 'Design total: <b>' + money(D.estimate && D.estimate.totals.design_cost, t.currency) + '</b>.' + (D.estimate && D.estimate.items_status !== 'complete' ? ' Procurement has not completed the item estimate yet.' : ' The tender goes back to BD for submission.'), () => act(t.id, 'complete_design'), 'Design estimate complete.')],
+      ['complete_estimate', 'Send to BD →', true, () => confirmRun('Send the estimate to BD?', 'Tender price: <b>' + money(D.estimate && D.estimate.totals.tender_price, t.currency) + '</b>.' + ' The tender goes to BD for submission and leaves your list.', () => act(t.id, 'complete_estimate').then(leaveIfGone), 'Item estimate complete.')],
       ['return_to_bd', 'Return to BD', false, () => dlgSimple('Return to BD', 'Tell BD what is missing or unclear. BD will fix it in a new BOQ revision.', [{ name: 'comment', label: 'Comment', type: 'textarea', required: true }], (v) => act(t.id, 'return_to_bd', v).then(leaveIfGone), 'Returned to BD.')],
       ['submit', 'Record submission →', true, () => dlgSimple('Record submission', 'Status becomes <b>Submitted</b>.', [{ name: 'date', label: 'Submission date', type: 'date', required: true, value: today() }, { name: 'file', label: 'Proof of submission', type: 'file', required: true }], (v) => act(t.id, 'submit', { date: v.date }, v.file), 'Bid submitted.')],
       ['award', 'Awarded', true, () => dlgAward(D)],
@@ -342,7 +344,6 @@
         { name: 'consultant_id', label: 'Consultant', type: 'select', value: t.consultant_id, options: M().companies.filter((c) => c.roles.includes('consultant')).map((c) => [c.id, c.name]) },
         { name: 'description', label: 'Scope description', type: 'textarea', value: t.scope.description },
         { name: 'disciplines', label: 'Disciplines', type: 'checks', value: t.scope.disciplines, options: M().disciplines.map((d) => [d.code, d.label]) },
-        { name: 'design_in_scope', label: 'Engineering design in scope?', type: 'select', placeholder: false, value: t.scope.design_in_scope ? 'yes' : 'no', options: [['no', 'No: supply only (Procurement prices items)'], ['yes', 'Yes: Technical also prices the design']] },
         { name: 'site_visit', label: 'Site visit date', type: 'date', value: t.dates.site_visit },
         { name: 'clarification_deadline', label: 'Clarification deadline', type: 'date', value: t.dates.clarification_deadline },
         { name: 'expected_start', label: 'Expected project start', type: 'date', value: t.dates.expected_start },
@@ -350,7 +351,7 @@
         { name: 'currency', label: 'Tender currency', type: 'select', value: t.currency, placeholder: false, options: M().currencies.map((c) => [c.code, c.code + ' – ' + c.label]) },
       ],
       onSubmit: async (v) => {
-        await act(t.id, 'update_info', { consultant_id: v.consultant_id, currency: v.currency, scope: { description: v.description, disciplines: v.disciplines, design_in_scope: v.design_in_scope === 'yes' }, dates: { site_visit: v.site_visit, clarification_deadline: v.clarification_deadline, expected_start: v.expected_start, duration_months: v.duration_months } });
+        await act(t.id, 'update_info', { consultant_id: v.consultant_id, currency: v.currency, scope: { description: v.description, disciplines: v.disciplines }, dates: { site_visit: v.site_visit, clarification_deadline: v.clarification_deadline, expected_start: v.expected_start, duration_months: v.duration_months } });
         reload();
         return 'Information saved.';
       },
@@ -404,7 +405,7 @@
       [['Onspec number', '<span class="mono">' + t.id + '</span>'], ['Client', esc(company(t.client_id))], ["Client's reference", esc(t.client_ref)], ['Consultant', t.consultant_id ? esc(company(t.consultant_id)) : '<span class="muted">not set</span>'],
         ['Currency', esc(t.currency)], ['Scope', t.scope.description ? esc(t.scope.description) : '<span class="muted">not set</span>'],
         ['Disciplines', t.scope.disciplines.map((d) => '<span class="pill">' + esc(label('disciplines', d)) + '</span>').join(' ') || '<span class="muted">none</span>'],
-        ['Engineering design', t.scope.design_in_scope ? 'In scope (Technical prices it)' : 'Not in scope (supply only)'], ['Received', esc(t.dates.received)], ['Submission deadline', '<b>' + esc(t.dates.submission_deadline) + '</b>'], ['Site visit', esc(t.dates.site_visit || '–')], ['Clarification deadline', esc(t.dates.clarification_deadline || '–')],
+        ['Received', esc(t.dates.received)], ['Submission deadline', '<b>' + esc(t.dates.submission_deadline) + '</b>'], ['Site visit', esc(t.dates.site_visit || '–')], ['Clarification deadline', esc(t.dates.clarification_deadline || '–')],
         ['Expected start', esc(t.dates.expected_start || '–')], ['Duration', t.dates.duration_months ? t.dates.duration_months + ' months' : '–'], ['Submitted', esc(t.dates.submitted || '–')],
         ['Tender price', D.summary.tender_price !== null ? '<b>' + money(D.summary.tender_price, t.currency) + '</b>' : '–']]
         .map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('') + '</dl>';
@@ -469,7 +470,7 @@
     const stat = { in_progress: 'In progress', complete: 'Sent to BD', returned_to_bd: 'Returned to BD', superseded: 'Superseded by a new BOQ revision' };
     const hist = '<div class="panel" style="margin-bottom:14px"><h2>Estimate per BOQ revision</h2><div class="tbl-wrap"><table id="est-revs" style="margin-top:8px"><thead><tr><th>BOQ</th><th>Cause</th><th class="num">Lines</th><th>Estimate</th><th class="num">Tender price</th><th>Sent to BD / returned</th><th></th></tr></thead><tbody>' +
       D.revisions.slice().reverse().map((r) => '<tr' + (r.estimate_status ? ' class="click" data-rev="' + r.rev + '"' : '') + (r.rev === want ? ' style="background:var(--sel,#e8f1f8)"' : '') + '><td class="mono nowrap">Rev ' + r.rev + (r.rev === cur ? ' <span class="small muted">(current)</span>' : '') + '</td><td>' + esc(r.cause) + (r.note ? '<div class="small muted">' + esc(r.note) + '</div>' : '') + '</td><td class="num">' + r.lines + '</td>' +
-        '<td>' + (r.estimate_status ? esc(r.returned ? 'Returned to BD' + (r.rev < cur ? ' → new revision' : '') : r.sent && r.estimate_status === 'in_progress' ? 'Items sent to BD · waiting for Technical (design)' : stat[r.estimate_status] || r.estimate_status) : '<span class="muted">' + (r.locked ? '–' : 'BOQ not handed over yet') + '</span>') + '</td>' +
+        '<td>' + (r.estimate_status ? esc(r.returned ? 'Returned to BD' + (r.rev < cur ? ' → new revision' : '') : stat[r.estimate_status] || r.estimate_status) : '<span class="muted">' + (r.locked ? '–' : 'BOQ not handed over yet') + '</span>') + '</td>' +
         '<td class="num">' + (r.tender_price !== null && r.tender_price !== undefined ? money(r.tender_price, t.currency) : '–') + '</td>' +
         '<td class="small">' + (r.sent ? 'Sent ' + esc(fmtTime(r.sent.at)) : '') + (r.returned ? 'Returned ' + esc(fmtTime(r.returned.at)) + ': ' + esc(r.returned.comment) : '') + '</td>' +
         '<td>' + (r.estimate_status ? (r.rev === want ? '<b class="small">shown</b>' : '<span class="small">view →</span>') : '') + '</td></tr>').join('') + '</tbody></table></div></div>';
@@ -493,7 +494,6 @@
     const groups = new Map((E.groups || []).map((g) => [g.code, g]));
     const tot = E.totals || {};
     const stat = E.returned ? 'Returned to BD' : ({ in_progress: 'In progress', complete: 'Complete', returned_to_bd: 'Returned to BD', superseded: 'Superseded' }[E.status] || E.status);
-    const part = (s) => (s === 'complete' ? '<span class="badge s-awarded">complete</span>' : '<span class="badge s-tendering">in progress</span>');
     const cats = M().package_categories;
     const vendors = M().companies.filter((c) => c.roles.includes('vendor'));
     const sel = (name, opts, v, blankLabel) => '<select name="' + name + '">' + (blankLabel !== undefined ? '<option value="">' + blankLabel + '</option>' : '') + opts.map(([k, l]) => '<option value="' + k + '"' + (k === v ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select>';
@@ -502,9 +502,9 @@
 
     el.innerHTML =
       '<div class="row"><h2>Cost estimate · BOQ Rev ' + E.boq_rev + '</h2><span class="badge ' + (E.status === 'complete' ? 's-awarded' : 's-tendering') + '">' + esc(stat) + '</span><span class="sp"></span><span class="small muted">Tender currency ' + esc(t.currency) + '</span></div>' +
-      '<p class="small" style="margin:6px 0 0">Items (Procurement): ' + part(E.items_status) + (E.design ? ' · Design (Technical): ' + part(E.design.status) : ' · Engineering design not in scope') + (E.sent ? ' · sent to BD ' + esc(fmtTime(E.sent.at)) : '') + (E.returned ? ' · returned to BD ' + esc(fmtTime(E.returned.at)) + ' by ' + esc(userName(E.returned.by)) + ': <i>' + esc(E.returned.comment) + '</i>' : '') + '</p>' +
+      '<p class="small" style="margin:6px 0 0">' + (E.sent ? ' · sent to BD ' + esc(fmtTime(E.sent.at)) : '') + (E.returned ? ' · returned to BD ' + esc(fmtTime(E.returned.at)) + ' by ' + esc(userName(E.returned.by)) + ': <i>' + esc(E.returned.comment) + '</i>' : '') + '</p>' +
       (edit ? '<ol class="small" style="margin:10px 0 0;padding-left:18px"><li>For each item pick its <b>group</b> and type the <b>unit price</b>.</li><li>For each group pick the <b>vendor</b> and the <b>currency</b> of its prices.</li><li>Type today\'s <b>exchange rate</b> for each foreign currency, and the <b>markups</b>.</li><li><b>Save</b> any time. When everything is filled, <b>Send to BD</b>: the rates are frozen with that date.</li></ol>' : '') +
-      '<div class="grid g4" style="margin:12px 0">' + [['Cost' + (E.design ? ' (items ' + money(tot.items_cost) + ' + design ' + money(tot.design_cost) + ')' : ''), tot.cost], ['Overhead ' + E.markups.overhead_pct + '%', tot.overhead], ['Contingency ' + E.markups.contingency_pct + '%', tot.contingency], ['Margin ' + E.markups.margin_pct + '%', tot.margin], ['Tender price (' + t.currency + ')', tot.tender_price]]
+      '<div class="grid g4" style="margin:12px 0">' + [['Cost', tot.cost], ['Overhead ' + E.markups.overhead_pct + '%', tot.overhead], ['Contingency ' + E.markups.contingency_pct + '%', tot.contingency], ['Margin ' + E.markups.margin_pct + '%', tot.margin], ['Tender price (' + t.currency + ')', tot.tender_price]]
         .map(([l, v], i) => '<div class="kpi" style="cursor:default' + (i === 4 ? ';border-color:var(--accent)' : '') + '"><div class="n" style="font-size:18px">' + money(v) + '</div><div class="l">' + esc(l) + '</div></div>').join('') + '</div>' +
       (tot.lines_missing ? '<p class="small" style="color:var(--warn);margin:0 0 8px"><b>' + tot.lines_missing + '</b> item(s) still need a group, a unit price or an exchange rate.</p>' : '') +
       '<h2>Items</h2><div class="tbl-wrap"><table id="est-items" style="margin-top:8px"><thead><tr><th>Item</th><th>Description</th><th class="num">Qty</th><th>Unit</th><th>Group</th><th>Unit price</th><th>Currency</th><th class="num">Total</th><th class="num">Cost (' + esc(t.currency) + ')</th></tr></thead><tbody>' +
@@ -525,8 +525,7 @@
         ? '<table style="margin-top:8px"><tbody>' + foreign.map((c) => '<tr><td class="nowrap">1 ' + c + ' =</td><td style="width:150px">' + (edit ? '<input data-fx="' + c + '" type="number" step="0.000001" min="0" value="' + esc(rateOf(c) ? rateOf(c).rate : '') + '">' : esc(rateOf(c) ? rateOf(c).rate : '–')) + '</td><td>' + esc(t.currency) + (rateOf(c) ? ' <span class="small muted">(' + esc(rateOf(c).date) + ')</span>' : '') + '</td></tr>').join('') + '</tbody></table>'
         : '<p class="muted small">All groups are priced in ' + esc(t.currency) + ': no rate needed.</p>') + '</div>' +
       '<div><h2>Markups</h2><table style="margin-top:8px"><tbody>' + [['overhead_pct', 'Overhead % (of cost)'], ['contingency_pct', 'Contingency % (of cost)'], ['margin_pct', 'Margin % (of cost + overhead + contingency)']].map(([k, l]) => '<tr><td>' + l + '</td><td style="width:120px">' + (edit ? '<input data-mk="' + k + '" type="number" step="0.1" min="0" max="100" value="' + esc(E.markups[k]) + '">' : esc(E.markups[k])) + '</td></tr>').join('') + '</tbody></table></div></div>' +
-      (edit ? '<div class="row" style="margin-top:14px"><span class="sp"></span><button class="btn primary" id="est-save">Save estimate</button></div>' : '') +
-      (E.design ? '<h2 style="margin-top:20px">Engineering design estimate (Technical)</h2><div id="designbox" style="margin-top:8px"></div>' : '');
+      (edit ? '<div class="row" style="margin-top:14px"><span class="sp"></span><button class="btn primary" id="est-save">Save estimate</button></div>' : '') ;
 
     if (edit) {
       const collect = () => ({
@@ -540,28 +539,6 @@
       // A new group or currency changes the tables below: save at once so they show up.
       el.querySelectorAll('[name=group], #est-groups [name=currency]').forEach((x) => (x.onchange = () => save('Saved.')));
     }
-    if (E.design) designBox($('#designbox', el), D);
-  }
-
-  function designBox(box, D) {
-    const t = D.tender;
-    const E = D.estimate;
-    const lines = E.design.lines;
-    if (!D.actions.includes('save_design')) {
-      box.innerHTML = lines.length
-        ? '<div class="tbl-wrap"><table><thead><tr><th>Discipline</th><th>Description</th><th class="num">Amount</th></tr></thead><tbody>' + lines.map((l) => '<tr><td>' + esc(label('disciplines', l.discipline)) + '</td><td>' + esc(l.description) + '</td><td class="num">' + money(l.amount) + '</td></tr>').join('') + '</tbody><tfoot><tr><td colspan="2">Design total</td><td class="num">' + money(E.totals.design_cost) + '</td></tr></tfoot></table></div>'
-        : '<p class="muted">Technical has not entered the design estimate yet.</p>';
-      return;
-    }
-    const opt = (v) => '<option value=""></option>' + M().disciplines.map((x) => '<option value="' + x.code + '"' + (x.code === v ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('');
-    const row = (l) => '<tr><td style="width:170px"><select name="discipline">' + opt(l.discipline) + '</select></td><td><input name="description" value="' + esc(l.description) + '"></td><td style="width:150px"><input name="amount" type="number" step="0.01" value="' + esc(l.amount) + '"></td><td style="width:40px"><button type="button" class="btn sm danger" data-del>✕</button></td></tr>';
-    box.innerHTML = '<p class="small muted">Amounts in ' + esc(t.currency) + ' (hours × rate, or a fixed sum). Added to the item cost before markups.</p><div class="tbl-wrap"><table><thead><tr><th>Discipline</th><th>Description</th><th class="num">Amount</th><th></th></tr></thead><tbody id="drows">' + (lines.length ? lines : [{ discipline: '', description: '', amount: '' }]).map(row).join('') + '</tbody></table></div>' +
-      '<div class="row" style="margin-top:10px"><button type="button" class="btn" id="dadd">+ Add line</button><span class="sp"></span><button type="button" class="btn primary" id="dsave">Save design estimate</button></div>';
-    const rows = $('#drows', box);
-    const bind = () => rows.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => b.closest('tr').remove()));
-    bind();
-    $('#dadd', box).onclick = () => { rows.insertAdjacentHTML('beforeend', row({ discipline: '', description: '', amount: '' })); bind(); };
-    $('#dsave', box).onclick = () => run(act(t.id, 'save_design', { lines: [...rows.querySelectorAll('tr')].map((r) => ({ discipline: r.querySelector('[name=discipline]').value, description: r.querySelector('[name=description]').value, amount: r.querySelector('[name=amount]').value })).filter((l) => l.discipline || l.description || l.amount) }), 'Design estimate saved.');
   }
 
   function tabDocs(el, D) {
@@ -638,7 +615,7 @@
       const h = list.find((x) => x.tender_id === tid);
       openForm({
         title: 'We have an awarded project', submitLabel: 'Open project',
-        intro: '<b>' + esc(h.name) + '</b> (' + tid + '), awarded ' + esc(h.date) + ' for ' + money(h.value, h.currency) + '.<br>Everything comes from the awarded tender: client, consultant, scope, award value, LOA, final BOQ with estimated costs, design estimate and documents. A project number is created and you group the items into packages. Procurement sees the project once you release the packages.',
+        intro: '<b>' + esc(h.name) + '</b> (' + tid + '), awarded ' + esc(h.date) + ' for ' + money(h.value, h.currency) + '.<br>Everything comes from the awarded tender: client, consultant, scope, award value, LOA, final BOQ with estimated costs and documents. A project number is created and you group the items into packages. Procurement sees the project once you release the packages.',
         fields: [],
         onSubmit: async () => { const p = await api('POST', '/api/handoffs/award/' + tid + '/open'); location.hash = '#/p/' + p.id; return 'Project ' + p.id + ' opened. Next: group the items into packages.'; },
       });
@@ -662,7 +639,7 @@
 
   const P_STEP_INFO = {
     packaging: {
-      needs: ['The project, opened by Project Management from the awarded tender: award value, LOA, final BOQ with estimated costs, design estimate, documents.'],
+      needs: ['The project, opened by Project Management from the awarded tender: award value, LOA, final BOQ with estimated costs, documents.'],
       rules: ['Project Management only.', 'Each package is a category from the master list, used once per project.', 'Each item goes whole into exactly one package (no splitting).', 'All packages are released together, only when no item is left without a package.', 'Procurement and Technical have no access to the project before release.', 'Not possible while the project is on hold.'],
       next: ['Release: packages get a revision (Rev 0 first time) and are locked; Procurement and Technical get access.', 'Procurement acknowledgement.'],
     },

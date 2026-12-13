@@ -114,7 +114,7 @@ async function seed(dataDir, opts = {}) {
     at(38);
     await extract(t.id, BD, {
       consultant_id: 'CMP-0011',
-      scope: { description: 'Engineering, supply and installation of process piping, dosing pumps, MCC panels and civil works for a 40,000 m3/day expansion.', disciplines: ['piping', 'mechanical', 'electrical', 'civil'], design_in_scope: true },
+      scope: { description: 'Engineering, supply and installation of process piping, dosing pumps, MCC panels and civil works for a 40,000 m3/day expansion.', disciplines: ['piping', 'mechanical', 'electrical', 'civil'] },
       dates: { site_visit: day(-33), clarification_deadline: day(-25), expected_start: day(60), duration_months: 14 },
     }, [
       L('1.1', 'GRP pipe DN300 PN10', 'piping', 'm', 850, 95),
@@ -143,12 +143,6 @@ async function seed(dataDir, opts = {}) {
     await fx(t.id, PROC);
     await svc.saveSheet(PROC, t.id, { markups: { overhead_pct: 8, contingency_pct: 5, margin_pct: 12 } });
     at(28);
-    await svc.saveDesign(TECH, t.id, { lines: [
-      { discipline: 'piping', description: 'Process & piping design, hydraulic calculations', amount: 38000 },
-      { discipline: 'electrical', description: 'Electrical design: single-line diagram, cable schedule', amount: 21000 },
-      { discipline: 'civil', description: 'Structural design of pump house', amount: 16000 },
-    ] });
-    await svc.completeDesign(TECH, t.id);
     at(25);
     await svc.completeEstimate(PROC, t.id);
     at(14);
@@ -208,7 +202,7 @@ async function seed(dataDir, opts = {}) {
     at(11);
     await extract(t.id, BD, {
       consultant_id: 'CMP-0012',
-      scope: { description: 'Design and supply of intake pumps, discharge header, instrumentation and electrical for a seawater intake station.', disciplines: ['mechanical', 'piping', 'instrumentation', 'electrical'], design_in_scope: true },
+      scope: { description: 'Design and supply of intake pumps, discharge header, instrumentation and electrical for a seawater intake station.', disciplines: ['mechanical', 'piping', 'instrumentation', 'electrical'] },
       dates: { site_visit: day(-6), clarification_deadline: day(4), expected_start: day(90), duration_months: 18 },
     }, [
       L('A1', 'Vertical turbine pump 1,200 m3/h', 'mechanical', 'nos', 3, 96000),
@@ -224,7 +218,6 @@ async function seed(dataDir, opts = {}) {
     await quoteAll(t.id, PROC, 3, ['C1']);
     await fx(t.id, PROC);
     at(4);
-    await svc.saveDesign(TECH, t.id, { lines: [{ discipline: 'mechanical', description: 'Pump selection and intake hydraulic design', amount: 27000 }] });
   }
 
   // ---------- 4. Extract information (BD working, deadline close -> reminder) ----------

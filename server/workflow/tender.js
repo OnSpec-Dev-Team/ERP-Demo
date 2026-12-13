@@ -113,6 +113,15 @@ class TenderService {
   refreshPlacements() {
     for (const id of this.store.listDirs('tenders')) {
       const t = this.load(id);
+      // Tenders saved when a design estimate could hold them at cost estimation: once Procurement
+      // has sent its estimate, they move on to Submission (Technical has no part in tenders).
+      const e = t.boq_current_rev === null ? null : this.estimate(id, t.boq_current_rev);
+      if (t.status === 'tendering' && t.step === 'estimation' && e && e.items_status === 'complete') {
+        e.design = null;
+        this.computeEstimate(t, this.boq(id, t.boq_current_rev), e);
+        this.finishIfReady(t, e, { id: 'SYSTEM' });
+        continue;
+      }
       const p = tenderPlacement(t, t.boq_current_rev === null ? null : this.estimate(id, t.boq_current_rev));
       if (JSON.stringify([t.visible_to, t.action_by]) !== JSON.stringify([p.visible_to, p.action_by])) {
         this.store.writeJson(this.f(id, 'tender.json'), Object.assign(t, p));
@@ -151,7 +160,6 @@ class TenderService {
       boq_rev: t.boq_current_rev, currency: t.currency,
       tender_price: est && est.status === 'complete' ? est.totals.tender_price : null,
       items_status: est ? est.items_status || null : null,
-      design_status: est && est.design ? est.design.status : null,
       visible_to: t.visible_to || tenderPlacement(t, est).visible_to,
       action_by: t.action_by || tenderPlacement(t, est).action_by,
       bd_owner: (this.master.users.find((u) => u.id === t.bd_owner_id) || {}).name || '',
@@ -207,9 +215,6 @@ class TenderService {
       if (d === 'PROC') {
         if (est.items_status !== 'complete') a.push('save_estimate', 'complete_estimate', 'return_to_bd');
       }
-      if (d === 'TECH' && est.design) {
-        if (est.design.status !== 'complete') a.push('save_design', 'complete_design', 'return_to_bd');
-      }
     }
     return a;
   }
@@ -235,7 +240,7 @@ class TenderService {
       const t = {
         schema: 1, id, name, client_id: input.client_id, client_ref: ref, consultant_id: null,
         bd_owner_id: user.id, currency,
-        scope: { description: '', disciplines: [], design_in_scope: false },
+        scope: { description: '', disciplines: [] },
         dates: {
           received: this.today(), submission_deadline: input.submission_deadline,
           site_visit: null, clarification_deadline: null, expected_start: null, duration_months: null, submitted: null,
@@ -320,7 +325,6 @@ class TenderService {
           }
           t.scope.disciplines = [...new Set(input.scope.disciplines)]; changed.push('disciplines');
         }
-        if (input.scope.design_in_scope !== undefined) { t.scope.design_in_scope = input.scope.design_in_scope === true || input.scope.design_in_scope === 'yes'; changed.push('design_in_scope'); }
       }
       if (input.dates) {
         for (const k of ['site_visit', 'clarification_deadline', 'expected_start']) {
@@ -498,7 +502,7 @@ class TenderService {
       const carryMap = new Map((carry ? carry.lines : []).map((l) => [l.line_id, l]));
       const est = {
         schema: 2, boq_rev: cur.rev, status: 'in_progress', items_status: 'in_progress', currency: t.currency,
-        design: t.scope.design_in_scope ? { status: 'in_progress', lines: carry && carry.design ? carry.design.lines : [] } : null,
+        design: null, // no engineering design in the tender stage: cost estimation is Procurement and BD only
         groups: carry && carry.groups ? carry.groups.map(({ code, vendor_id, currency }) => ({ code, vendor_id, currency })) : [],
         fx: carry && carry.fx ? carry.fx : [],
         markups: carry ? carry.markups : { overhead_pct: 0, contingency_pct: 0, margin_pct: 0 },
@@ -515,7 +519,7 @@ class TenderService {
       this.save(t);
       const counts = { new: 0, changed: 0, unchanged: 0 };
       cur.lines.forEach((l) => counts[l.change]++);
-      this.log(id, user, 'handed_over_to_estimation', { boq_rev: cur.rev, from: 'extract', to: 'estimation', changes: { ...counts, removed: cur.removed_line_ids.length }, design_in_scope: !!est.design, notify: est.design ? ['PROC', 'TECH'] : ['PROC'] });
+      this.log(id, user, 'handed_over_to_estimation', { boq_rev: cur.rev, from: 'extract', to: 'estimation', changes: { ...counts, removed: cur.removed_line_ids.length }, notify: ['PROC'] });
       return t;
     });
   }
@@ -529,17 +533,13 @@ class TenderService {
     this.requireStep(t, 'estimation');
     const boq = this.boq(id, t.boq_current_rev);
     const est = this.estimate(id, t.boq_current_rev);
-    if (editing && user.department === 'PROC' && est.items_status === 'complete') throw new RuleError('Procurement already completed the item estimate. Waiting for Technical (design estimate).');
-    if (editing && user.department === 'TECH') {
-      if (!est.design) throw new RuleError('Engineering design is not in the scope of this tender.');
-      if (est.design.status === 'complete') throw new RuleError('Technical already completed the design estimate. Waiting for Procurement.');
-    }
+    if (editing && est.items_status === 'complete') throw new RuleError('Procurement already sent this estimate to BD.');
     return { t, boq, est };
   }
 
-  // When both parts (items, and design if in scope) are complete, the tender moves to Submission.
+  // Once Procurement sends the estimate, the tender moves to Submission (BD).
   finishIfReady(t, est, user) {
-    if (est.items_status !== 'complete' || (est.design && est.design.status !== 'complete')) return false;
+    if (est.items_status !== 'complete') return false;
     est.status = 'complete';
     est.completed_at = this.stamp();
     this.saveEstimate(t, est);
@@ -549,40 +549,7 @@ class TenderService {
     return true;
   }
 
-  async saveDesign(user, id, input) {
-    return this.store.withLock(id, () => {
-      const { t, boq, est } = this.estimationContext(user, id, 'TECH');
-      if (!Array.isArray(input.lines)) throw new RuleError('Design lines are missing.');
-      const lines = input.lines.map((l, i) => {
-        const amount = Number(l.amount);
-        const description = String(l.description || '').trim();
-        if (!description) throw new RuleError('Design line ' + (i + 1) + ': description is mandatory.');
-        if (!this.master.isDiscipline(l.discipline)) throw new RuleError('Design line ' + (i + 1) + ': pick a discipline.');
-        if (!(amount > 0)) throw new RuleError('Design line ' + (i + 1) + ': amount must be greater than 0.');
-        return { id: 'D-' + pad(i + 1, 3), discipline: l.discipline, description, amount: round2(amount) };
-      });
-      est.design.lines = lines;
-      this.computeEstimate(t, boq, est);
-      this.saveEstimate(t, est);
-      this.log(id, user, 'design_saved', { lines: lines.length, total: est.totals.design_cost });
-      return est;
-    });
-  }
-
-  async completeDesign(user, id) {
-    return this.store.withLock(id, () => {
-      const { t, boq, est } = this.estimationContext(user, id, 'TECH');
-      if (!est.design.lines.length) throw new RuleError('Add at least one design line before completing the design estimate.');
-      this.computeEstimate(t, boq, est);
-      est.design.status = 'complete';
-      est.design.completed_at = this.stamp();
-      this.saveEstimate(t, est);
-      this.log(id, user, 'design_completed', { total: est.totals.design_cost, waiting_for: est.items_status === 'complete' ? null : 'PROC' });
-      this.finishIfReady(t, est, user);
-      return t;
-    });
-  }
-  // Saving an estimate can change who must act (Procurement / Technical done), so the tender is saved too.
+  // Saving an estimate can change who must act (Procurement done), so the tender is saved too.
   saveEstimate(t, est) { this.store.writeJson(this.f(t.id, 'estimate/rev-' + est.boq_rev + '.json'), est); this.save(t); }
 
   rate(est, currency, tenderCurrency) {
@@ -704,7 +671,7 @@ class TenderService {
       est.items_status = 'complete';
       est.sent = { at: this.stamp(), by: user.id, fx: est.fx };
       this.saveEstimate(t, est);
-      this.log(id, user, 'items_estimate_completed', { boq_rev: boq.rev, items_cost: est.totals.items_cost, fx: est.fx, waiting_for: est.design && est.design.status !== 'complete' ? 'TECH' : null });
+      this.log(id, user, 'items_estimate_completed', { boq_rev: boq.rev, items_cost: est.totals.items_cost, fx: est.fx, });
       this.finishIfReady(t, est, user);
       return t;
     });
@@ -712,8 +679,7 @@ class TenderService {
 
   async returnToBd(user, id, input) {
     return this.store.withLock(id, () => {
-      const { t, est } = this.estimationContext(user, id, ['PROC', 'TECH'], true);
-      if (user.department === 'TECH' && !est.design) throw new RuleError('Engineering design is not in the scope of this tender.');
+      const { t, est } = this.estimationContext(user, id, 'PROC', true);
       if (blank(input.comment)) throw new RuleError('A comment is mandatory: tell BD what is missing or unclear.');
       est.status = 'returned_to_bd';
       est.returned = { by: user.id, at: this.stamp(), comment: input.comment.trim() };

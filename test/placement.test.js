@@ -36,7 +36,7 @@ test('placement follows two return cycles and every revision keeps its estimate'
   assert.ok(revs[2].sent);
 });
 
-test('design in scope: Procurement loses the tender once it sends its part, Technical keeps it until done', async () => {
+test('Procurement loses the tender as soon as it sends the estimate; Technical never sees tenders', async () => {
   const c = setup();
   const s = c.tenders;
   const t = await s.create(c.BD, { name: 'T', client_id: 'CMP-0001', client_ref: 'R', submission_deadline: '2026-12-20' }, [file()]);
@@ -45,14 +45,29 @@ test('design in scope: Procurement loses the tender once it sends its part, Tech
   await s.saveBoq(c.BD, t.id, { lines: [{ item_no: '1', description: 'Pipe', discipline: 'piping', unit: 'm', qty: 10 }] });
   await s.handover(c.BD, t.id);
   const place = () => { const x = s.load(t.id); return [x.step, x.visible_to.join(','), x.action_by.join(',')]; };
-  assert.deepStrictEqual(place(), ['estimation', 'BD,PC,PROC,TECH', 'PROC,TECH']);
+  assert.deepStrictEqual(place(), ['estimation', 'BD,PC,PROC', 'PROC']); // an old design_in_scope flag changes nothing
   const ids = s.estimate(t.id, 0).lines.map((l) => l.line_id);
   await s.saveSheet(c.PROC, t.id, { lines: ids.map((line_id) => ({ line_id, group: 'GRP', unit_price: 5 })), groups: [{ code: 'GRP', vendor_id: 'CMP-0101', currency: 'USD' }] });
   await s.completeEstimate(c.PROC, t.id);
-  assert.deepStrictEqual(place(), ['estimation', 'BD,PC,TECH', 'TECH']);
-  assert.ok(!s.allowedActions(s.load(t.id), c.PROC).includes('return_to_bd'));
-  await assert.rejects(s.returnToBd(c.PROC, t.id, { comment: 'x' }), /already completed/);
-  await s.saveDesign(c.TECH, t.id, { lines: [{ description: 'Design', discipline: 'piping', amount: 100 }] });
-  await s.completeDesign(c.TECH, t.id);
   assert.deepStrictEqual(place(), ['submission', 'BD,PC', 'BD']);
+});
+
+test('start-up: a tender left waiting for a design estimate moves on to Submission', async () => {
+  const c = setup();
+  const s = c.tenders;
+  const t = await s.create(c.BD, { name: 'T', client_id: 'CMP-0001', client_ref: 'R', submission_deadline: '2026-12-20' }, [file()]);
+  await s.startExtraction(c.BD, t.id);
+  await s.updateInfo(c.BD, t.id, { consultant_id: 'CMP-0011', scope: { description: 'S', disciplines: ['piping'] } });
+  await s.saveBoq(c.BD, t.id, { lines: [{ item_no: '1', description: 'Pipe', discipline: 'piping', unit: 'm', qty: 10 }] });
+  await s.handover(c.BD, t.id);
+  const ids = s.estimate(t.id, 0).lines.map((l) => l.line_id);
+  await s.saveSheet(c.PROC, t.id, { lines: ids.map((line_id) => ({ line_id, group: 'GRP', unit_price: 5 })), groups: [{ code: 'GRP', vendor_id: 'CMP-0101', currency: 'USD' }] });
+  // the state an older version left behind: items sent, design still open, tender at estimation
+  const est = s.estimate(t.id, 0);
+  Object.assign(est, { items_status: 'complete', design: { status: 'in_progress', lines: [] } });
+  c.store.writeJson('tenders/' + t.id + '/estimate/rev-0.json', est);
+  s.refreshPlacements();
+  const x = s.load(t.id);
+  assert.deepStrictEqual([x.step, x.action_by.join(',')], ['submission', 'BD']);
+  assert.equal(s.estimate(t.id, 0).status, 'complete');
 });

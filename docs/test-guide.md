@@ -23,7 +23,7 @@ Have any small PDF ready to attach as "documents".
 |---|---|---|---|
 | A1 | BD | **Tenders → + Register tender.** Name, client, client's reference, deadline 10 days ahead, currency USD, attach a PDF. **Register**. | New tender `TND-2026-00xx`, status **Tendering**, step **Tender received**. Try first without a file or deadline: refused with the reason. |
 | A2 | BD | **Start extraction →** | Step **Extract information**. |
-| A3 | BD | **Edit information**: consultant, scope description, tick disciplines (e.g. Piping, Mechanical). Design in scope: **No**. **Save**. | Saved. |
+| A3 | BD | **Edit information**: consultant, scope description, tick disciplines (e.g. Piping, Mechanical). **Save**. | Saved. |
 | A4 | BD | **BOQ tab**: add 3 lines (item, description, discipline, unit, qty), e.g. GRP pipe 500 m · Butterfly valve 10 nos · Booster pump 2 nos. **Save BOQ**. (Or **Import Excel** using the template.) | Rev 0 saved. |
 | A5 | BD | **Hand over to Cost estimation →** | BOQ Rev 0 **locked**, step **Cost estimation**. Try it with a line missing its unit: refused with the item number. |
 | A6 | Procurement | **Tenders**: the tender is in "Your work". Open it → **Cost estimation** tab. | The estimate sheet with all items. |

@@ -36,7 +36,7 @@ def itt(fname, t):
               ('Tender documents', 'This file (attach it when registering)')]),
          Spacer(1, 10), Paragraph('2. Extraction data (BD: Edit information)', S),
          box([('Consultant', t['consultant']), ('Scope description', t['scope']),
-              ('Disciplines', ', '.join(t['disciplines'])), ('Design in scope', t['design'])]),
+              ('Disciplines', ', '.join(t['disciplines']))]),
          Spacer(1, 10), Paragraph('3. Bill of quantities (BD: BOQ tab)', S), Paragraph(t['boq'], B)]
     if t.get('lines'):
         s += [Spacer(1, 6), boq_table(t['lines'])]
@@ -53,7 +53,7 @@ T = [
    name='Booster Pump Station BPS-7 (fake)', client='Nile Water Authority (fake)', ref='NWA/T/2027/004',
    deadline='2027-01-20', currency='USD', consultant='Delta Engineering Consultants (fake)',
    scope='Supply, installation and commissioning of a booster pump station: 3 pumps, surge vessel, MCC, 850 m GRP delivery main and pump house civil works.',
-   disciplines=['Piping', 'Mechanical', 'Electrical', 'Instrumentation', 'Civil'], design='No (design by the consultant)',
+   disciplines=['Piping', 'Mechanical', 'Electrical', 'Instrumentation', 'Civil'],
    intro='Straight path test: register, extract, import the BOQ, hand over, price, submit, award.',
    boq='Import <b>test-data/boq/BOQ-01-Pump-Station-Rev0.xlsx</b> (15 lines). Addendum No. 1 (TENDER-01A) later replaces it with BOQ-02.')),
  ('TENDER-01A-Pump-Station-Addendum-1.pdf', None),
@@ -61,21 +61,21 @@ T = [
    name='Desalination Transmission Pipeline Lot 2 (fake)', client='Gulf Desalination Co. (fake)', ref='GDC-PL-2027-11',
    deadline='2027-02-10', currency='AED', consultant='Horizon Design Partners (fake)',
    scope='Design and build of 6 km HDPE transmission pipeline DN200–DN600 with valve chambers, road crossings, cathodic protection, testing and disinfection.',
-   disciplines=['Piping', 'Civil', 'Electrical'], design='Yes (detailed design by the contractor)',
+   disciplines=['Piping', 'Civil', 'Electrical'],
    intro='Large BOQ test, prices in a foreign currency (AED needs an exchange rate).',
    boq='Import <b>test-data/boq/BOQ-03-Transmission-Pipeline-large.xlsx</b> (35 lines).')),
  ('TENDER-03-Storage-Tanks-ITT.pdf', dict(
    name='Ground Storage Tanks GST-5 and Dosing (fake)', client='Red Sea Petrochem (fake)', ref='RSP/ITB/27/031',
    deadline='2027-01-31', currency='EUR', consultant='Pyramid Technical Office (fake)',
    scope='Two 5,000 m3 glass-fused steel tanks with foundations, interconnecting piping, hypochlorite dosing skid, instruments and SCADA integration.',
-   disciplines=['Mechanical', 'Piping', 'Instrumentation', 'Electrical', 'Civil'], design='No',
+   disciplines=['Mechanical', 'Piping', 'Instrumentation', 'Electrical', 'Civil'],
    intro='Test for a BOQ written with unit and discipline names, and a hold / resume during cost estimation.',
    boq='Import <b>test-data/boq/BOQ-04-Storage-Tanks-labels.xlsx</b> (15 lines).')),
  ('TENDER-04-Lift-Station-manual-BOQ-ITT.pdf', dict(
    name='Sewage Lift Station LS-3 Rehabilitation (fake)', client='Nile Water Authority (fake)', ref='NWA/T/2027/009',
    deadline='2027-01-25', currency='EGP', consultant='Delta Engineering Consultants (fake)',
    scope='Rehabilitation of an existing sewage lift station: replace 2 submersible pumps, valves and the control panel; repair the wet well.',
-   disciplines=['Mechanical', 'Piping', 'Electrical', 'Civil'], design='No',
+   disciplines=['Mechanical', 'Piping', 'Electrical', 'Civil'],
    intro='Manual BOQ test: there is no Excel file, type the lines below with "+ Add line".',
    boq='No Excel file. Enter these 6 lines by hand:',
    lines=[('1.1', 'Submersible sewage pump 120 m3/h at 18 m', 'mechanical', 'nos', 2),
@@ -88,7 +88,7 @@ T = [
    name='Fire Water Network Phase 3 (fake)', client='Gulf Desalination Co. (fake)', ref='GDC-FW-2026-88',
    deadline='2026-12-17', currency='USD', consultant='Horizon Design Partners (fake)',
    scope='UPVC fire water network with pumps, control panel and wet well.',
-   disciplines=['Piping', 'Mechanical', 'Electrical', 'Civil'], design='No',
+   disciplines=['Piping', 'Mechanical', 'Electrical', 'Civil'],
    intro='Short deadline and BOQ mistakes test: the list shows the deadline reminder; Change deadline to 2027-01-15 (reason: client extension). Then close it as No-go, or fix the BOQ.',
    boq='Import <b>test-data/boq/BOQ-05-With-errors.xlsx</b>: 4 import warnings and hand over refused until 6 items are fixed.')),
 ]

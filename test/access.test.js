@@ -18,19 +18,19 @@ test('Tenders: BD and Project Control see all; PM sees none', async () => {
   assert.throws(() => a.checkTender(c.PM, 'TND-2026-0001'), /Project Management has no access/);
 });
 
-test('Tenders: Procurement only while at cost estimation; Technical only when design is in scope there', async () => {
+test('Tenders: Procurement only while at cost estimation; Technical never', async () => {
   const c = setup();
   const a = new Access(c.tenders, c.projects);
   const s = c.tenders;
   const t = await s.create(c.BD, { name: 'T', client_id: 'CMP-0001', client_ref: 'R', submission_deadline: '2026-12-20' }, [file()]);
   await s.startExtraction(c.BD, t.id);
-  await s.updateInfo(c.BD, t.id, { consultant_id: 'CMP-0011', scope: { description: 'S', disciplines: ['piping'], design_in_scope: true } });
+  await s.updateInfo(c.BD, t.id, { consultant_id: 'CMP-0011', scope: { description: 'S', disciplines: ['piping'] } });
   await s.saveBoq(c.BD, t.id, { lines: [{ item_no: '1', description: 'Pipe', discipline: 'piping', unit: 'm', qty: 10 }] });
   assert.deepEqual(seen(c, a, c.PROC), []);
   assert.deepEqual(seen(c, a, c.TECH), []);
   await s.handover(c.BD, t.id);
   assert.deepEqual(seen(c, a, c.PROC), [t.id]);
-  assert.deepEqual(seen(c, a, c.TECH), [t.id]);
+  assert.deepEqual(seen(c, a, c.TECH), []);
   await s.returnToBd(c.PROC, t.id, { comment: 'Missing unit' });
   assert.deepEqual(seen(c, a, c.PROC), []);
   assert.throws(() => a.checkTender(c.PROC, t.id), /only while at cost estimation/);

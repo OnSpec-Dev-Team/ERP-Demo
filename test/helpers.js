@@ -26,21 +26,17 @@ function setup() {
   return { store, tenders, projects, clock, BD: u('BD'), PROC: u('PROC'), TECH: u('TECH'), PM: u('PM'), PC: u('PC') };
 }
 
-// Drive one tender all the way to Awarded (with design in scope).
-async function awarded(c, { design = true, lines = [{ item_no: '1', description: 'Pipe', discipline: 'piping', unit: 'm', qty: 10 }] } = {}) {
+// Drive one tender all the way to Awarded (BD and Procurement only).
+async function awarded(c, { lines = [{ item_no: '1', description: 'Pipe', discipline: 'piping', unit: 'm', qty: 10 }] } = {}) {
   const s = c.tenders;
   const t = await s.create(c.BD, { name: 'T', client_id: 'CMP-0001', client_ref: 'R', submission_deadline: '2026-12-20' }, [file()]);
   await s.startExtraction(c.BD, t.id);
-  await s.updateInfo(c.BD, t.id, { consultant_id: 'CMP-0011', scope: { description: 'S', disciplines: ['piping'], design_in_scope: design } });
+  await s.updateInfo(c.BD, t.id, { consultant_id: 'CMP-0011', scope: { description: 'S', disciplines: ['piping'] } });
   await s.saveBoq(c.BD, t.id, { lines });
   await s.handover(c.BD, t.id);
   const ids = s.estimate(t.id, 0).lines.map((l) => l.line_id);
   await s.saveSheet(c.PROC, t.id, { lines: ids.map((line_id) => ({ line_id, group: 'GRP', unit_price: 5 })), groups: [{ code: 'GRP', vendor_id: 'CMP-0101', currency: 'USD' }] });
   await s.completeEstimate(c.PROC, t.id);
-  if (design) {
-    await s.saveDesign(c.TECH, t.id, { lines: [{ description: 'Design', discipline: 'piping', amount: 100 }] });
-    await s.completeDesign(c.TECH, t.id);
-  }
   await s.submit(c.BD, t.id, { date: '2026-12-01' }, file());
   await s.award(c.BD, t.id, { value: 140, date: '2026-12-01' }, file('loa.pdf'));
   return t.id;

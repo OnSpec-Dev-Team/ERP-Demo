@@ -7,7 +7,7 @@ The **server enforces** these rules on every read and action (`server/workflow/a
 |---|---|---|---|---|
 | **Business Development** | Tenders, Workflow cycle | **All**: tendering, estimation, submission, status (incl. awarded / closed) | No | **No access after the award** (it doesn't even see which project picked its tender up) |
 | **Procurement** | Tenders, Projects, Workflow cycle | **Only while at cost estimation** (works with BD only, no technical approval) | No | **Only after PM releases all packages**; then acknowledges them |
-| **Technical** | Tenders, Projects, Workflow cycle | Only tenders with **design in scope while at cost estimation** | No | Only after PM releases all packages (technical approval comes in Stage 4) |
+| **Technical** | Projects, Workflow cycle | **None** (no part in tender to award) | No | Only after PM releases all packages (technical approval comes in Stage 4) |
 | **Project Management** | Ready for Award, Projects, Workflow cycle | No (only the tender documents carried into its projects) | Yes | **All** |
 | **Project Control** | Everything | All, read-only | Yes, read-only | All, read-only |
 
@@ -26,7 +26,7 @@ Every `tender.json` and `project.json` carries two fields, worked out on every s
 | Tender | visible_to | action_by |
 |---|---|---|
 | tendering · received / extract / submission | BD, PC | BD |
-| tendering · estimation | BD, PC + each department that has **not yet sent** its part: PROC (items), TECH (design, if in scope) | the same PROC / TECH |
+| tendering · estimation | BD, PC + PROC until it **sends the estimate to BD or returns the tender** | PROC |
 | submitted, on hold | BD, PC | BD |
 | awarded, closed | BD, PC | none (PM picks awarded ones from Ready for Award) |
 

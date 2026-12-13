@@ -17,7 +17,7 @@ test('Open project: PM only, one click, number PRJ-YYNN, baseline copied, packag
   assert.equal(p.items[0].est_vendor_id, 'CMP-0101');
   assert.equal(p.contract.value, 140);
   assert.equal(p.items[0].est_unit_cost, 5);
-  assert.equal(p.design.total, 100);
+  assert.equal(p.design, null); // no design estimate in the tender stage
   assert.equal(p.budget, null);
   assert.equal(c.projects.baseline(p.id).tender_id, tid);
   assert.equal(c.projects.history(p.id)[0].notify, undefined); // Procurement is not involved before release
