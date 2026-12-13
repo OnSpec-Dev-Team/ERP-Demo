@@ -16,6 +16,25 @@ The **server enforces** these rules on every read and action (`server/workflow/a
 - Visibility follows the step: e.g. when Procurement completes its estimate (step moves to submission) or returns the tender to BD, the tender leaves Procurement's list.
 - Home page per department: the first menu entry.
 
+## Stored in the record: `visible_to` and `action_by`
+Every `tender.json` and `project.json` carries two fields, worked out on every save from its status and step (`server/workflow/placement.js`):
+
+- `visible_to`: departments that see it in their lists and can open it. The server checks this on every read.
+- `action_by`: departments that must act now. It drives "Your work".
+
+| Tender | visible_to | action_by |
+|---|---|---|
+| tendering · received / extract / submission | BD, PC | BD |
+| tendering · estimation | BD, PC, PROC (+ TECH if design in scope) | whoever has not finished: PROC, TECH |
+| submitted, on hold | BD, PC | BD |
+| awarded, closed | BD, PC | none (PM picks awarded ones from Ready for Award) |
+
+| Project | visible_to | action_by |
+|---|---|---|
+| packaging, not yet released | PM, PC | PM |
+| packages released (any later step) | PM, PC, PROC, TECH | procurement_ack / ready_for_rfq: PROC |
+| on hold | as above | PM |
+
 ## Open points
 | # | Point | Status |
 |---|---|---|

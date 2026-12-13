@@ -185,15 +185,11 @@
     const tiles = [['all', 'All tenders'], ['tendering', 'Tendering'], ['submitted', 'Submitted'], ['on_hold', 'On hold'], ['awarded', 'Awarded'], ['closed', 'Closed'], ['overdue', 'Overdue']];
     const shown = list.filter((t) => S.filter === 'all' || (S.filter === 'overdue' ? t.overdue : t.status === S.filter)).reverse();
 
-    let mine = [];
-    if (d === 'BD') {
-      mine = list.filter((t) => (t.status === 'tendering' && ['received', 'extract', 'submission'].includes(t.step)) || t.status === 'submitted' || t.overdue)
-        .map((t) => [t, t.overdue ? 'Overdue – extend, hold or close' : t.status === 'submitted' ? 'Waiting for client decision' : t.step === 'received' ? 'Start extraction' : t.step === 'extract' ? 'Extract information / BOQ' : 'Submit the bid']);
-    } else if (d === 'PROC') {
-      mine = list.filter((t) => t.status === 'tendering' && t.step === 'estimation' && t.items_status !== 'complete').map((t) => [t, 'Cost estimation (items)']);
-    } else if (d === 'TECH') {
-      mine = list.filter((t) => t.status === 'tendering' && t.step === 'estimation' && t.design_status && t.design_status !== 'complete').map((t) => [t, 'Design estimate']);
-    }
+    // "Your work" = tenders whose action_by (stored in tender.json) names this department.
+    const what = (t) => d === 'PROC' ? 'Cost estimation (items)' : d === 'TECH' ? 'Design estimate'
+      : t.overdue ? 'Overdue – extend, hold or close' : t.status === 'on_hold' ? 'On hold – resume or close' : t.status === 'submitted' ? 'Waiting for client decision'
+      : t.step === 'received' ? 'Start extraction' : t.step === 'extract' ? 'Extract information / BOQ' : 'Submit the bid';
+    const mine = list.filter((t) => (t.action_by || []).includes(d) || (d === 'BD' && t.overdue)).map((t) => [t, what(t)]);
 
     const title = { PROC: ['Tenders at cost estimation', 'Procurement sees a tender only while it is at cost estimation (with BD).'], TECH: ['Tenders needing a design estimate', 'Technical sees a tender only while its design estimate is in scope at cost estimation.'], PC: ['Tenders', 'Stage 1 of the workflow cycle. Read-only overview.'] }[d] || ['Tenders', 'Stage 1 of the workflow cycle.'];
     view.innerHTML =
@@ -462,15 +458,41 @@
 
   // Cost estimation sheet (Procurement): group per item, vendor + currency per group, unit price per item,
   // exchange rate per foreign currency, markups. One Save button; "Send to BD" freezes the rates.
-  function tabEstimate(el, D) {
+  // Every BOQ revision keeps its own estimate. The table lists them all; pick one to see it.
+  // The current revision is the working one; older ones are read-only history.
+  async function tabEstimate(el, D) {
+    const t = D.tender;
+    const withEst = D.revisions.filter((r) => r.estimate_status);
+    if (!withEst.length) { el.innerHTML = '<div class="empty">The estimate opens when BD hands the BOQ over to Procurement.</div>'; return; }
+    const cur = t.boq_current_rev;
+    const want = S.estView && S.estView.id === t.id ? S.estView.rev : (D.estimate ? cur : withEst[withEst.length - 1].rev);
+    const stat = { in_progress: 'In progress', complete: 'Sent to BD', returned_to_bd: 'Returned to BD', superseded: 'Superseded by a new BOQ revision' };
+    const hist = '<div class="panel" style="margin-bottom:14px"><h2>Estimate per BOQ revision</h2><div class="tbl-wrap"><table id="est-revs" style="margin-top:8px"><thead><tr><th>BOQ</th><th>Cause</th><th class="num">Lines</th><th>Estimate</th><th class="num">Tender price</th><th>Sent to BD / returned</th><th></th></tr></thead><tbody>' +
+      D.revisions.slice().reverse().map((r) => '<tr' + (r.estimate_status ? ' class="click" data-rev="' + r.rev + '"' : '') + (r.rev === want ? ' style="background:var(--sel,#e8f1f8)"' : '') + '><td class="mono nowrap">Rev ' + r.rev + (r.rev === cur ? ' <span class="small muted">(current)</span>' : '') + '</td><td>' + esc(r.cause) + (r.note ? '<div class="small muted">' + esc(r.note) + '</div>' : '') + '</td><td class="num">' + r.lines + '</td>' +
+        '<td>' + (r.estimate_status ? esc(r.returned ? 'Returned to BD' + (r.rev < cur ? ' → new revision' : '') : stat[r.estimate_status] || r.estimate_status) : '<span class="muted">' + (r.locked ? '–' : 'BOQ not handed over yet') + '</span>') + '</td>' +
+        '<td class="num">' + (r.tender_price !== null && r.tender_price !== undefined ? money(r.tender_price, t.currency) : '–') + '</td>' +
+        '<td class="small">' + (r.sent ? 'Sent ' + esc(fmtTime(r.sent.at)) : '') + (r.returned ? 'Returned ' + esc(fmtTime(r.returned.at)) + ': ' + esc(r.returned.comment) : '') + '</td>' +
+        '<td>' + (r.estimate_status ? (r.rev === want ? '<b class="small">shown</b>' : '<span class="small">view →</span>') : '') + '</td></tr>').join('') + '</tbody></table></div></div>';
+    let V = D;
+    if (want !== cur || !D.estimate) {
+      const r = await api('GET', '/api/tenders/' + t.id + '/boq/' + want);
+      V = { ...D, boq: r.boq, estimate: r.estimate, actions: [] };
+    }
+    el.innerHTML = hist + '<div id="est-body"></div>';
+    el.querySelectorAll('#est-revs tr[data-rev]').forEach((tr) => (tr.onclick = () => { S.estView = { id: t.id, rev: Number(tr.dataset.rev) }; reload(); }));
+    const body = $('#est-body', el);
+    if (want !== cur) body.insertAdjacentHTML('beforebegin', '<div class="alert reminder">History: estimate of <b>BOQ Rev ' + want + '</b> (read-only). The current revision is Rev ' + cur + '.</div>');
+    estimateSheet(body, V);
+  }
+
+  function estimateSheet(el, D) {
     const t = D.tender;
     const E = D.estimate;
-    if (!E) { el.innerHTML = '<div class="empty">The estimate opens when BD hands the BOQ over to Procurement.</div>'; return; }
     const edit = D.actions.includes('save_estimate');
     const items = new Map(D.boq.lines.map((l) => [l.line_id, l]));
     const groups = new Map((E.groups || []).map((g) => [g.code, g]));
     const tot = E.totals || {};
-    const stat = { in_progress: 'In progress', complete: 'Complete', returned_to_bd: 'Returned to BD', superseded: 'Superseded' }[E.status] || E.status;
+    const stat = E.returned ? 'Returned to BD' : ({ in_progress: 'In progress', complete: 'Complete', returned_to_bd: 'Returned to BD', superseded: 'Superseded' }[E.status] || E.status);
     const part = (s) => (s === 'complete' ? '<span class="badge s-awarded">complete</span>' : '<span class="badge s-tendering">in progress</span>');
     const cats = M().package_categories;
     const vendors = M().companies.filter((c) => c.roles.includes('vendor'));
@@ -480,7 +502,7 @@
 
     el.innerHTML =
       '<div class="row"><h2>Cost estimate · BOQ Rev ' + E.boq_rev + '</h2><span class="badge ' + (E.status === 'complete' ? 's-awarded' : 's-tendering') + '">' + esc(stat) + '</span><span class="sp"></span><span class="small muted">Tender currency ' + esc(t.currency) + '</span></div>' +
-      '<p class="small" style="margin:6px 0 0">Items (Procurement): ' + part(E.items_status) + (E.design ? ' · Design (Technical): ' + part(E.design.status) : ' · Engineering design not in scope') + (E.sent ? ' · sent to BD ' + esc(fmtTime(E.sent.at)) : '') + '</p>' +
+      '<p class="small" style="margin:6px 0 0">Items (Procurement): ' + part(E.items_status) + (E.design ? ' · Design (Technical): ' + part(E.design.status) : ' · Engineering design not in scope') + (E.sent ? ' · sent to BD ' + esc(fmtTime(E.sent.at)) : '') + (E.returned ? ' · returned to BD ' + esc(fmtTime(E.returned.at)) + ' by ' + esc(userName(E.returned.by)) + ': <i>' + esc(E.returned.comment) + '</i>' : '') + '</p>' +
       (edit ? '<ol class="small" style="margin:10px 0 0;padding-left:18px"><li>For each item pick its <b>group</b> and type the <b>unit price</b>.</li><li>For each group pick the <b>vendor</b> and the <b>currency</b> of its prices.</li><li>Type today\'s <b>exchange rate</b> for each foreign currency, and the <b>markups</b>.</li><li><b>Save</b> any time. When everything is filled, <b>Send to BD</b>: the rates are frozen with that date.</li></ol>' : '') +
       '<div class="grid g4" style="margin:12px 0">' + [['Cost' + (E.design ? ' (items ' + money(tot.items_cost) + ' + design ' + money(tot.design_cost) + ')' : ''), tot.cost], ['Overhead ' + E.markups.overhead_pct + '%', tot.overhead], ['Contingency ' + E.markups.contingency_pct + '%', tot.contingency], ['Margin ' + E.markups.margin_pct + '%', tot.margin], ['Tender price (' + t.currency + ')', tot.tender_price]]
         .map(([l, v], i) => '<div class="kpi" style="cursor:default' + (i === 4 ? ';border-color:var(--accent)' : '') + '"><div class="n" style="font-size:18px">' + money(v) + '</div><div class="l">' + esc(l) + '</div></div>').join('') + '</div>' +
@@ -792,7 +814,7 @@
     renderUserPicker();
     renderStagebar();
     await loadMe();
-    window.addEventListener('hashchange', () => { S.boqView = null; route(); });
+    window.addEventListener('hashchange', () => { S.boqView = null; S.estView = null; route(); });
     route();
   }
   boot();

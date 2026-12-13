@@ -5,6 +5,7 @@
 // Same pattern as tender.js: check department, status/step, constraints; then write files + history.
 
 const { RuleError, ForbiddenError, NotFoundError } = require('./errors');
+const { projectPlacement } = require('./placement');
 
 const STEP_LABELS = {
   packaging: 'Packaging',
@@ -41,7 +42,11 @@ class ProjectService {
     if (!/^PRJ-\d{4,}$/.test(id || '') || !this.store.exists(this.f(id, 'project.json'))) throw new NotFoundError('Project ' + id + ' not found.');
     return this.store.readJson(this.f(id, 'project.json'));
   }
-  save(p) { p.updated_at = this.stamp(); this.store.writeJson(this.f(p.id, 'project.json'), p); }
+  save(p) {
+    p.updated_at = this.stamp();
+    Object.assign(p, projectPlacement(p, this.packages(p.id)));
+    this.store.writeJson(this.f(p.id, 'project.json'), p);
+  }
   log(id, user, action, extra) { this.store.appendJsonl(this.f(id, 'history.jsonl'), { at: this.stamp(), by: user.id, action, ...extra }); }
   history(id) { return this.store.readJsonl(this.f(id, 'history.jsonl')); }
   baseline(id) { return this.store.readJson(this.f(id, 'baseline/award.json')); }
@@ -55,6 +60,8 @@ class ProjectService {
     return {
       id: p.id, tender_id: p.tender_id, name: p.name, client: this.master.companyName(p.client_id),
       contract_value: p.contract.value, currency: p.contract.currency, award_date: p.contract.award_date,
+      visible_to: p.visible_to || projectPlacement(p, this.packages(p.id)).visible_to,
+      action_by: p.action_by || projectPlacement(p, this.packages(p.id)).action_by,
       status: p.status, stage: p.stage, step: p.step, step_label: STEP_LABELS[p.step] || p.step,
       procurement_ack: p.procurement_ack ? p.procurement_ack.at.slice(0, 10) : null, updated_at: p.updated_at,
       packages: this.packageCounts(p),

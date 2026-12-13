@@ -87,6 +87,8 @@ data/
 - `hold`, `close`, `submission` and `award` are `null` until they apply.
 - **Overdue and reminders are not stored.** They are calculated whenever the tender is read, so they are always current.
 
+Every save also writes `visible_to` and `action_by` (see docs/access.md). `project.json` carries the same two fields.
+
 ## `boq/rev-N.json`
 ```json
 {
@@ -125,6 +127,8 @@ data/
 - `design` is `null` when engineering design is not in scope (`tender.scope.design_in_scope`). Cost = items cost + design cost.
 - `status` becomes `complete` only when `items_status` and `design.status` (if any) are both `complete`.
 - Overhead and contingency are % of cost. Margin is % of (cost + overhead + contingency).
+
+Each BOQ revision keeps its own estimate file. Nothing is deleted when BD makes a new revision: the old estimate becomes `superseded` (keeping `returned` or `sent`). The Cost estimation tab lists every revision with its estimate, status, tender price and the return comment; older ones open read-only.
 
 ## `documents/index.json`
 `[{ id, type, name, file, size, uploaded_by, uploaded_at }]`

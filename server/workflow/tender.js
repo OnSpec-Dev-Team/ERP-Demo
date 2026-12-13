@@ -9,6 +9,7 @@
 // If any check fails a RuleError / ForbiddenError is thrown and nothing is written.
 
 const path = require('path');
+const { tenderPlacement } = require('./placement');
 const { RuleError, ForbiddenError, NotFoundError } = require('./errors');
 
 const STEPS = ['received', 'extract', 'estimation', 'submission'];
@@ -77,7 +78,11 @@ class TenderService {
     }
     return this.store.readJson(this.f(id, 'tender.json'));
   }
-  save(t) { t.updated_at = this.stamp(); this.store.writeJson(this.f(t.id, 'tender.json'), t); }
+  save(t) {
+    t.updated_at = this.stamp();
+    Object.assign(t, tenderPlacement(t, t.boq_current_rev === null ? null : this.estimate(t.id, t.boq_current_rev)));
+    this.store.writeJson(this.f(t.id, 'tender.json'), t);
+  }
   log(id, user, action, extra) {
     this.store.appendJsonl(this.f(id, 'history.jsonl'), { at: this.stamp(), by: user.id, action, ...extra });
   }
@@ -135,6 +140,8 @@ class TenderService {
       tender_price: est && est.status === 'complete' ? est.totals.tender_price : null,
       items_status: est ? est.items_status || null : null,
       design_status: est && est.design ? est.design.status : null,
+      visible_to: t.visible_to || tenderPlacement(t, est).visible_to,
+      action_by: t.action_by || tenderPlacement(t, est).action_by,
       bd_owner: (this.master.users.find((u) => u.id === t.bd_owner_id) || {}).name || '',
       updated_at: t.updated_at,
     };
@@ -146,7 +153,8 @@ class TenderService {
     for (let r = 0; t.boq_current_rev !== null && r <= t.boq_current_rev; r++) {
       const b = this.boq(id, r);
       const e = this.estimate(id, r);
-      revs.push({ rev: r, locked: b.locked, cause: b.cause, note: b.note || '', created_at: b.created_at, lines: b.lines.length, estimate_status: e ? e.status : null });
+      revs.push({ rev: r, locked: b.locked, cause: b.cause, note: b.note || '', created_at: b.created_at, lines: b.lines.length, estimate_status: e ? e.status : null,
+        tender_price: e && e.totals ? e.totals.tender_price : null, sent: e && e.sent ? e.sent : null, returned: e && e.returned ? e.returned : null });
     }
     return {
       tender: t,
@@ -564,7 +572,8 @@ class TenderService {
       return t;
     });
   }
-  saveEstimate(t, est) { this.store.writeJson(this.f(t.id, 'estimate/rev-' + est.boq_rev + '.json'), est); }
+  // Saving an estimate can change who must act (Procurement / Technical done), so the tender is saved too.
+  saveEstimate(t, est) { this.store.writeJson(this.f(t.id, 'estimate/rev-' + est.boq_rev + '.json'), est); this.save(t); }
 
   rate(est, currency, tenderCurrency) {
     if (currency === tenderCurrency) return 1;

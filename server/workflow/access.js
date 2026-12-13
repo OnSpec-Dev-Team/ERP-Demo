@@ -14,23 +14,13 @@ class Access {
     this.projects = projects;
   }
 
-  // s = tender summary (TenderService.summary)
-  tenderVisible(user, s) {
-    switch (user.department) {
-      case 'BD': case 'PC': return true;
-      case 'PROC': return s.status === 'tendering' && s.step === 'estimation';
-      case 'TECH': return s.status === 'tendering' && s.step === 'estimation' && !!s.design_status;
-      default: return false;
-    }
-  }
+  // s = tender summary: visible_to is stored in tender.json (placement.js)
+  tenderVisible(user, s) { return (s.visible_to || []).includes(user.department); }
 
-  // p = project.json
+  // p = project.json (or its summary): visible_to is stored in project.json (placement.js)
   projectVisible(user, p) {
-    switch (user.department) {
-      case 'PM': case 'PC': return true;
-      case 'PROC': case 'TECH': { const pk = this.projects.packages(p.id); return !!pk && pk.release_no > 0; }
-      default: return false;
-    }
+    const v = p.visible_to || this.projects.summary(p).visible_to;
+    return v.includes(user.department);
   }
 
   inboxVisible(user) { return ['PM', 'PC'].includes(user.department); }
