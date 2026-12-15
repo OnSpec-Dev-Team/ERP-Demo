@@ -1,4 +1,4 @@
-# Stage 5 (PO / Contract): input from the user and decisions
+# Stage 5 (PO / Contract): input from the user and decisions — built on branch claude/stage-5-po (rules: [stage-05-po.md](stage-05-po.md))
 
 Stage 4 is built and merged ([stage-04-rfq.md](stage-04-rfq.md), decisions in [stage-04-decisions.md](stage-04-decisions.md)). A project whose packages are all approved is at `step: "ready_for_po"`.
 

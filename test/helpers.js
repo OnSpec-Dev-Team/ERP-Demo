@@ -23,7 +23,7 @@ function setup() {
   const tenders = new TenderService(store, master, { now });
   const projects = new ProjectService(store, master, tenders, { now });
   const u = (id) => master.user(id);
-  return { store, tenders, projects, clock, BD: u('BD'), PROC: u('PROC'), TECH: u('TECH'), PM: u('PM'), PC: u('PC') };
+  return { store, tenders, projects, clock, BD: u('BD'), PROC: u('PROC'), TECH: u('TECH'), PM: u('PM'), PC: u('PC'), CPO: u('CPO') };
 }
 
 // Drive one tender all the way to Awarded (BD and Procurement only).

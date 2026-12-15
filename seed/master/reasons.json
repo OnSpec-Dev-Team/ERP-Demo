@@ -104,5 +104,57 @@
       "code": "OTHER",
       "label": "Other"
     }
+  ],
+  "po_reject": [
+    {
+      "code": "PRICE",
+      "label": "Price too high / over budget",
+      "route": "rfq"
+    },
+    {
+      "code": "VENDOR",
+      "label": "Vendor not acceptable",
+      "route": "rfq"
+    },
+    {
+      "code": "PAYMENT",
+      "label": "Payment terms",
+      "route": "rfq"
+    },
+    {
+      "code": "DELIVERY",
+      "label": "Delivery time",
+      "route": "rfq"
+    },
+    {
+      "code": "TECHNICAL",
+      "label": "Technical concern",
+      "route": "rfq"
+    },
+    {
+      "code": "SITE",
+      "label": "Delivery site / care-of",
+      "route": "po"
+    },
+    {
+      "code": "CLIENT_REF",
+      "label": "Client contract no.",
+      "route": "po"
+    },
+    {
+      "code": "VAT",
+      "label": "VAT",
+      "route": "po"
+    },
+    {
+      "code": "TYPE",
+      "label": "PO type (PO / Contract)",
+      "route": "po"
+    },
+    {
+      "code": "OTHER",
+      "label": "Other (PO data)",
+      "route": "po"
+    }
   ]
 }

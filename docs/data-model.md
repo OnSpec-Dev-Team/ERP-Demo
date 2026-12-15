@@ -224,3 +224,25 @@ Created when PM opens the project.
 - A rejection or a return opens `rev + 1` with the draft copied from the last revision.
 - When every package is `approved`, `project.json` → `step: "ready_for_po"`.
 - Project documents (vendor offers, TBE files): `projects/<PRJ>/documents/index.json` + `files/`.
+
+## `projects/<PRJ>/po.json` (Stages 5–6)
+```json
+{ "schema": 1, "project_id": "PRJ-2604", "number": "PO-PRJ-2604-01",
+  "revisions": [ {
+    "rev": 0, "status": "proc | pc | cpo | approved | rejected", "created_at": "…", "created_by": "PM",
+    "edit_of": 0,
+    "source": { "PMP": { "name": "Pumps", "cbe_rev": 0, "package_rev": 0 } },
+    "lines": [ { "line_id": "L-0001", "item_no": "1", "description": "…", "qty": 1, "unit": "nos", "package": "PMP", "cbe_rev": 0,
+                 "vendor_id": "CMP-0109", "unit_price": 166157.41, "currency": "EUR", "rate": 1.08, "total": 166157.41, "cost": 179450, "est_cost": 185000, "offered": null } ],
+    "vendors": [ { "package": "PMP", "cbe_rev": 0, "vendor_id": "CMP-0109", "offer_ref": "…", "delivery": {}, "payment_terms": {}, "incoterm": "FCA", "origin": "Italy", "validity": "…" } ],
+    "totals": { "cost": 233262.8, "est_cost": 239520, "diff": -6257.2, "contract_value": 295113, "by_vendor": {}, "by_package": {} },
+    "fields": { "type": "po | contract", "site": "SITE-WTP", "care_of": "STORE", "client_contract_no": "NWA-C-2026-061", "vat": "VAT14" },
+    "submitted_at": "…", "submitted_by": "PROC",
+    "pc":  { "result": "approved | rejected", "comment": "", "by": "PC", "at": "…", "reason_code": "PRICE", "route": "rfq | po", "packages": ["DOS"] },
+    "cpo": null } ] }
+```
+- `edit_of` is only on a revision made by a PO-data rejection (Procurement edits it). A package rejection makes the next revision when PM releases the PO again.
+- Lists: `master/lists.json` → `po_types`, `delivery_sites`, `care_of`, `vat`; reasons: `master/reasons.json` → `po_reject` (each with its `route`).
+- `project.json` steps: `ready_for_po` (PM releases) → `po` (Procurement / Project Control / CPO, see the current revision's `status`) → `client_approval`.
+- An RFQ revision reopened by a PO rejection carries `reopen: { by, po, po_rev, reason_code, comment, at }`.
+

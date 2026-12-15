@@ -218,6 +218,7 @@ const methods = {
         items: JSON.parse(JSON.stringify(d.items)),
         vendors: Object.fromEntries(used.map((vid) => [vid, { ...d.vendors[vid] }])),
         fx: (d.fx || []).map((x) => ({ ...x, date: this.today() })),
+        reopen: d.reopen || null, // set when Project Control / the CPO sent the package back from the PO
         tbe: null, pm: null,
       };
       q.revisions.push(rev);

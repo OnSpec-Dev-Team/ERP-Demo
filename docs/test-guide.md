@@ -77,7 +77,7 @@ Starts from an awarded tender. Vendors are dealt with **outside the demo**: you 
 
 | # | Acting as | Do | Expected |
 |---|---|---|---|
-| C1 | Project Management | **Ready for Award** → open `TND-2026-0012` as a project. | New project at **Packaging** (packages pre-filled from the estimate groups). |
+| C1 | Project Management | **Ready for Award** → open `TND-2026-0014` (Ground Storage Tanks) as a project. | New project at **Packaging** (packages pre-filled from the estimate groups). |
 | C2 | Project Management | **Packages** tab: check each item has a package → **Save packages** → **Release packages as RFQ →** | Step **Procurement acknowledgement**. |
 | C3 | Procurement | **Projects** → the project → **Acknowledge packages** | Step **RFQ & evaluation**. One RFQ per package, all with Procurement. |
 | C4 | Procurement | **RFQ & evaluation** tab → click a package. For each item pick the **vendor**, **unit price**, **currency** (try EUR on one item to split vendors and currencies). | Each vendor gets a row in **Vendors in this draft**; an **Exchange rates** line appears for EUR. |
@@ -100,3 +100,27 @@ Starts from an awarded tender. Vendors are dealt with **outside the demo**: you 
 | Cables, Civil Works | Rev 0 drafts with Procurement. |
 
 `PRJ-2602` is waiting for Procurement to acknowledge: acknowledge it to start its RFQs from zero.
+
+# Stages 5–6: PO and approvals
+
+## Scenario D: release → complete → Project Control → CPO, with both kinds of rejection
+Start from `PRJ-2604` (all packages approved), or finish all packages of your own project first.
+
+| # | Acting as | Do | Expected |
+|---|---|---|---|
+| D1 | Project Management | Projects → Your work → `PRJ-2604` → **Release PO →** | **PO** tab appears: `PO-PRJ-2604-01 Rev 00`, built from the approved packages (items, vendors, terms, value vs estimate and contract value). With Procurement. |
+| D2 | Procurement | PO tab → **Send to Project Control →** with nothing filled. | Refused, listing the missing PO data. |
+| D3 | Procurement | Pick PO type, delivery site, care-of, VAT; type the client contract no. → **Save** → **Send to Project Control →** | With **Project Control**. |
+| D4 | Project Control | Your work → **Approve: send to the CPO →** (note optional). | With the **CPO**. |
+| D5 | CPO | (menu: Projects and Workflow cycle only) Your work → **Reject**: reason *Price too high*, no package ticked. | Refused: tick the package(s). |
+| D6 | CPO | Reject again with *Chemical Dosing* ticked and a comment. | Project back at **RFQ & evaluation**: only Chemical Dosing is with Procurement (Rev 1), with the rejection shown in orange. Pumps and Panels stay approved. |
+| D7 | Procurement → Technical → PM | Lower the dosing price → send → accept TBE → approve. | **Release PO →** shows again for PM. |
+| D8 | Project Management | **Release PO →** | `Rev 01`: PO data carried over; Rev 00 kept with both decisions. |
+| D9 | Procurement → Project Control → CPO | Send, approve, approve. | **PO approved: waiting for client approval** (Stage 7). |
+
+## Already in the sample data
+| Project | Shows |
+|---|---|
+| `PRJ-2604` Sludge Dewatering Unit | All 3 packages approved: waiting for PM to **Release PO**. |
+| `PRJ-2605` Reservoir Inlet Works | `Rev 00` rejected by Project Control (*Client contract no.*), Procurement fixed it in `Rev 01`, now waiting for **Project Control**. Try a PO-data rejection (e.g. *VAT*) to see Procurement get `Rev 02`. |
+

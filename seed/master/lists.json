@@ -105,6 +105,10 @@
     {
       "code": "PC",
       "label": "Project Control"
+    },
+    {
+      "code": "CPO",
+      "label": "CPO"
     }
   ],
   "package_categories": [
@@ -197,6 +201,78 @@
     {
       "code": "DDP",
       "label": "Delivered Duty Paid"
+    }
+  ],
+  "po_types": [
+    {
+      "code": "po",
+      "label": "PO (supply only)"
+    },
+    {
+      "code": "contract",
+      "label": "Contract (vendor also executes on site)"
+    }
+  ],
+  "delivery_sites": [
+    {
+      "code": "SITE-WTP",
+      "label": "Water treatment plant site, Kafr El Dawar (fake)"
+    },
+    {
+      "code": "SITE-BPS",
+      "label": "Booster pump station site, 6th of October City (fake)"
+    },
+    {
+      "code": "SITE-CHL",
+      "label": "Chlorination building site, Helwan (fake)"
+    },
+    {
+      "code": "STORE-CAI",
+      "label": "EPC Contractor central store, Cairo (fake)"
+    },
+    {
+      "code": "PORT-ALX",
+      "label": "Alexandria port, freight forwarder warehouse (fake)"
+    }
+  ],
+  "care_of": [
+    {
+      "code": "SITE_MGR",
+      "label": "Site manager (EPC Contractor)"
+    },
+    {
+      "code": "STORE",
+      "label": "Site store keeper (EPC Contractor)"
+    },
+    {
+      "code": "CLIENT_STORE",
+      "label": "Client's store keeper"
+    },
+    {
+      "code": "CONSULTANT",
+      "label": "Consultant's resident engineer"
+    },
+    {
+      "code": "FORWARDER",
+      "label": "Freight forwarder / clearing agent"
+    }
+  ],
+  "vat": [
+    {
+      "code": "VAT14",
+      "label": "VAT 14% (standard)"
+    },
+    {
+      "code": "ZERO",
+      "label": "Zero-rated (0%)"
+    },
+    {
+      "code": "EXEMPT",
+      "label": "Exempt"
+    },
+    {
+      "code": "REVERSE",
+      "label": "Reverse charge (foreign supplier)"
     }
   ]
 }

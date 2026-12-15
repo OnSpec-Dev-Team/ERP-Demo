@@ -39,6 +39,7 @@ async function seed(dataDir, opts = {}) {
   const PROC2 = U['PROC'];
   const TECH = U['TECH'];
   const PM = U['PM'];
+  const PC = U['PC'];
 
   const doc = (title) => ({ originalname: title.replace(/[^A-Za-z0-9]+/g, '-') + '.pdf', buffer: fakePdf(title) });
 
@@ -398,6 +399,70 @@ async function seed(dataDir, opts = {}) {
     at(0, 8);
     const ids = prj.load(p.id).items;
     await prj.savePackages(PM, p.id, { assign: { [ids[0].line_id]: 'DOS', [ids[1].line_id]: 'INS', [ids[3].line_id]: 'VLV' } });
+  }
+
+  // ---------- 13/14. Stage 5-6 samples: every package approved (Stage 4 done quickly) ----------
+  const { LISTS: TL } = require('../server/workflow/terms');
+  const payP = (code) => { const x = TL.pay_presets.find((y) => y.code === code); return { preset: code, plan: x.plan, guarantee: x.guarantee }; };
+  const vendorTerms = (ref, extra = {}) => ({ offer_ref: ref, offer_date: day(-4), delivery: { qty: 10, unit: 'weeks', from: 'po_ack' }, payment_terms: payP('30_70'), incoterm: 'DAP', origin: 'Egypt', validity: day(60), ...extra });
+  async function approvedProject(daysAgo, spec, pkgs) {
+    const t = await quickAward(daysAgo, spec);
+    at(6, 9);
+    const p = await prj.open(PM, t.id);
+    const items = prj.load(p.id).items;
+    const byNo = (no) => items.find((l) => l.item_no === no);
+    const assign = {};
+    for (const [code, x] of Object.entries(pkgs)) for (const no of Object.keys(x.items)) assign[byNo(no).line_id] = code;
+    await prj.savePackages(PM, p.id, { assign });
+    await prj.releasePackages(PM, p.id);
+    at(5, 10);
+    await prj.acknowledge(PROC, p.id);
+    for (const [code, x] of Object.entries(pkgs)) {
+      at(3, 9);
+      const its = {};
+      for (const [no, [vendor_id, factor, currency]] of Object.entries(x.items)) { const l = byNo(no); its[l.line_id] = { vendor_id, unit_price: Math.round(l.est_unit_cost * factor / (currency === 'EUR' ? 1.08 : 1) * 100) / 100, currency }; }
+      await prj.saveCbe(PROC, p.id, { code, items: its, vendors: x.vendors, fx: x.fx || [] });
+      for (const vid of Object.keys(x.vendors)) await prj.uploadOffer(PROC, p.id, { code, vendor_id: vid }, doc('Offer ' + x.vendors[vid].offer_ref));
+      await prj.submitCbe(PROC, p.id, { code });
+      at(2, 11); await prj.tbe(TECH, p.id, { code, result: 'accepted' });
+      at(2, 15); await prj.pmDecision(PM, p.id, { code, result: 'approved' });
+    }
+    return p;
+  }
+
+  // 13. All packages approved: waiting for PM to release the PO.
+  await approvedProject(30, {
+    tender: { name: 'Sludge Dewatering Unit SDU-1 (fake)', client_id: 'CMP-0001', client_ref: 'NWA/T/2026/061', submission_deadline: day(-22), currency: 'USD' },
+    docs: ['Invitation NWA-061'],
+    info: { consultant_id: 'CMP-0011', scope: { description: 'Supply of a decanter centrifuge, polymer dosing and its control panel.', disciplines: ['mechanical', 'electrical'] }, dates: { expected_start: day(20), duration_months: 6 } },
+    lines: [L('1', 'Decanter centrifuge 30 m3/h', 'mechanical', 'nos', 1, 185000), L('2', 'Polymer dosing unit', 'mechanical', 'set', 1, 24000), L('3', 'Centrifuge control panel', 'electrical', 'nos', 1, 28000)],
+    markups: { overhead_pct: 7, contingency_pct: 4, margin_pct: 11 }, awardDaysAgo: 8,
+  }, {
+    PMP: { items: { 1: ['CMP-0109', 0.97, 'EUR'] }, vendors: { 'CMP-0109': vendorTerms('AQ-Q-26-0388', { origin: 'Italy', incoterm: 'FCA', payment_terms: payP('30_60_10'), delivery: { qty: 18, unit: 'weeks', from: 'drawings' } }) }, fx: [{ from: 'EUR', rate: 1.08 }] },
+    DOS: { items: { 2: ['CMP-0110', 0.95, 'USD'] }, vendors: { 'CMP-0110': vendorTerms('CD-7802', { origin: 'United Arab Emirates' }) } },
+    ELP: { items: { 3: ['CMP-0105', 1.02, 'USD'] }, vendors: { 'CMP-0105': vendorTerms('VPS/Q/26/1201', { origin: 'United Arab Emirates', delivery: { qty: 14, unit: 'weeks', from: 'drawings' } }) } },
+  });
+
+  // 14. PO released; Rev 00 rejected by Project Control (client contract no.); Rev 01 fixed, waiting for Project Control.
+  {
+    const p = await approvedProject(32, {
+      tender: { name: 'Reservoir Inlet Works RIW-3 (fake)', client_id: 'CMP-0002', client_ref: 'RSP-RIW-03', submission_deadline: day(-24), currency: 'USD' },
+      docs: ['Invitation RSP-RIW-03'],
+      info: { consultant_id: 'CMP-0013', scope: { description: 'Inlet valves, flow meter and LV cabling for a reservoir inlet chamber.', disciplines: ['piping', 'instrumentation', 'electrical'] }, dates: { expected_start: day(15), duration_months: 5 } },
+      lines: [L('1', 'Butterfly valve DN600 PN16', 'piping', 'nos', 4, 6200), L('2', 'Electromagnetic flow meter DN600', 'instrumentation', 'nos', 1, 9800), L('3', 'LV power cable 4x70 mm2', 'electrical', 'm', 900, 29)],
+      markups: { overhead_pct: 7, contingency_pct: 4, margin_pct: 11 }, awardDaysAgo: 9,
+    }, {
+      VLV: { items: { 1: ['CMP-0103', 1.03, 'EUR'] }, vendors: { 'CMP-0103': vendorTerms('EV-2026-7690', { origin: 'Germany', incoterm: 'FOB', payment_terms: payP('lc_sight') }) }, fx: [{ from: 'EUR', rate: 1.08 }] },
+      INS: { items: { 2: ['CMP-0106', 0.98, 'USD'] }, vendors: { 'CMP-0106': vendorTerms('PIL-Q-5521', { origin: 'United Kingdom', incoterm: 'CIF' }) } },
+      CBL: { items: { 3: ['CMP-0104', 0.96, 'USD'] }, vendors: { 'CMP-0104': vendorTerms('CCS-26-QT-0901', { delivery: { qty: null, unit: null, from: 'ex_stock' }, payment_terms: payP('net30') }) } },
+    });
+    at(1, 9); await prj.releasePo(PM, p.id);
+    at(1, 11);
+    await prj.savePo(PROC, p.id, { type: 'po', site: 'SITE-BPS', care_of: 'SITE_MGR', client_contract_no: 'RSP-RIW-03', vat: 'VAT14' });
+    await prj.submitPo(PROC, p.id);
+    at(0, 9); await prj.poDecision(PC, p.id, { result: 'rejected', reason_code: 'CLIENT_REF', comment: 'RSP-RIW-03 is the tender reference: use the client contract no. from the signed contract (RSP-C-2026-118).' });
+    at(0, 10); await prj.savePo(PROC, p.id, { client_contract_no: 'RSP-C-2026-118' });
+    await prj.submitPo(PROC, p.id);
   }
 
   // ---------- 11. Awarded, waiting for PM to open the project ----------

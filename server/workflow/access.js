@@ -5,7 +5,7 @@
 const { ForbiddenError } = require('./errors');
 
 const DEPT = {
-  BD: 'Business Development', PROC: 'Procurement', TECH: 'Technical', PM: 'Project Management', PC: 'Project Control',
+  BD: 'Business Development', PROC: 'Procurement', TECH: 'Technical', PM: 'Project Management', PC: 'Project Control', CPO: 'CPO',
 };
 
 class Access {
@@ -29,7 +29,7 @@ class Access {
   pages(user) {
     return {
       BD: ['tenders', 'cycle'], PROC: ['tenders', 'projects', 'cycle'], TECH: ['projects', 'cycle'],
-      PM: ['handoffs', 'projects', 'cycle'], PC: ['tenders', 'handoffs', 'projects', 'cycle'],
+      PM: ['handoffs', 'projects', 'cycle'], PC: ['tenders', 'handoffs', 'projects', 'cycle'], CPO: ['projects', 'cycle'],
     }[user.department] || ['cycle'];
   }
 
@@ -40,6 +40,7 @@ class Access {
         PROC: '(Procurement sees tenders only while at cost estimation).',
         TECH: '(Technical has no part in tenders: it works on released projects).',
         PM: '(Project Management works on projects, not tenders).',
+        CPO: '(the CPO works on projects: its job starts after the award).',
       }[user.department] || '.'));
     }
   }

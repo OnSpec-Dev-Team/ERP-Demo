@@ -6,7 +6,7 @@
 // The server checks visible_to on every read (access.js); the screens use action_by.
 
 const ALWAYS = ['BD', 'PC'];           // tenders: BD owns them, Project Control reads everything
-const ALWAYS_PRJ = ['PM', 'PC'];       // projects: PM owns them, Project Control reads everything
+const ALWAYS_PRJ = ['PM', 'PC', 'CPO']; // projects: PM owns them, Project Control and the CPO read everything
 
 // t = tender.json, est = estimate of the current BOQ revision (or null)
 function tenderPlacement(t, est) {
@@ -29,12 +29,13 @@ function tenderPlacement(t, est) {
 
 // p = project.json, pk = packages.json (or null)
 // rfqActors: departments with an RFQ waiting on them (Stage 4), from rfq.js
-function projectPlacement(p, pk, rfqActors = []) {
+// poActors: who has the PO now (Stage 5/6), from po.js
+function projectPlacement(p, pk, rfqActors = [], poActors = []) {
   const visible = [...ALWAYS_PRJ];
   if (pk && pk.release_no > 0) visible.push('PROC', 'TECH');
   let action = [];
   if (p.status === 'active') {
-    action = p.step === 'packaging' ? ['PM'] : p.step === 'rfq' ? rfqActors : ['PROC'];   // procurement_ack, ready_for_po
+    action = { packaging: ['PM'], procurement_ack: ['PROC'], rfq: rfqActors, ready_for_po: ['PM'], po: poActors, client_approval: [] }[p.step] || [];
   } else if (p.status === 'on_hold') {
     action = ['PM'];
   }

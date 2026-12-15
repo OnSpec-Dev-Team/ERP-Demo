@@ -84,7 +84,7 @@ test('Technical rejects â†’ Rev 1 for Procurement (starts from Rev 0); accepts â
   assert.deepEqual(q.revisions.map((r) => r.tbe.result + '/' + (r.pm ? r.pm.result : '-')), ['rejected/-', 'accepted/returned', 'accepted/approved']);
   const p = c.projects.load(id);
   assert.equal(p.step, 'ready_for_po');
-  assert.deepEqual(p.action_by, ['PROC']);
+  assert.deepEqual(p.action_by, ['PM']);
 });
 
 test('PM can reopen packaging at RFQ only until Procurement sends its first CBE result', async () => {

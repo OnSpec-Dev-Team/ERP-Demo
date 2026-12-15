@@ -36,8 +36,9 @@ Then open http://localhost:3000.
 | 2 | **Award**: open project (PM, one click) | **Live** |
 | 3 | **Package**: PM groups awarded items into packages (master list) → release all → Procurement acknowledges | **Live** |
 | 4 | **RFQ & evaluation**: Procurement enters the CBE result per package (vendors handled outside the demo) → Technical (TBE) → PM final approval, with revisions | **Live**. See [docs/stage-04-rfq.md](docs/stage-04-rfq.md) |
-| 5 | **PO / Contract**: PM releases the PO once every package is approved → Procurement completes it → approval | Next (questions in progress) |
-| 6–11 | PO approvals (PM → Project Control → CPO), Client approval, PO issue & vendor ack., Handover to PM, Shipping, Payment | Planned |
+| 5 | **PO / Contract**: PM releases one PO per project once every package is approved → Procurement completes the PO data | **Live** (branch `claude/stage-5-po`). See [docs/stage-05-po.md](docs/stage-05-po.md) |
+| 6 | **PO approvals**: Project Control → CPO; rejections routed back to RFQ (ticked packages) or to Procurement (PO data) | **Live** (branch `claude/stage-5-po`) |
+| 7–11 | Client approval, PO issue & vendor ack., Handover to PM, Shipping, Payment | Planned |
 
 ## Documents
 

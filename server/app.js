@@ -143,6 +143,11 @@ function createApp(opts = {}) {
     submit_cbe: (u, id, d) => projects.submitCbe(u, id, d),
     tbe: (u, id, d, f) => projects.tbe(u, id, d, f),
     pm_decision: (u, id, d) => projects.pmDecision(u, id, d),
+    // Stage 5/6: PO / Contract and PO approvals
+    release_po: (u, id) => projects.releasePo(u, id),
+    save_po: (u, id, d) => projects.savePo(u, id, d),
+    submit_po: (u, id) => projects.submitPo(u, id),
+    po_decision: (u, id, d) => projects.poDecision(u, id, d),
   };
   app.post('/api/projects/:id/actions/:action', upload.single('file'), wrap(async (req, res) => {
     const fn = PROJECT_ACTIONS[req.params.action];

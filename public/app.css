@@ -37,6 +37,7 @@ h1{font-size:22px} h2{font-size:17px} h3{font-size:14px}
 .row .sp{flex:1}
 .grid{display:grid;gap:12px}
 .g4{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
 .g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
 
 /* buttons */

@@ -21,7 +21,8 @@ These are decisions that apply to every stage of the simulation.
 | Procurement | `PROC` | Item cost estimation (estimate sheet: group, vendor, price), RFQ, routing offers for technical approval, PO |
 | Technical | `TECH` | No part in tenders. Sees projects once packages are released; technical review later |
 | Project Management | `PM` | Technical approval; Onspec's key contact with the client and consultant (their approval or rejection) |
-| Project Control | `PC` | Watches the whole cycle, over/under budget, invoices, finance reports |
+| Project Control | `PC` | Watches the whole cycle, over/under budget, invoices, finance reports; approves every PO |
+| CPO | `CPO` | One person. Sees all projects (read-only); its only action is approving POs, after Project Control |
 
 ## 4. Users in the simulation
 - There is no login. A **picker** at the top of the screen sets which department you are acting as.

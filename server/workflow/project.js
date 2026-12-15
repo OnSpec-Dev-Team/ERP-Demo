@@ -7,13 +7,16 @@
 const { RuleError, ForbiddenError, NotFoundError } = require('./errors');
 const { projectPlacement } = require('./placement');
 const { installRfq } = require('./rfq');
+const { installPo } = require('./po');
 
 const STEP_LABELS = {
   packaging: 'Packaging',
   procurement_ack: 'Procurement acknowledgement',
   ready_for_rfq: 'Ready for RFQ', // older records; moved to rfq at start-up
   rfq: 'RFQ & evaluation',
-  ready_for_po: 'Ready for PO',
+  ready_for_po: 'Ready for PO: PM releases the PO',
+  po: 'PO & approvals',
+  client_approval: 'PO approved: waiting for client approval',
 };
 const pad = (n, w) => String(n).padStart(w, '0');
 const blank = (s) => s === undefined || s === null || String(s).trim() === '';
@@ -55,7 +58,7 @@ class ProjectService {
         this.save(p);
         continue;
       }
-      const n = projectPlacement(p, this.packages(id), this.rfqActors(id));
+      const n = projectPlacement(p, this.packages(id), this.rfqActors(id), this.poActors(id));
       if (JSON.stringify([p.visible_to, p.action_by]) !== JSON.stringify([n.visible_to, n.action_by])) {
         this.store.writeJson(this.f(id, 'project.json'), Object.assign(p, n));
       }
@@ -64,7 +67,7 @@ class ProjectService {
 
   save(p) {
     p.updated_at = this.stamp();
-    Object.assign(p, projectPlacement(p, this.packages(p.id), this.rfqActors(p.id)));
+    Object.assign(p, projectPlacement(p, this.packages(p.id), this.rfqActors(p.id), this.poActors(p.id)));
     this.store.writeJson(this.f(p.id, 'project.json'), p);
   }
   log(id, user, action, extra) { this.store.appendJsonl(this.f(id, 'history.jsonl'), { at: this.stamp(), by: user.id, action, ...extra }); }
@@ -80,9 +83,10 @@ class ProjectService {
     return {
       id: p.id, tender_id: p.tender_id, name: p.name, client: this.master.companyName(p.client_id),
       contract_value: p.contract.value, currency: p.contract.currency, award_date: p.contract.award_date,
-      visible_to: p.visible_to || projectPlacement(p, this.packages(p.id), this.rfqActors(p.id)).visible_to,
-      action_by: p.action_by || projectPlacement(p, this.packages(p.id), this.rfqActors(p.id)).action_by,
+      visible_to: p.visible_to || projectPlacement(p, this.packages(p.id), this.rfqActors(p.id), this.poActors(p.id)).visible_to,
+      action_by: p.action_by || projectPlacement(p, this.packages(p.id), this.rfqActors(p.id), this.poActors(p.id)).action_by,
       rfq: this.rfqCounts(p.id),
+      po: (() => { const c = this.poCurrent(p.id); return c ? { rev: c.rev, status: c.status } : null; })(),
       status: p.status, stage: p.stage, step: p.step, step_label: STEP_LABELS[p.step] || p.step,
       procurement_ack: p.procurement_ack ? p.procurement_ack.at.slice(0, 10) : null, updated_at: p.updated_at,
       packages: this.packageCounts(p),
@@ -124,7 +128,7 @@ class ProjectService {
 
   detail(id, user) {
     const p = this.load(id);
-    return { project: p, summary: this.summary(p), baseline: this.baseline(id), packages: this.packageView(p), rfq: this.rfqView(p), documents: this.pdocs(id), history: this.history(id).reverse(), actions: user ? this.allowedActions(p, user) : [] };
+    return { project: p, summary: this.summary(p), baseline: this.baseline(id), packages: this.packageView(p), rfq: this.rfqView(p), po: this.poView(p), documents: this.pdocs(id), history: this.history(id).reverse(), actions: user ? this.allowedActions(p, user) : [] };
   }
 
   allowedActions(p, user) {
@@ -135,6 +139,11 @@ class ProjectService {
     if (user.department === 'PROC' && at('cbe')) a.push('save_cbe', 'upload_offer', 'submit_cbe');
     if (user.department === 'TECH' && at('tbe')) a.push('tbe');
     if (user.department === 'PM' && at('pm')) a.push('pm_decision');
+    const po = p.status === 'active' && p.step === 'po' ? this.poCurrent(p.id) : null;
+    if (user.department === 'PROC' && po && po.status === 'proc') a.push('save_po', 'submit_po');
+    if (user.department === 'PC' && po && po.status === 'pc') a.push('po_decision');
+    if (user.department === 'CPO' && po && po.status === 'cpo') a.push('po_decision');
+    if (user.department === 'PM' && p.status === 'active' && p.step === 'ready_for_po') a.push('release_po');
     if (user.department === 'PM') {
       if (p.status === 'active' && p.step === 'packaging') a.push('save_packages', 'release_packages');
       if (p.status === 'active' && (p.step === 'procurement_ack' || (p.step === 'rfq' && !this.rfqStarted(p.id)))) a.push('reopen_packages');
@@ -372,5 +381,6 @@ Object.assign(ProjectService.prototype, {
   },
 });
 installRfq(ProjectService);
+installPo(ProjectService);
 
 module.exports = { ProjectService, STEP_LABELS };

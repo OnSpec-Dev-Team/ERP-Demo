@@ -9,7 +9,8 @@ The **server enforces** these rules on every read and action (`server/workflow/a
 | **Procurement** | Tenders, Projects, Workflow cycle | **Only while at cost estimation** (works with BD only, no technical approval) | No | **Only after PM releases all packages**; then acknowledges them |
 | **Technical** | Projects, Workflow cycle | **None** (no part in tender to award) | No | Only after PM releases all packages (technical approval comes in Stage 4) |
 | **Project Management** | Ready for Award, Projects, Workflow cycle | No (only the tender documents carried into its projects) | Yes | **All** |
-| **Project Control** | Everything | All, read-only | Yes, read-only | All, read-only |
+| **Project Control** | Everything | All, read-only | Yes, read-only | All, read-only; **approves every PO** (Stage 6) |
+| **CPO** | Projects, Workflow cycle | No | No | All, read-only; its **only action is approving POs** (after Project Control) |
 
 - **Workflow cycle** page (map of stages and rules, no records): everyone.
 - **Tender documents** can be downloaded with the tender, or with a project opened from that tender.
@@ -32,8 +33,8 @@ Every `tender.json` and `project.json` carries two fields, worked out on every s
 
 | Project | visible_to | action_by |
 |---|---|---|
-| packaging, not yet released | PM, PC | PM |
-| packages released (any later step) | PM, PC, PROC, TECH | procurement_ack: PROC · rfq: whoever has a package waiting (PROC CBE result, TECH TBE, PM approval) · ready_for_po: PROC |
+| packaging, not yet released | PM, PC, CPO | PM |
+| packages released (any later step) | PM, PC, CPO, PROC, TECH | procurement_ack: PROC · rfq: whoever has a package waiting (PROC CBE result, TECH TBE, PM approval) · ready_for_po: PM (release PO) · po: whoever has the PO (PROC complete, PC, CPO) · client_approval: none yet |
 | on hold | as above | PM |
 
 ## Open points

@@ -3,5 +3,6 @@
   {"id": "PROC", "name": "Procurement", "department": "PROC"},
   {"id": "TECH", "name": "Technical", "department": "TECH"},
   {"id": "PM", "name": "Project Management", "department": "PM"},
-  {"id": "PC", "name": "Project Control", "department": "PC"}
+  {"id": "PC", "name": "Project Control", "department": "PC"},
+  {"id": "CPO", "name": "CPO", "department": "CPO"}
 ]
