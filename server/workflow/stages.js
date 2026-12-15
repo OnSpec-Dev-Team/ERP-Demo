@@ -9,11 +9,12 @@ const STAGES = [
   { code: 'package',   no: 3,  name: 'Package',           owner: 'PM',   status: 'live',    receives: 'projects/<PRJ>/project.json', hands_over: 'projects/<PRJ>/packages.json (released)' },
   { code: 'rfq',       no: 4,  name: 'RFQ & evaluation', note: 'Vendors handled outside the demo. Procurement enters the CBE result per package; Technical reviews (TBE); PM gives final approval', owner: 'PROC', status: 'live', receives: 'projects/<PRJ>/packages.json (released)', hands_over: 'projects/<PRJ>/rfq.json (approved revisions)' },
   { code: 'po',        no: 5,  name: 'PO / Contract',     owner: 'PROC', status: 'next', receives: 'projects/<PRJ>/rfq.json (approved revisions)' },
-  { code: 'approval',  no: 6,  name: 'PO approvals', note: 'Project Control and client/consultant in parallel', owner: 'PC', status: 'planned' },
-  { code: 'issue',     no: 7,  name: 'PO issue & vendor ack.', owner: 'PROC', status: 'planned' },
-  { code: 'handover',  no: 8,  name: 'Handover to PM',    owner: 'PM',   status: 'planned' },
-  { code: 'shipping',  no: 9,  name: 'Shipping',          owner: 'PROC', status: 'planned' },
-  { code: 'payment',   no: 10, name: 'Payment',           owner: 'PM',   status: 'planned' },
+  { code: 'approval',  no: 6,  name: 'PO approvals', note: 'Internal: PM (already approved through the packages) → Project Control → CPO', owner: 'PC', status: 'planned' },
+  { code: 'client',    no: 7,  name: 'Client approval', note: 'Client / consultant approval of the PO, obtained by PM', owner: 'PM', status: 'planned' },
+  { code: 'issue',     no: 8,  name: 'PO issue & vendor ack.', owner: 'PROC', status: 'planned' },
+  { code: 'handover',  no: 9,  name: 'Handover to PM',    owner: 'PM',   status: 'planned' },
+  { code: 'shipping',  no: 10, name: 'Shipping',          owner: 'PROC', status: 'planned' },
+  { code: 'payment',   no: 11, name: 'Payment',           owner: 'PM',   status: 'planned' },
 ];
 
 module.exports = { STAGES };

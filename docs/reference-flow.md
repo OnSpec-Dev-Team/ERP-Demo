@@ -23,12 +23,12 @@ Source tags: **[C]** CPO 10 Dec · **[M]** meeting 9 Dec · **[W]** walkthrough 
 | 5 | Technical loop: offer → comments → revised offer (Rev 0, 1, 2…) until TBE + technical approval | Technical ↔ Vendor via Procurement | Stage 4, parallel track |
 | 6 | CBE: price, delivery, payment term, country of origin; project priority decides; one vendor settled | Procurement | Stage 4, parallel track |
 | 7 | PO (supply only) or Contract (vendor also executes) | Procurement | Stage 5 |
-| 8 | Project Control reviews **every** PO, in parallel with 9 | Project Control | Stage 6 |
-| 9 | Client/consultant approval only when needed (no fixed criterion); PM obtains it | Client via PM | Stage 6 |
-| 10 | Issue + vendor acknowledgment (signed, stamped POA); delivery counts from the POA | Procurement → Vendor | Stage 7 |
-| 11 | Handover to PM: addenda, invoiced vs received, profit/loss per package; variations ±25% of PO value | Procurement → PM | Stage 8 |
-| 12 | Shipping: docs approved by Procurement, customs, delivery to site; CargoX number on Foreign PO | Vendor / agent → Procurement | Stage 9 |
-| 13 | Payment: supplier PO on payment term after arrival; contractor invoice PM → CPO → Finance, warn at 90% of contract value | PM → Accounting | Stage 10 |
+| 8 | Project Control reviews **every** PO, in parallel with 9 | Project Control | Stage 6 PO approvals (**demo:** PM → Project Control → CPO, in sequence) |
+| 9 | Client/consultant approval only when needed (no fixed criterion); PM obtains it | Client via PM | **Stage 7 Client approval** (demo: separate, after internal approval) |
+| 10 | Issue + vendor acknowledgment (signed, stamped POA); delivery counts from the POA | Procurement → Vendor | Stage 8 |
+| 11 | Handover to PM: addenda, invoiced vs received, profit/loss per package; variations ±25% of PO value | Procurement → PM | Stage 9 |
+| 12 | Shipping: docs approved by Procurement, customs, delivery to site; CargoX number on Foreign PO | Vendor / agent → Procurement | Stage 10 |
+| 13 | Payment: supplier PO on payment term after arrival; contractor invoice PM → CPO → Finance, warn at 90% of contract value | PM → Accounting | Stage 11 |
 
 ### The user's description of Stage 4 (to design next)
 Procurement asks about 3 vendors per item, then sends its **first choice for each item** (vendor, price, specs) to **PM for technical approval**. Approved means final. Any edit asks for a new revision with the required change, until a revision is approved, whatever its number. Price, delivery time and payment terms are Procurement's alone. **Project Control can refuse the total price.**
