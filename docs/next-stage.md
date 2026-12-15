@@ -15,6 +15,7 @@ Procurement asks about 3 vendors per item, then sends its **first choice for eac
 | # | Question | Decision |
 |---|---|---|
 | 1 | Who gives technical approval on vendor offers? | **Technical team reviews** the offers (comments → vendor revises → TBE). **Project Management gives the final approval.** Procurement runs the CBE in parallel. (Reference artifact v3 + user, 15 Dec) |
+| 2 | What does one RFQ cover? | **One RFQ per package**, with all its items, sent to several vendors. A vendor may quote only some of the items. |
 
 ## Questions to settle (one by one)
 1. Is the document Procurement sends to PM one per package, or per item?
