@@ -121,3 +121,23 @@ test('Delivery, payment terms and origin come from the system lists; payments mu
   assert.equal(paymentText(v.payment_terms), '30% on PO signing (advance) by bank transfer; 70% 30 days after delivery to site by bank transfer · Advance payment guarantee');
   assert.equal(deliveryText({ qty: 8, unit: 'weeks', from: 'po_ack' }), '8 weeks from PO acknowledgement');
 });
+
+test('Per item the vendor can offer an alternative: description, make / model and what differs; it is kept in the revision', async () => {
+  const c = setup();
+  const { id, L } = await atRfq(c);
+  const save = (offered) => c.projects.saveCbe(c.PROC, id, { code: 'GRP', items: { [L[1]]: { offered } } });
+  await assert.rejects(save({ as: 'alternative', make_model: 'X1', description: 'Valve', changes: ['size'] }), /same description as the BOQ/);
+  await assert.rejects(save({ as: 'alternative', make_model: 'X1', description: 'Valve DN250', changes: [] }), /pick what is different/);
+  await assert.rejects(save({ as: 'alternative', make_model: '', description: 'Valve DN250', changes: ['size'] }), /make \/ model/);
+  await save({ as: 'alternative', make_model: 'X1', description: 'Valve DN250', changes: ['size', 'bogus'] });
+  await fill(c, id, L);
+  await c.projects.submitCbe(c.PROC, id, { code: 'GRP' });
+  const rev = c.projects.rfqView(c.projects.load(id)).find((x) => x.code === 'GRP').revisions[0];
+  assert.deepEqual(rev.items[L[1]].offered, { as: 'alternative', make_model: 'X1', description: 'Valve DN250', changes: ['size'] });
+  // As specified with only a model is kept; as specified with nothing is cleared.
+  await c.projects.tbe(c.TECH, id, { code: 'GRP', result: 'rejected', comment: 'DN250 too small' });
+  await save({ as: 'specified', make_model: 'X2' });
+  assert.equal(c.projects.rfqView(c.projects.load(id))[0].draft.items[L[1]].offered.make_model, 'X2');
+  await save(null);
+  assert.equal(c.projects.rfqView(c.projects.load(id))[0].draft.items[L[1]].offered, null);
+});

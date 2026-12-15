@@ -12,7 +12,7 @@
 //   Rfq = { code, name, package_rev, status: cbe|tbe|pm|approved, rev, draft, revisions: [...] }
 
 const { RuleError } = require('./errors');
-const { COUNTRIES, cleanDelivery, cleanPayment } = require('./terms');
+const { COUNTRIES, cleanDelivery, cleanPayment, cleanOffered } = require('./terms');
 
 const INCOTERMS = ['EXW', 'FCA', 'FOB', 'CFR', 'CIF', 'DAP', 'DDP'];
 const RFQ_STATUS = { cbe: 'Procurement: CBE result', tbe: 'Technical review (TBE)', pm: 'PM final approval', approved: 'Approved' };
@@ -129,6 +129,10 @@ const methods = {
         if (it.currency !== undefined) {
           if (!this.master.isCurrency(it.currency)) throw new RuleError('Unknown currency "' + it.currency + '".');
           cur.currency = it.currency;
+        }
+        if (it.offered !== undefined) {
+          const l = p.items.find((x) => x.line_id === lid);
+          cur.offered = cleanOffered(it.offered, l.description, l.item_no);
         }
       }
       for (const [vid, v] of Object.entries(input.vendors || {})) {

@@ -50,6 +50,13 @@ Procurement (CBE result, Rev n)  →  Technical (TBE)  →  Project Management (
 | Origin | Country where the goods are made (customs duties, client restrictions): picked from a list | `Germany` |
 | Valid until | Last day the offer's prices hold; must not have passed when sending | 2027-01-31 |
 
+## Offered item (per BOQ line)
+Vendors often offer a different item that still meets the specs. Under each item's description, **Offered item / alternative** lets Procurement record it:
+- **As specified** (optionally with the vendor's make / model), or
+- **Alternative**: make / model, the offered description (starts as the BOQ text: change only what differs, e.g. DN300 → DN250, PN10 → PN16) and **what is different**, picked from a list (size / diameter, pressure / power rating, material, capacity / performance, make / model, standard / code, other).
+
+Alternatives are shown in amber to Technical and PM, and are kept in each revision. Technical accepts or rejects them in the TBE. The BOQ line itself does not change.
+
 Only the **offer ref** (the vendor's own number), the revision **note** and the reject/return **comments** stay free text.
 
 ## Files

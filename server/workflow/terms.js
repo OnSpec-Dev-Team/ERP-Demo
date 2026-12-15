@@ -97,6 +97,34 @@ function paymentText(p) {
     + (p.guarantee && p.guarantee !== 'none' ? ' · ' + label(GUARANTEES, p.guarantee) : '');
 }
 
-const LISTS = { delivery_units: DELIVERY_UNITS, delivery_from: DELIVERY_FROM, pay_triggers: PAY_TRIGGERS, pay_days: PAY_DAYS, pay_methods: PAY_METHODS, guarantees: GUARANTEES, pay_presets: PAY_PRESETS, countries: COUNTRIES };
+// What a vendor's alternative item differs in (CBE result, per item).
+const OFFER_CHANGES = [
+  { code: 'size', label: 'Size / diameter' },
+  { code: 'rating', label: 'Pressure / power rating' },
+  { code: 'material', label: 'Material' },
+  { code: 'capacity', label: 'Capacity / performance' },
+  { code: 'model', label: 'Make / model' },
+  { code: 'standard', label: 'Standard / code' },
+  { code: 'other', label: 'Other (see description)' },
+];
 
-module.exports = { LISTS, COUNTRIES, cleanDelivery, cleanPayment, deliveryText, paymentText };
+// item.offered: null = as specified, nothing to note. Otherwise { as: 'specified'|'alternative', make_model, description, changes: [] }.
+function cleanOffered(o, boqDescription, itemNo) {
+  if (o === null || o === undefined || o === '') return null;
+  if (typeof o !== 'object') throw new RuleError('Item ' + itemNo + ': offered item is not valid.');
+  const as = o.as === 'alternative' ? 'alternative' : 'specified';
+  const make_model = String(o.make_model || '').trim().slice(0, 80);
+  if (as === 'specified') return make_model ? { as, make_model, description: '', changes: [] } : null;
+  const description = String(o.description || '').trim().slice(0, 200);
+  if (!description) throw new RuleError('Item ' + itemNo + ': describe the alternative item the vendor offers.');
+  if (description === String(boqDescription || '').trim()) throw new RuleError('Item ' + itemNo + ': the alternative has the same description as the BOQ: change what differs (e.g. DN300 → DN250), or keep it as specified.');
+  if (!make_model) throw new RuleError('Item ' + itemNo + ': give the make / model of the alternative.');
+  const codes = OFFER_CHANGES.map((x) => x.code);
+  const changes = [...new Set(o.changes || [])].filter((c) => codes.includes(c));
+  if (!changes.length) throw new RuleError('Item ' + itemNo + ': pick what is different in the alternative.');
+  return { as, make_model, description, changes };
+}
+
+const LISTS = { offer_changes: OFFER_CHANGES, delivery_units: DELIVERY_UNITS, delivery_from: DELIVERY_FROM, pay_triggers: PAY_TRIGGERS, pay_days: PAY_DAYS, pay_methods: PAY_METHODS, guarantees: GUARANTEES, pay_presets: PAY_PRESETS, countries: COUNTRIES };
+
+module.exports = { LISTS, COUNTRIES, cleanOffered, cleanDelivery, cleanPayment, deliveryText, paymentText };

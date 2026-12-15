@@ -179,7 +179,7 @@ async function seed(dataDir, opts = {}) {
     const priceOf = (l, factor, currency) => Math.round((l.est_unit_cost * factor / (currency === 'EUR' ? 1.08 : 1)) * 100) / 100;
     const cbe = async (code, prices, vendors, fx) => {
       const its = {};
-      for (const lid of ofPkg(code)) { const l = items.find((x) => x.line_id === lid); const [vendor_id, factor, currency] = prices[l.item_no]; its[lid] = { vendor_id, unit_price: priceOf(l, factor, currency), currency }; }
+      for (const lid of ofPkg(code)) { const l = items.find((x) => x.line_id === lid); const [vendor_id, factor, currency, offered] = prices[l.item_no]; its[lid] = { vendor_id, unit_price: priceOf(l, factor, currency), currency, offered: offered || null }; }
       await prj.saveCbe(PROC, p.id, { code, items: its, vendors, fx: fx || [] });
       for (const vid of Object.keys(vendors)) await prj.uploadOffer(PROC, p.id, { code, vendor_id: vid }, doc('Offer ' + vendors[vid].offer_ref));
       await prj.submitCbe(PROC, p.id, { code });
@@ -197,7 +197,7 @@ async function seed(dataDir, opts = {}) {
     await prj.pmDecision(PM, p.id, { code: 'GRP', result: 'approved', comment: 'Close to the package estimate.' });
     at(0, 13);
     // Valves: TBE accepted, waiting for PM's final approval.
-    await cbe('VLV', { '1.3': ['CMP-0103', 1.04, 'EUR'] }, { 'CMP-0103': terms('EV-2026-0412', { origin: 'Germany', incoterm: 'CIF', delivery: wk(14), payment_terms: pay('lc_90') }) }, [{ from: 'EUR', rate: 1.08 }]);
+    await cbe('VLV', { '1.3': ['CMP-0103', 1.04, 'EUR', { as: 'alternative', make_model: 'EuroValve BFV-W 300 PN16', description: 'Butterfly valve DN300 PN16, double eccentric, wafer type', changes: ['rating', 'model'] }] }, { 'CMP-0103': terms('EV-2026-0412', { origin: 'Germany', incoterm: 'CIF', delivery: wk(14), payment_terms: pay('lc_90') }) }, [{ from: 'EUR', rate: 1.08 }]);
     await prj.tbe(TECH, p.id, { code: 'VLV', result: 'accepted' });
     // Dosing: sent, waiting for Technical (TBE).
     at(0, 14);

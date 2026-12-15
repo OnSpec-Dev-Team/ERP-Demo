@@ -837,7 +837,10 @@
         const r = rateOf(it.currency);
         const cost = it.unit_price && r ? it.unit_price * l.qty * r : null;
         if (cost && it.vendor_id) vTotal[it.vendor_id] = (vTotal[it.vendor_id] || 0) + cost;
-        return '<tr data-line="' + lid + '"><td class="mono">' + esc(l.item_no) + '</td><td>' + esc(l.description) + '</td><td class="num">' + qtyFmt(l.qty) + '</td><td>' + esc(l.unit) + '</td><td class="num">' + money(l.est_unit_cost) + '</td>' +
+        const o = it.offered; const alt = o && o.as === 'alternative';
+        const offeredHtml = (o ? '<div class="small" style="margin-top:4px;' + (alt ? 'color:var(--warn)' : '') + '">' + (alt ? '<b>Alternative offered:</b> ' + esc(o.description) + '<br>' : '<b>Offered as specified</b>') + (o.make_model ? (alt ? '' : ' · ') + 'Make / model: <b>' + esc(o.make_model) + '</b>' : '') + (alt ? '<br>Different: ' + o.changes.map((c) => esc(tl('offer_changes', c))).join(', ') : '') + '</div>' : (editable ? '' : '<div class="small muted">As specified</div>')) +
+          (editable ? '<button type="button" class="btn sm" style="margin-top:4px" data-offer="' + lid + '">' + (o ? 'Change offered item' : 'Offered item / alternative') + '</button>' : '');
+        return '<tr data-line="' + lid + '"' + (alt ? ' style="background:#fff8e6"' : '') + '><td class="mono">' + esc(l.item_no) + '</td><td>' + esc(l.description) + offeredHtml + '</td><td class="num">' + qtyFmt(l.qty) + '</td><td>' + esc(l.unit) + '</td><td class="num">' + money(l.est_unit_cost) + '</td>' +
           '<td style="min-width:200px">' + (editable ? sel('vendor_id', vendors.map((v) => [v.id, v.name]), it.vendor_id || '', '– vendor –') : esc(it.vendor_id ? company(it.vendor_id) : '–')) + '</td>' +
           '<td style="width:120px">' + (editable ? '<input name="unit_price" type="number" step="0.01" min="0" value="' + esc(it.unit_price ?? '') + '">' : money(it.unit_price)) + '</td>' +
           '<td style="width:100px">' + (editable ? sel('currency', M().currencies.map((c) => [c.code, c.code]), it.currency) : esc(it.currency || '')) + '</td>' +
@@ -896,6 +899,18 @@
         confirmRun('Send Rev ' + q.rev + ' to Technical?', '<b>' + esc(q.name) + '</b>: ' + used.length + ' vendor(s), CBE cost <b>' + money(totals.cost, p.currency) + '</b> (estimate ' + money(totals.est_cost) + '). Technical reviews it (TBE), then Project Management approves.', () => pact('submit_cbe', { code: q.code }), 'Rev ' + q.rev + ' sent to Technical.');
       };
       el.querySelectorAll('[data-dl] [name=dfrom]').forEach((x) => (x.onchange = () => save('Saved.')));
+      el.querySelectorAll('[data-offer]').forEach((b) => (b.onclick = async () => {
+        try { await pact('save_cbe', collect()); } catch (e) { return toast(e.message, true); }
+        const lid = b.dataset.offer; const l = byLine.get(lid); const o = (data.items[lid] || {}).offered || {};
+        openForm({ title: 'Offered item: ' + l.item_no, intro: 'BOQ: <b>' + esc(l.description) + '</b><br>If the vendor offers a different item that still meets the specs, choose <b>Alternative</b> and change only what differs (e.g. DN300 → DN250, PN10 → PN16, another model). Technical checks it in the TBE.', submitLabel: 'Save offered item',
+          fields: [
+            { name: 'as', label: 'Offered as', type: 'select', placeholder: false, value: o.as || 'specified', options: [['specified', 'As specified in the BOQ'], ['alternative', 'Alternative (vendor proposes a different item)']] },
+            { name: 'make_model', label: 'Make / model', value: o.make_model || '', help: 'As on the vendor offer, e.g. AquaPump SCP 300-65. Required for an alternative.' },
+            { name: 'description', label: 'Offered description (alternative only)', value: o.description || l.description, help: 'Starts as the BOQ text: edit only what differs.' },
+            { name: 'changes', label: 'What is different (alternative only)', type: 'checks', value: o.changes || [], options: M().terms.offer_changes.map((x) => [x.code, x.label]) },
+          ],
+          onSubmit: async (v) => { await pact('save_cbe', { code: q.code, items: { [lid]: { offered: v.as === 'alternative' ? v : (v.make_model ? { as: 'specified', make_model: v.make_model } : null) } } }); reload(); return 'Offered item saved.'; } });
+      }));
       el.querySelectorAll('[data-pay]').forEach((b) => (b.onclick = async () => {
         try { await pact('save_cbe', collect()); } catch (e) { return toast(e.message, true); }
         const vid = b.dataset.pay;
