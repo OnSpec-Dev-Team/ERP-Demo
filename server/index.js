@@ -5,7 +5,7 @@ const { createApp } = require('./app');
 const { seed } = require('../scripts/seed');
 
 const dataDir = path.join(__dirname, '..', 'data');
-const port = Number(process.env.PORT) || 3000;
+const port = Number(process.env.PORT) || 3100;
 
 (async () => {
   if (!fs.existsSync(path.join(dataDir, 'master', 'users.json'))) {
