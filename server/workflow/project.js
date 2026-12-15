@@ -6,11 +6,14 @@
 
 const { RuleError, ForbiddenError, NotFoundError } = require('./errors');
 const { projectPlacement } = require('./placement');
+const { installRfq } = require('./rfq');
 
 const STEP_LABELS = {
   packaging: 'Packaging',
   procurement_ack: 'Procurement acknowledgement',
-  ready_for_rfq: 'Ready for RFQ',
+  ready_for_rfq: 'Ready for RFQ', // older records; moved to rfq at start-up
+  rfq: 'RFQ & evaluation',
+  ready_for_po: 'Ready for PO',
 };
 const pad = (n, w) => String(n).padStart(w, '0');
 const blank = (s) => s === undefined || s === null || String(s).trim() === '';
@@ -45,7 +48,14 @@ class ProjectService {
   refreshPlacements() {
     for (const id of this.store.listDirs('projects')) {
       const p = this.load(id);
-      const n = projectPlacement(p, this.packages(id));
+      // Projects acknowledged before Stage 4 existed: open their RFQs now.
+      if (p.step === 'ready_for_rfq') {
+        this.createRfqs(p, this.packages(id));
+        p.step = 'rfq'; p.stage = 'rfq';
+        this.save(p);
+        continue;
+      }
+      const n = projectPlacement(p, this.packages(id), this.rfqActors(id));
       if (JSON.stringify([p.visible_to, p.action_by]) !== JSON.stringify([n.visible_to, n.action_by])) {
         this.store.writeJson(this.f(id, 'project.json'), Object.assign(p, n));
       }
@@ -54,7 +64,7 @@ class ProjectService {
 
   save(p) {
     p.updated_at = this.stamp();
-    Object.assign(p, projectPlacement(p, this.packages(p.id)));
+    Object.assign(p, projectPlacement(p, this.packages(p.id), this.rfqActors(p.id)));
     this.store.writeJson(this.f(p.id, 'project.json'), p);
   }
   log(id, user, action, extra) { this.store.appendJsonl(this.f(id, 'history.jsonl'), { at: this.stamp(), by: user.id, action, ...extra }); }
@@ -70,8 +80,9 @@ class ProjectService {
     return {
       id: p.id, tender_id: p.tender_id, name: p.name, client: this.master.companyName(p.client_id),
       contract_value: p.contract.value, currency: p.contract.currency, award_date: p.contract.award_date,
-      visible_to: p.visible_to || projectPlacement(p, this.packages(p.id)).visible_to,
-      action_by: p.action_by || projectPlacement(p, this.packages(p.id)).action_by,
+      visible_to: p.visible_to || projectPlacement(p, this.packages(p.id), this.rfqActors(p.id)).visible_to,
+      action_by: p.action_by || projectPlacement(p, this.packages(p.id), this.rfqActors(p.id)).action_by,
+      rfq: this.rfqCounts(p.id),
       status: p.status, stage: p.stage, step: p.step, step_label: STEP_LABELS[p.step] || p.step,
       procurement_ack: p.procurement_ack ? p.procurement_ack.at.slice(0, 10) : null, updated_at: p.updated_at,
       packages: this.packageCounts(p),
@@ -113,15 +124,20 @@ class ProjectService {
 
   detail(id, user) {
     const p = this.load(id);
-    return { project: p, summary: this.summary(p), baseline: this.baseline(id), packages: this.packageView(p), history: this.history(id).reverse(), actions: user ? this.allowedActions(p, user) : [] };
+    return { project: p, summary: this.summary(p), baseline: this.baseline(id), packages: this.packageView(p), rfq: this.rfqView(p), documents: this.pdocs(id), history: this.history(id).reverse(), actions: user ? this.allowedActions(p, user) : [] };
   }
 
   allowedActions(p, user) {
     const a = [];
     if (user.department === 'PROC' && p.status === 'active' && p.step === 'procurement_ack') a.push('acknowledge');
+    const r = p.status === 'active' && p.step === 'rfq' ? this.rfqFile(p.id) : null;
+    const at = (s) => !!r && Object.values(r.packages).some((q) => q.status === s);
+    if (user.department === 'PROC' && at('cbe')) a.push('save_cbe', 'upload_offer', 'submit_cbe');
+    if (user.department === 'TECH' && at('tbe')) a.push('tbe');
+    if (user.department === 'PM' && at('pm')) a.push('pm_decision');
     if (user.department === 'PM') {
       if (p.status === 'active' && p.step === 'packaging') a.push('save_packages', 'release_packages');
-      if (p.status === 'active' && ['procurement_ack', 'ready_for_rfq'].includes(p.step)) a.push('reopen_packages');
+      if (p.status === 'active' && (p.step === 'procurement_ack' || (p.step === 'rfq' && !this.rfqStarted(p.id)))) a.push('reopen_packages');
       if (p.status === 'active') a.push('hold', 'close');
       if (p.status === 'on_hold') a.push('resume', 'close');
     }
@@ -194,9 +210,12 @@ class ProjectService {
       if (p.step !== 'procurement_ack') throw new RuleError(p.step === 'packaging' ? 'Nothing to acknowledge: Project Management has not released the packages.' : 'Procurement already acknowledged these packages.');
       const pk = this.packages(id);
       p.procurement_ack = { at: this.stamp(), by: user.id, release_no: pk.release_no };
-      p.step = 'ready_for_rfq';
+      // Stage 4 starts: one RFQ per released package, Rev 0 draft for Procurement.
+      this.createRfqs(p, pk);
+      p.step = 'rfq';
+      p.stage = 'rfq';
       this.save(p);
-      this.log(id, user, 'procurement_acknowledged', { release_no: pk.release_no, from: 'procurement_ack', to: 'ready_for_rfq', notify: ['PM'] });
+      this.log(id, user, 'procurement_acknowledged', { release_no: pk.release_no, from: 'procurement_ack', to: 'rfq', notify: ['PM'] });
       return p;
     });
   }
@@ -207,7 +226,7 @@ class ProjectService {
     const p = this.load(id);
     this.requireStatus(p, 'active');
     if (!steps.includes(p.step)) {
-      throw new RuleError(['procurement_ack', 'ready_for_rfq'].includes(p.step) ? 'Packages are released and locked. Reopen packaging first (reason mandatory).'
+      throw new RuleError(['procurement_ack', 'rfq'].includes(p.step) ? 'Packages are released and locked. Reopen packaging first (reason mandatory).'
         : p.step === 'packaging' ? 'Packaging is open: release the packages first.' : 'Not allowed at step "' + (STEP_LABELS[p.step] || p.step) + '".');
     }
     return { p, pk: this.packages(id) };
@@ -276,13 +295,15 @@ class ProjectService {
 
   async reopenPackages(user, id, input) {
     return this.store.withLock(id, () => {
-      const { p, pk } = this.packagingContext(user, id, ['procurement_ack', 'ready_for_rfq']);
+      const { p, pk } = this.packagingContext(user, id, ['procurement_ack', 'rfq']);
+      if (p.step === 'rfq' && this.rfqStarted(id)) throw new RuleError('Procurement has already sent a CBE result to Technical: packages can no longer be reopened.');
       const from = p.step;
       const r = this.master.reason('package_reopen', (input || {}).reason_code);
       if (blank(input.note)) throw new RuleError('A note is mandatory to reopen packaging.');
       pk.reopen = { reason_code: r.code, note: input.note.trim(), at: this.stamp(), by: user.id };
       this.store.writeJson(this.f(id, 'packages.json'), pk);
       p.step = 'packaging';
+      p.stage = 'package';
       this.save(p);
       this.log(id, user, 'packages_reopened', { reason_code: r.code, note: pk.reopen.note, from, to: 'packaging', notify: ['PROC', 'TECH'] });
       return this.packageView(p);
@@ -338,5 +359,18 @@ class ProjectService {
     });
   }
 }
+
+// Stage 4 helpers that need the class.
+Object.assign(ProjectService.prototype, {
+  rfqStarted(id) { const r = this.rfqFile(id); return !!r && Object.values(r.packages).some((q) => q.revisions.length); },
+  rfqCounts(id) {
+    const r = this.rfqFile(id);
+    if (!r) return null;
+    const c = { cbe: 0, tbe: 0, pm: 0, approved: 0 };
+    for (const q of Object.values(r.packages)) c[q.status] += 1;
+    return c;
+  },
+});
+installRfq(ProjectService);
 
 module.exports = { ProjectService, STEP_LABELS };

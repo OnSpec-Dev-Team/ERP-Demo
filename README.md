@@ -34,8 +34,8 @@ Then open http://localhost:3000.
 |---|---|---|
 | 1 | **Tender**: received → extract information → cost estimation (Procurement, with BD only) → submission → decision | **Live** |
 | 2 | **Award**: open project (PM, one click) | **Live** |
-| 3 | **Package**: PM groups awarded items into packages (master list) → release all → Procurement acknowledges → Ready for RFQ | **Live** |
-| 4 | **RFQ & evaluation**: technical approval (PM) and commercial evaluation (Procurement) in parallel | **Next.** See [docs/next-stage.md](docs/next-stage.md) |
+| 3 | **Package**: PM groups awarded items into packages (master list) → release all → Procurement acknowledges | **Live** |
+| 4 | **RFQ & evaluation**: Procurement enters the CBE result per package (vendors handled outside the demo) → Technical (TBE) → PM final approval, with revisions | **Live** (branch `claude/stage-4-rfq`). See [docs/stage-04-rfq.md](docs/stage-04-rfq.md) |
 | 5–10 | PO / Contract, PO approvals, PO issue & vendor ack., Handover to PM, Shipping, Payment | Planned |
 
 ## Documents

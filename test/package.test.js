@@ -63,7 +63,7 @@ test('Release: all at once, only when every item has a package; locks; Procureme
   await assert.rejects(c.projects.acknowledge(c.PM, id), /Only Procurement/);
   await c.projects.acknowledge(c.PROC, id);
   const q = c.projects.load(id);
-  assert.equal(q.step, 'ready_for_rfq');
+  assert.equal(q.step, 'rfq');
   assert.equal(q.procurement_ack.release_no, 1);
   await assert.rejects(c.projects.acknowledge(c.PROC, id), /already acknowledged/);
 });

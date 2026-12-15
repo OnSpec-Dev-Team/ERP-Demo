@@ -1,4 +1,6 @@
-# Moving to the next workflow cycle: Stage 4 (RFQ & evaluation)
+# Stage 4 (RFQ & evaluation): decisions — built on branch claude/stage-4-rfq
+
+See [stage-04-rfq.md](stage-04-rfq.md) for the rules as built. Next: Stage 5 (PO / Contract).
 
 Stages 1 (Tender), 2 (Award) and 3 (Package) are built. A project whose packages are released is **Ready for RFQ**.
 
@@ -19,6 +21,7 @@ Procurement asks about 3 vendors per item, then sends its **first choice for eac
 | 3 | Vendor communication | **Outside the demo.** Procurement acknowledges the RFQ (released packages), deals with vendors outside the system (sending RFQs, offers, negotiation), then **comes back with the selected vendor and all the data needed for review**. The demo does not track RFQs sent or offers from non-selected vendors. |
 | 4 | Split items across vendors? | **Yes.** Procurement picks a vendor **per item**, so one package can end with several vendors (and later several POs). |
 | 5 | What Procurement enters | Full commercial set. **Per item:** vendor, unit price, currency. **Per vendor:** offer reference and date, offer file (PDF), delivery time, payment terms, incoterm, country of origin, validity date. This is the **CBE result** (the comparison itself is done outside the demo). It goes to Technical (TBE) and PM (final approval). **Every submission is a revision** (Rev 0, 1, 2…), all kept. |
+| 6 | Order of review | **Technical first (TBE), then PM** (final approval). A Technical rejection goes straight back to Procurement. |
 
 ## Questions to settle (one by one)
 1. Is the document Procurement sends to PM one per package, or per item?

@@ -167,6 +167,44 @@ async function seed(dataDir, opts = {}) {
     await prj.releasePackages(PM, p.id);
     at(0, 10);
     await prj.acknowledge(PROC, p.id);
+
+    // Stage 4: RFQ & evaluation. Vendors are dealt with outside the demo; Procurement enters the CBE result.
+    const items = prj.load(p.id).items;
+    const ofPkg = (code) => prj.rfqFile(p.id).packages[code].items;
+    const terms = (ref, extra = {}) => ({ offer_ref: ref, offer_date: day(-1), delivery: '10 weeks ex-works', payment_terms: '30% advance, 70% on delivery', incoterm: 'DAP', origin: 'Egypt', validity: day(45), ...extra });
+    // prices: { item_no: [vendor, factor on the tender's estimated unit cost, currency] }
+    const priceOf = (l, factor, currency) => Math.round((l.est_unit_cost * factor / (currency === 'EUR' ? 1.08 : 1)) * 100) / 100;
+    const cbe = async (code, prices, vendors, fx) => {
+      const its = {};
+      for (const lid of ofPkg(code)) { const l = items.find((x) => x.line_id === lid); const [vendor_id, factor, currency] = prices[l.item_no]; its[lid] = { vendor_id, unit_price: priceOf(l, factor, currency), currency }; }
+      await prj.saveCbe(PROC, p.id, { code, items: its, vendors, fx: fx || [] });
+      for (const vid of Object.keys(vendors)) await prj.uploadOffer(PROC, p.id, { code, vendor_id: vid }, doc('Offer ' + vendors[vid].offer_ref));
+      await prj.submitCbe(PROC, p.id, { code });
+    };
+    at(0, 11);
+    // GRP piping: split across two vendors; Technical rejects Rev 0, accepts Rev 1; PM approves.
+    await cbe('GRP', { '1.1': ['CMP-0101', 0.97, 'USD'], '1.2': ['CMP-0102', 0.92, 'EUR'] },
+      { 'CMP-0101': terms('FRP-Q-2231'), 'CMP-0102': terms('SLP-OF-778', { origin: 'Italy', incoterm: 'CIF', delivery: '12 weeks' }) }, [{ from: 'EUR', rate: 1.08 }]);
+    await prj.tbe(TECH, p.id, { code: 'GRP', result: 'rejected', comment: 'Fittings offer is PN10; the spec asks for PN16. Ask Steel Line for PN16 fittings.' });
+    at(0, 12);
+    await prj.saveCbe(PROC, p.id, { code: 'GRP', items: Object.fromEntries(ofPkg('GRP').filter((lid) => items.find((x) => x.line_id === lid).item_no === '1.2').map((lid) => [lid, { unit_price: priceOf(items.find((x) => x.line_id === lid), 0.92 * 1.11, 'EUR') }])), vendors: { 'CMP-0102': { offer_ref: 'SLP-OF-778 Rev 1' } }, note: 'Steel Line re-quoted PN16 fittings: +11%.' });
+    await prj.uploadOffer(PROC, p.id, { code: 'GRP', vendor_id: 'CMP-0102' }, doc('Offer SLP-OF-778 Rev 1'));
+    await prj.submitCbe(PROC, p.id, { code: 'GRP' });
+    await prj.tbe(TECH, p.id, { code: 'GRP', result: 'accepted', comment: 'PN16 confirmed in datasheet.' });
+    await prj.pmDecision(PM, p.id, { code: 'GRP', result: 'approved', comment: 'Close to the package estimate.' });
+    at(0, 13);
+    // Valves: TBE accepted, waiting for PM's final approval.
+    await cbe('VLV', { '1.3': ['CMP-0103', 1.04, 'EUR'] }, { 'CMP-0103': terms('EV-2026-0412', { origin: 'Germany', incoterm: 'CIF', delivery: '14 weeks', payment_terms: '100% by LC at sight' }) }, [{ from: 'EUR', rate: 1.08 }]);
+    await prj.tbe(TECH, p.id, { code: 'VLV', result: 'accepted' });
+    // Dosing: sent, waiting for Technical (TBE).
+    at(0, 14);
+    await cbe('DOS', { '2.1': ['CMP-0110', 0.95, 'USD'] }, { 'CMP-0110': terms('CD-7781') });
+    // Electrical panels: PM returned Rev 0; Procurement is on Rev 1.
+    at(0, 15);
+    await cbe('ELP', { '3.1': ['CMP-0105', 0.9, 'USD'] }, { 'CMP-0105': terms('VPS-1290', { delivery: '20 weeks' }) });
+    await prj.tbe(TECH, p.id, { code: 'ELP', result: 'accepted' });
+    await prj.pmDecision(PM, p.id, { code: 'ELP', result: 'returned', comment: '20 weeks delivery is too late for the commissioning date: get 14 weeks or another vendor.' });
+    // Cables and civil: Rev 0 drafts, not started.
   }
 
   // ---------- 2. Submitted, waiting for the client ----------

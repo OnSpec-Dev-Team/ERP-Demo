@@ -66,3 +66,36 @@ Have any small PDF ready to attach as "documents".
 | `TND-2026-0008` | Closed as no-go before any work. |
 
 Send your comments outside the app (as agreed).
+
+---
+
+# Stage 4: RFQ & evaluation (after the award)
+
+Starts from an awarded tender. Vendors are dealt with **outside the demo**: you only type in the result.
+
+## Scenario C: award → package → RFQ → approved
+
+| # | Acting as | Do | Expected |
+|---|---|---|---|
+| C1 | Project Management | **Ready for Award** → open `TND-2026-0012` as a project. | New project at **Packaging** (packages pre-filled from the estimate groups). |
+| C2 | Project Management | **Packages** tab: check each item has a package → **Save packages** → **Release all packages →** | Step **Procurement acknowledgement**. |
+| C3 | Procurement | **Projects** → the project → **Acknowledge packages** | Step **RFQ & evaluation**. One RFQ per package, all with Procurement. |
+| C4 | Procurement | **RFQ & evaluation** tab → click a package. For each item pick the **vendor**, **unit price**, **currency** (try EUR on one item to split vendors and currencies). | Each vendor gets a row in **Vendors in this draft**; an **Exchange rates** line appears for EUR. |
+| C5 | Procurement | Fill each vendor: offer ref, offer date, delivery, payment terms, incoterm, origin, valid until; **Upload** the offer PDF; type the EUR rate → **Save**. | Saved; the **CBE cost** and **vs estimate** fill in. |
+| C6 | Procurement | **Send to Technical →** (try first without an offer file). | Without the file: refused, listing what is missing. With it: package goes to **Technical review (TBE)**, Rev 0. |
+| C7 | Technical | **Projects** → Your work → the project → **Reject: back to Procurement** with a comment. | Package back with Procurement as **Rev 1**, prices kept, comment shown in orange. |
+| C8 | Procurement | Change a price, write a note → **Send to Technical →** | Rev 1 with Technical. |
+| C9 | Technical | **Technically accepted →** (optional TBE file). | Package goes to **PM final approval**. |
+| C10 | Project Management | **Return to Procurement** with a comment, then (after Procurement sends Rev 2 and Technical accepts) **Approve (final)**. | Package **Approved**. The revisions table keeps Rev 0, 1, 2 with every TBE and PM decision; click any to view it read-only. |
+| C11 | all | Repeat for the other packages. | When the last one is approved: project **Ready for PO** (Stage 5). |
+
+## Already in the sample data: `PRJ-2601`
+| Package | Shows |
+|---|---|
+| GRP / FRP Piping | **Approved** after Technical rejected Rev 0 (PN10 fittings). Split across 2 vendors, USD + EUR. |
+| Valves | Waiting for **PM final approval**. |
+| Chemical Dosing | Waiting for **Technical (TBE)**. |
+| Electrical Panels | **Returned by PM** (delivery too long): Procurement on Rev 1. |
+| Cables, Civil Works | Rev 0 drafts with Procurement. |
+
+`PRJ-2602` is waiting for Procurement to acknowledge: acknowledge it to start its RFQs from zero.

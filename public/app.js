@@ -627,14 +627,16 @@
     const d = me().department;
     let mine = [];
     if (d === 'PROC') mine = list.filter((p) => p.status === 'active' && p.step === 'procurement_ack').map((p) => [p, 'Packages released (' + p.packages.packages + '): acknowledge'])
-      .concat(list.filter((p) => p.status === 'active' && p.step === 'ready_for_rfq').map((p) => [p, 'Ready for RFQ (Stage 4, next to build)']));
-    if (d === 'PM') mine = list.filter((p) => p.status === 'active' && p.step === 'packaging').map((p) => [p, 'Group items into packages (' + p.packages.unassigned + ' item(s) without a package)']).concat(list.filter((p) => p.status === 'on_hold').map((p) => [p, 'On hold']));
-    view.innerHTML = '<div class="row"><div><h1>Projects</h1><p class="muted" style="margin:2px 0 0">' + ({ PROC: 'Projects whose packages Project Management has released.', TECH: 'Projects whose packages Project Management has released. Technical approval comes in Stage 4.', PC: 'All projects, read-only.' }[d] || 'Opened from awarded tenders (Stage 2 · Award), then packaged (Stage 3 · Package).') + ' Acting as <b>' + esc(me().name) + '</b>.</p></div></div>' +
-      (mine.length ? '<div class="panel"><h2>Your work</h2><table style="margin-top:8px"><tbody>' + mine.map(([p, w]) => '<tr class="click" data-id="' + p.id + '"><td class="mono nowrap">' + p.id + '</td><td>' + esc(p.name) + '</td><td>' + esc(w) + '</td></tr>').join('') + '</tbody></table></div>' : '') +
+      .concat(list.filter((p) => p.status === 'active' && p.rfq && p.rfq.cbe).map((p) => [p, 'RFQ: enter the CBE result for ' + p.rfq.cbe + ' package(s)']))
+      .concat(list.filter((p) => p.status === 'active' && p.step === 'ready_for_po').map((p) => [p, 'All packages approved: Ready for PO (Stage 5, next to build)']));
+    if (d === 'TECH') mine = list.filter((p) => p.status === 'active' && p.rfq && p.rfq.tbe).map((p) => [p, 'Technical review (TBE) of ' + p.rfq.tbe + ' package(s)']);
+    if (d === 'PM') mine = list.filter((p) => p.status === 'active' && p.step === 'packaging').map((p) => [p, 'Group items into packages (' + p.packages.unassigned + ' item(s) without a package)']).concat(list.filter((p) => p.status === 'active' && p.rfq && p.rfq.pm).map((p) => [p, 'Final approval of ' + p.rfq.pm + ' package(s) (TBE accepted)'])).concat(list.filter((p) => p.status === 'on_hold').map((p) => [p, 'On hold']));
+    view.innerHTML = '<div class="row"><div><h1>Projects</h1><p class="muted" style="margin:2px 0 0">' + ({ PROC: 'Projects whose packages Project Management has released.', TECH: 'Projects whose packages Project Management has released. You review the CBE results (TBE).', PC: 'All projects, read-only.' }[d] || 'Opened from awarded tenders (Stage 2 · Award), then packaged (Stage 3 · Package).') + ' Acting as <b>' + esc(me().name) + '</b>.</p></div></div>' +
+      (mine.length ? '<div class="panel"><h2>Your work</h2><table style="margin-top:8px"><tbody>' + mine.map(([p, w]) => '<tr class="click" data-id="' + p.id + '" data-tab="' + (p.step === 'rfq' ? 'rfq' : '') + '"><td class="mono nowrap">' + p.id + '</td><td>' + esc(p.name) + '</td><td>' + esc(w) + '</td></tr>').join('') + '</tbody></table></div>' : '') +
       '<div class="panel tbl-wrap"><table><thead><tr><th>Project</th><th>Name</th><th>Client</th><th>Status</th><th>Step</th><th class="num">Contract value</th><th>Awarded</th><th>Procurement ack.</th><th>Tender</th></tr></thead><tbody>' +
       (list.length ? list.slice().reverse().map((p) => '<tr class="click" data-id="' + p.id + '"><td class="mono">' + p.id + '</td><td>' + esc(p.name) + '</td><td>' + esc(p.client) + '</td><td>' + pBadge(p.status) + '</td><td class="nowrap">' + esc(p.step_label) + '</td><td class="num">' + money(p.contract_value, p.currency) + '</td><td>' + esc(p.award_date) + '</td><td>' + (p.procurement_ack ? esc(p.procurement_ack) : p.step === 'procurement_ack' ? '<span class="badge a-reminder">pending</span>' : '<span class="muted">–</span>') + '</td><td class="mono">' + p.tender_id + '</td></tr>').join('')
         : '<tr><td colspan="9" class="empty">' + (can('handoffs') ? 'No projects yet. Open one from <a href="#/handoffs">Ready for Award</a>.' : 'No projects for you yet: they appear when Project Management releases the packages.') + '</td></tr>') + '</tbody></table></div>';
-    view.querySelectorAll('tr[data-id]').forEach((r) => (r.onclick = () => (location.hash = '#/p/' + r.dataset.id)));
+    view.querySelectorAll('tr[data-id]').forEach((r) => (r.onclick = () => (location.hash = '#/p/' + r.dataset.id + (r.dataset.tab ? '/' + r.dataset.tab : ''))));
   }
 
   const P_STEP_INFO = {
@@ -648,10 +650,15 @@
       rules: ['Procurement only.', 'Procurement must acknowledge the released packages before the RFQ.', 'Project Management can still reopen packaging (reason + note).', 'Not possible while the project is on hold.'],
       next: ['Ready for RFQ (Stage 4, Procurement).'],
     },
-    ready_for_rfq: {
-      needs: ['Packages released and acknowledged by Procurement.'],
-      rules: ['Packages are locked.', 'Project Management can reopen packaging with a reason and note; Procurement and Technical are notified.', 'On the next release, a changed package gets the next revision; an emptied package is kept as cancelled; Procurement acknowledges again.'],
-      next: ['RFQ & evaluation (Stage 4, next to build): technical approval (PM) and commercial evaluation (Procurement) in parallel.'],
+    rfq: {
+      needs: ['Packages released by Project Management and acknowledged by Procurement: one RFQ per package.'],
+      rules: ['Vendor communication (RFQs, offers, negotiation) happens outside the demo.', 'Procurement enters the CBE result per package: a vendor, unit price and currency per item (items can be split across vendors) and, per vendor, offer ref, date and file, delivery, payment terms, incoterm, origin, validity; an exchange rate per foreign currency.', 'Technical reviews each revision (TBE): accept, or reject with comments.', 'Project Management gives the final approval, or returns it with a comment.', 'A rejection or a return opens the next revision (Rev 1, 2…) from the last one; all revisions are kept.', 'PM can reopen packaging only until Procurement sends its first CBE result.'],
+      next: ['When every package is approved: Ready for PO (Stage 5, Procurement).'],
+    },
+    ready_for_po: {
+      needs: ['Every package approved by Project Management (TBE accepted by Technical).'],
+      rules: ['The approved revision of each package (vendor per item, prices, terms) is what the PO uses.'],
+      next: ['PO / Contract (Stage 5, next to build).'],
     },
   };
 
@@ -660,20 +667,21 @@
     const p = D.project;
     const B = D.baseline;
     tab = tab || 'overview';
-    const order = [['open', 'Open project', 'PM'], ['packaging', 'Packaging', 'PM'], ['procurement_ack', 'Procurement acknowledgement', 'Procurement'], ['ready_for_rfq', 'RFQ (Stage 4)', 'Procurement']];
-    const idx = { packaging: 1, procurement_ack: 2, ready_for_rfq: 3 }[p.step];
+    const order = [['open', 'Open project', 'PM'], ['packaging', 'Packaging', 'PM'], ['procurement_ack', 'Procurement acknowledgement', 'Procurement'], ['rfq', 'RFQ & evaluation', 'Procurement → Technical → PM'], ['ready_for_po', 'PO (Stage 5)', 'Procurement']];
+    const idx = { packaging: 1, procurement_ack: 2, rfq: 3, ready_for_po: 4 }[p.step];
     const PK = D.packages;
     const banners = [];
     if (p.status === 'on_hold') banners.push('<div class="alert hold"><b>On hold</b> since ' + esc(p.hold.since) + ': ' + esc(reasonLabel('project_hold', p.hold.reason_code)) + ': ' + esc(p.hold.note) + '</div>');
     if (p.status === 'closed') banners.push('<div class="alert closed"><b>Closed</b> on ' + esc(p.close.date) + ': ' + esc(reasonLabel('project_close', p.close.reason_code)) + ': ' + esc(p.close.note) + '. Closed is final.</div>');
     if (p.step === 'procurement_ack' && p.status === 'active') banners.push('<div class="alert reminder">' + PK.current.length + ' package(s) released on ' + esc(PK.released_at.slice(0, 10)) + ' (release ' + PK.release_no + '). Waiting for <b>Procurement</b> to acknowledge.</div>');
     if (p.step === 'packaging' && p.status === 'active') banners.push('<div class="alert reminder"><b>Packaging</b> by Project Management: ' + PK.current.length + ' package(s), <b>' + PK.unassigned.length + '</b> item(s) without a package.' + (PK.reopen ? ' Reopened: ' + esc(reasonLabel('package_reopen', PK.reopen.reason_code)) + ': ' + esc(PK.reopen.note) : '') + '</div>');
-    if (p.step === 'ready_for_rfq' && p.status === 'active') banners.push('<div class="alert awarded">' + PK.current.length + ' package(s) released on ' + esc(PK.released_at.slice(0, 10)) + ' (release ' + PK.release_no + '). <b>Ready for RFQ</b> (Stage 4, Procurement: next to build).</div>');
+    if (p.step === 'rfq' && p.status === 'active' && D.rfq) { const c = D.summary.rfq; banners.push('<div class="alert reminder"><b>RFQ & evaluation</b>: ' + D.rfq.length + ' package(s). With Procurement (CBE result): <b>' + c.cbe + '</b> · Technical (TBE): <b>' + c.tbe + '</b> · PM approval: <b>' + c.pm + '</b> · approved: <b>' + c.approved + '</b>. <a href="#/p/' + p.id + '/rfq">Open RFQ & evaluation →</a></div>'); }
+    if (p.step === 'ready_for_po' && p.status === 'active') banners.push('<div class="alert awarded">All ' + D.rfq.length + ' package(s) approved. <b>Ready for PO</b> (Stage 5, Procurement: next to build).</div>');
 
-    const tabs = [['overview', 'Overview'], ['items', 'Items (' + p.items.length + ')']].concat(PK ? [['packages', 'Packages (' + PK.current.length + ')']] : []).concat([ ['documents', 'Documents (' + B.documents.length + ')'], ['history', 'History (' + D.history.length + ')']]);
+    const tabs = [['overview', 'Overview'], ['items', 'Items (' + p.items.length + ')']].concat(PK ? [['packages', 'Packages (' + PK.current.length + ')']] : []).concat(D.rfq ? [['rfq', 'RFQ & evaluation']] : []).concat([ ['documents', 'Documents (' + (B.documents.length + D.documents.length) + ')'], ['history', 'History (' + D.history.length + ')']]);
     view.innerHTML =
       '<div class="panel thead"><div class="row"><div><div class="mono muted">' + p.id + ' · ' + esc(company(p.client_id)) + ' · from ' + (can('tenders') ? '<a href="#/t/' + p.tender_id + '">' + p.tender_id + '</a>' : p.tender_id) + '</div><h1>' + esc(p.name) + '</h1></div><span class="sp"></span>' + pBadge(p.status) + '</div>' +
-      '<div class="steps">' + order.map(([k, l, who], i) => '<div class="step ' + (i < idx ? 'done' : i === idx && p.status === 'active' && k !== 'ready_for_rfq' ? 'on' : '') + '"><span class="muted small">' + (i + 1) + ' · ' + who + '</span><b>' + esc(l) + '</b></div>').join('') + '</div></div>' +
+      '<div class="steps">' + order.map(([k, l, who], i) => '<div class="step ' + (i < idx ? 'done' : i === idx && p.status === 'active' && k !== 'ready_for_po' ? 'on' : '') + '"><span class="muted small">' + (i + 1) + ' · ' + who + '</span><b>' + esc(l) + '</b></div>').join('') + '</div></div>' +
       banners.join('') + '<div class="actions" id="acts"></div>' +
       '<div><div class="tabs">' + tabs.map(([k, l]) => '<button class="tab' + (k === tab ? ' on' : '') + '" data-tab="' + k + '">' + esc(l) + '</button>').join('') + '</div><div class="panel" style="border-top-left-radius:0" id="tabbody"></div></div>';
     view.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => (location.hash = '#/p/' + id + '/' + b.dataset.tab)));
@@ -699,15 +707,27 @@
       el.innerHTML = '<p class="small muted" style="margin-top:0">Awarded BOQ Rev ' + p.contract.boq_rev + ' with the estimated cost from the tender. Budget: to be decided with Project Control.</p><div class="tbl-wrap"><table><thead><tr><th>Item</th><th>Description</th><th>Discipline</th><th class="num">Qty</th><th>Unit</th><th class="num">Est. unit cost</th><th class="num">Est. total</th></tr></thead><tbody>' +
         p.items.map((l) => '<tr><td class="mono">' + esc(l.item_no) + '</td><td>' + esc(l.description) + '</td><td>' + esc(label('disciplines', l.discipline)) + '</td><td class="num">' + qtyFmt(l.qty) + '</td><td>' + esc(l.unit) + '</td><td class="num">' + money(l.est_unit_cost) + '</td><td class="num">' + money(l.est_total_cost) + '</td></tr>').join('') +
         '</tbody><tfoot><tr><td colspan="6">Items</td><td class="num">' + money(p.estimate_totals.items_cost) + '</td></tr>' + (p.design ? '<tr><td colspan="6">Engineering design (' + p.design.lines.length + ' line(s))</td><td class="num">' + money(p.design.total) + '</td></tr>' : '') + '<tr><td colspan="6">Estimated cost</td><td class="num">' + money(p.estimate_totals.cost, p.currency) + '</td></tr></tfoot></table></div>';
+    } else if (tab === 'rfq' && D.rfq) {
+      rfqTab(el, p, D, pact);
     } else if (tab === 'packages' && PK) {
       packagesTab(el, p, PK, D.actions.includes('save_packages'), pact);
     } else if (tab === 'documents') {
-      el.innerHTML = '<p class="small muted" style="margin-top:0">Documents from the tender (read-only).</p><div class="tbl-wrap"><table><thead><tr><th>Doc</th><th>Type</th><th>Name</th></tr></thead><tbody>' +
+      el.innerHTML = '<h2>Project documents</h2>' + (D.documents.length ? '<div class="tbl-wrap"><table style="margin-top:8px"><thead><tr><th>Doc</th><th>Type</th><th>Name</th><th>Uploaded by</th><th>When</th></tr></thead><tbody>' +
+        D.documents.map((d) => '<tr><td class="mono">' + d.id + '</td><td>' + esc({ vendor_offer: 'Vendor offer', tbe: 'TBE' }[d.type] || d.type) + '</td><td><a href="/api/projects/' + p.id + '/documents/' + d.id + '?as=' + S.user + '">' + esc(d.name) + '</a></td><td>' + esc(userName(d.uploaded_by)) + '</td><td class="nowrap">' + esc(fmtTime(d.uploaded_at)) + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="muted small">None yet (vendor offers and TBE files are added in RFQ & evaluation).</p>') +
+        '<h2 style="margin-top:18px">From the tender (read-only)</h2><div class="tbl-wrap"><table style="margin-top:8px"><thead><tr><th>Doc</th><th>Type</th><th>Name</th></tr></thead><tbody>' +
         B.documents.map((d) => '<tr><td class="mono">' + d.id + '</td><td>' + esc(d.type) + '</td><td><a href="/api/tenders/' + p.tender_id + '/documents/' + d.id + '?as=' + S.user + '">' + esc(d.name) + '</a></td></tr>').join('') + '</tbody></table></div>';
     } else if (tab === 'history') {
       const pd = (e) => ({
         project_opened: 'Project opened from ' + e.tender_id + ' (contract ' + money(e.contract_value, e.currency) + ').',
-        procurement_acknowledged: 'Procurement acknowledged the released packages' + (e.release_no ? ' (release ' + e.release_no + ')' : '') + '. Ready for RFQ.',
+        procurement_acknowledged: 'Procurement acknowledged the released packages' + (e.release_no ? ' (release ' + e.release_no + ')' : '') + '. RFQ & evaluation opened: one RFQ per package.',
+        cbe_saved: 'CBE result saved: ' + pkgName(e.package) + ' Rev ' + e.rev + ' (draft).',
+        offer_uploaded: 'Vendor offer uploaded for ' + pkgName(e.package) + ' Rev ' + e.rev + ': ' + company(e.vendor_id) + ' (' + e.name + ').',
+        cbe_submitted: 'CBE result ' + pkgName(e.package) + ' Rev ' + e.rev + ' sent to Technical: ' + (e.vendors || []).map((x) => company(x)).join(', ') + ', cost ' + money(e.cost, e.currency) + ' (estimate ' + money(e.est_cost) + ').',
+        tbe_accepted: 'Technical accepted ' + pkgName(e.package) + ' Rev ' + e.rev + ' (TBE)' + (e.comment ? ': ' + e.comment : '') + '. Sent to Project Management.',
+        tbe_rejected: 'Technical rejected ' + pkgName(e.package) + ' Rev ' + e.rev + ': ' + e.comment + '. Back to Procurement.',
+        pm_approved: 'Project Management approved ' + pkgName(e.package) + ' Rev ' + e.rev + (e.comment ? ': ' + e.comment : '') + '.',
+        pm_returned: 'Project Management returned ' + pkgName(e.package) + ' Rev ' + e.rev + ' to Procurement: ' + e.comment,
+        rfq_completed: 'All ' + e.packages + ' package(s) approved. Ready for PO (Stage 5).',
         packages_saved: e.changes && 'Packages updated: ' + e.changes.map((c) => 'item ' + c.item_no + ' ' + (c.from ? pkgName(c.from) : '(none)') + ' → ' + (c.to ? pkgName(c.to) : '(none)')).join('; ') + '.',
         packages_released: e.packages && 'Release ' + e.release_no + ': ' + e.packages.map((x) => pkgName(x.code) + (x.change === 'cancelled' ? ' cancelled' : ' Rev ' + x.rev + ' (' + x.change + ', ' + x.items + ' item(s))')).join('; ') + '. Procurement and Technical notified.',
         packages_reopened: 'Packaging reopened: ' + reasonLabel('package_reopen', e.reason_code) + ': ' + e.note + '. Procurement and Technical notified.',
@@ -726,6 +746,120 @@
   }
 
   function pkgName(code) { return label('package_categories', code); }
+
+  // ---------- Stage 4: RFQ & evaluation ----------
+  // One RFQ per package. Vendors are handled outside the demo; Procurement enters the CBE result
+  // (vendor per item + each vendor's commercial terms), Technical reviews (TBE), PM gives final approval.
+  // Every submission is a revision; older revisions open read-only.
+  const RFQ_WHO = { PROC: 'Procurement', TECH: 'Technical', PM: 'Project Mgmt' };
+  function rfqTab(el, p, D, pact) {
+    const R = D.rfq;
+    const d = me().department;
+    const mineStatus = { PROC: 'cbe', TECH: 'tbe', PM: 'pm' }[d];
+    if (!S.rfqPkg || S.rfqPkg.id !== p.id || !R.some((q) => q.code === S.rfqPkg.code)) {
+      const pick = R.find((q) => q.status === mineStatus) || R[0];
+      S.rfqPkg = { id: p.id, code: pick.code, rev: null };
+    }
+    const q = R.find((x) => x.code === S.rfqPkg.code);
+    const byLine = new Map(p.items.map((l) => [l.line_id, l]));
+    const diffTxt = (t) => (t.lines_missing ? '<span class="muted">incomplete</span>' : '<span style="color:' + (t.diff > 0 ? 'var(--warn)' : 'var(--ok)') + '">' + (t.diff > 0 ? '+' : '') + money(t.diff) + ' (' + (t.est_cost ? (t.diff > 0 ? '+' : '') + Math.round((t.diff / t.est_cost) * 1000) / 10 + '%' : '–') + ')</span>');
+    const badge = (x) => '<span class="badge ' + (x.status === 'approved' ? 's-awarded' : 's-tendering') + '">' + esc(x.status_label) + '</span>';
+
+    const summary = '<p class="small muted" style="margin-top:0">One RFQ per released package. Procurement deals with vendors <b>outside the demo</b>, then enters the <b>CBE result</b>: a vendor and price per item (items can be split across vendors) and each vendor\'s commercial terms. <b>Technical</b> reviews it (TBE), then <b>Project Management</b> gives the final approval. A rejection or a return opens the next revision. Costs are in ' + esc(p.currency) + '.</p>' +
+      '<div class="tbl-wrap"><table id="rfq-pk"><thead><tr><th>Package</th><th class="num">Items</th><th>Status</th><th>With</th><th>Rev</th><th class="num">Estimated</th><th class="num">CBE cost</th><th class="num">vs estimate</th></tr></thead><tbody>' +
+      R.map((x) => '<tr class="click" data-code="' + x.code + '"' + (x.code === q.code ? ' style="background:var(--sel,#e8f1f8)"' : '') + '><td><b>' + esc(x.name) + '</b> <span class="mono small muted">' + esc(p.id + '-' + x.code) + ' · pkg Rev ' + x.package_rev + '</span></td><td class="num">' + x.items.length + '</td><td>' + badge(x) + '</td><td>' + (x.with ? '<span class="pill">' + esc(RFQ_WHO[x.with]) + '</span>' : '<span class="muted">–</span>') + '</td><td class="mono">Rev ' + x.rev + '</td><td class="num">' + money(x.totals.est_cost) + '</td><td class="num">' + (x.totals.lines_missing ? '<span class="muted">–</span>' : money(x.totals.cost)) + '</td><td class="num">' + diffTxt(x.totals) + '</td></tr>').join('') + '</tbody></table></div>';
+
+    const revs = q.revisions;
+    const decision = (o, who) => (o ? '<b style="color:' + (['accepted', 'approved'].includes(o.result) ? 'var(--ok)' : 'var(--warn)') + '">' + esc(o.result) + '</b> ' + esc(fmtTime(o.at)) + (o.comment ? '<div class="small">' + esc(o.comment) + '</div>' : '') + (o.doc_id ? '<div class="small"><a href="/api/projects/' + p.id + '/documents/' + o.doc_id + '?as=' + S.user + '">TBE file</a></div>' : '') : '<span class="muted">' + who + '</span>');
+    const revTable = '<h2 style="margin-top:18px">' + esc(q.name) + ': revisions</h2>' + (revs.length || q.status === 'cbe'
+      ? '<div class="tbl-wrap"><table id="rfq-revs" style="margin-top:8px"><thead><tr><th>Rev</th><th>Sent by Procurement</th><th>Vendors</th><th class="num">Cost</th><th>Technical (TBE)</th><th>PM approval</th><th></th></tr></thead><tbody>' +
+        (q.status === 'cbe' ? '<tr class="click" data-rev="draft"><td class="mono">Rev ' + q.rev + '</td><td colspan="5"><span class="muted">Being prepared by Procurement' + (revs.length ? ' (started from Rev ' + revs[revs.length - 1].rev + ')' : '') + '</span></td><td class="small">' + (S.rfqPkg.rev === null ? '<b>shown</b>' : 'view →') + '</td></tr>' : '') +
+        revs.slice().reverse().map((v) => { const shown = S.rfqPkg.rev === v.rev || (S.rfqPkg.rev === null && q.status !== 'cbe' && v === revs[revs.length - 1]); return '<tr class="click" data-rev="' + v.rev + '"' + (shown ? ' style="background:var(--sel,#e8f1f8)"' : '') + '><td class="mono">Rev ' + v.rev + '</td><td class="small">' + esc(fmtTime(v.submitted_at)) + (v.note ? '<div>' + esc(v.note) + '</div>' : '') + '</td><td class="small">' + Object.keys(v.vendors).map((x) => esc(company(x))).join('<br>') + '</td><td class="num">' + money(v.totals.cost) + '</td><td class="small">' + decision(v.tbe, 'waiting') + '</td><td class="small">' + decision(v.pm, v.tbe && v.tbe.result === 'rejected' ? '–' : 'waiting') + '</td><td class="small">' + (shown ? '<b>shown</b>' : 'view →') + '</td></tr>'; }).join('') + '</tbody></table></div>'
+      : '');
+
+    // What to show below: the draft (Procurement editing), or a submitted revision.
+    let data; let editable = false; let label;
+    if (S.rfqPkg.rev !== null) { data = revs.find((v) => v.rev === S.rfqPkg.rev); label = 'Rev ' + data.rev + ' (sent ' + fmtTime(data.submitted_at) + ')'; }
+    else if (q.status === 'cbe') { data = q.draft; editable = D.actions.includes('save_cbe'); label = 'Rev ' + q.rev + ' · ' + (editable ? 'your draft' : 'draft, being prepared by Procurement'); }
+    else { data = revs[revs.length - 1]; label = 'Rev ' + data.rev + ' (sent ' + fmtTime(data.submitted_at) + ')'; }
+    const latest = revs[revs.length - 1];
+    const isLatest = data === latest && S.rfqPkg.rev === null;
+
+    const vendors = M().companies.filter((c) => c.roles.includes('vendor'));
+    const sel = (name, opts, v, blankLabel) => '<select name="' + name + '">' + (blankLabel !== undefined ? '<option value="">' + blankLabel + '</option>' : '') + opts.map(([k, l]) => '<option value="' + esc(k) + '"' + (k === v ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select>';
+    const rateOf = (c) => (c === p.currency ? 1 : ((data.fx || []).find((x) => x.from === c) || {}).rate || null);
+    const used = [...new Set(q.items.map((lid) => (data.items[lid] || {}).vendor_id).filter(Boolean))];
+    const foreign = [...new Set(q.items.map((lid) => (data.items[lid] || {}).currency))].filter((c) => c && c !== p.currency);
+    const vTotal = {};
+    const itemsTable = '<div class="tbl-wrap"><table id="rfq-items" style="margin-top:8px"><thead><tr><th>Item</th><th>Description</th><th class="num">Qty</th><th>Unit</th><th class="num">Est. unit cost</th><th>Vendor</th><th>Unit price</th><th>Currency</th><th class="num">Total</th><th class="num">Cost (' + esc(p.currency) + ')</th></tr></thead><tbody>' +
+      q.items.map((lid) => {
+        const l = byLine.get(lid); const it = data.items[lid] || {};
+        const r = rateOf(it.currency);
+        const cost = it.unit_price && r ? it.unit_price * l.qty * r : null;
+        if (cost && it.vendor_id) vTotal[it.vendor_id] = (vTotal[it.vendor_id] || 0) + cost;
+        return '<tr data-line="' + lid + '"><td class="mono">' + esc(l.item_no) + '</td><td>' + esc(l.description) + '</td><td class="num">' + qtyFmt(l.qty) + '</td><td>' + esc(l.unit) + '</td><td class="num">' + money(l.est_unit_cost) + '</td>' +
+          '<td style="min-width:200px">' + (editable ? sel('vendor_id', vendors.map((v) => [v.id, v.name]), it.vendor_id || '', '– vendor –') : esc(it.vendor_id ? company(it.vendor_id) : '–')) + '</td>' +
+          '<td style="width:120px">' + (editable ? '<input name="unit_price" type="number" step="0.01" min="0" value="' + esc(it.unit_price ?? '') + '">' : money(it.unit_price)) + '</td>' +
+          '<td style="width:100px">' + (editable ? sel('currency', M().currencies.map((c) => [c.code, c.code]), it.currency) : esc(it.currency || '')) + '</td>' +
+          '<td class="num">' + money(it.unit_price ? it.unit_price * l.qty : null) + '</td><td class="num">' + money(cost) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    const inp = (vid, k, type, v) => '<input data-v="' + vid + '" data-k="' + k + '" type="' + type + '" value="' + esc(v || '') + '">';
+    const vendorTable = '<h3 style="margin-top:16px">Vendors in this ' + (editable ? 'draft' : 'revision') + '</h3>' + (used.length
+      ? '<div class="tbl-wrap"><table id="rfq-vendors" style="margin-top:8px"><thead><tr><th>Vendor</th><th>Offer ref</th><th>Offer date</th><th>Offer file</th><th>Delivery</th><th>Payment terms</th><th>Incoterm</th><th>Origin</th><th>Valid until</th><th class="num">Cost (' + esc(p.currency) + ')</th></tr></thead><tbody>' +
+        used.map((vid) => { const v = data.vendors[vid] || {}; return '<tr><td><b>' + esc(company(vid)) + '</b></td>' +
+          (editable
+            ? '<td>' + inp(vid, 'offer_ref', 'text', v.offer_ref) + '</td><td>' + inp(vid, 'offer_date', 'date', v.offer_date) + '</td><td class="nowrap">' + (v.offer_doc_id ? '<a href="/api/projects/' + p.id + '/documents/' + v.offer_doc_id + '?as=' + S.user + '">' + v.offer_doc_id + '</a> ' : '') + '<button type="button" class="btn sm" data-up="' + vid + '">' + (v.offer_doc_id ? 'Replace' : 'Upload') + '</button></td><td>' + inp(vid, 'delivery', 'text', v.delivery) + '</td><td>' + inp(vid, 'payment_terms', 'text', v.payment_terms) + '</td><td>' + '<select data-v="' + vid + '" data-k="incoterm"><option value=""></option>' + M().incoterms.map((x) => '<option' + (x.code === v.incoterm ? ' selected' : '') + '>' + x.code + '</option>').join('') + '</select></td><td>' + inp(vid, 'origin', 'text', v.origin) + '</td><td>' + inp(vid, 'validity', 'date', v.validity) + '</td>'
+            : '<td>' + esc(v.offer_ref || '–') + '</td><td>' + esc(v.offer_date || '–') + '</td><td>' + (v.offer_doc_id ? '<a href="/api/projects/' + p.id + '/documents/' + v.offer_doc_id + '?as=' + S.user + '">' + v.offer_doc_id + '</a>' : '–') + '</td><td>' + esc(v.delivery || '–') + '</td><td>' + esc(v.payment_terms || '–') + '</td><td>' + esc(v.incoterm || '–') + '</td><td>' + esc(v.origin || '–') + '</td><td>' + esc(v.validity || '–') + '</td>') +
+          '<td class="num">' + money(vTotal[vid] || 0) + '</td></tr>'; }).join('') + '</tbody></table></div>'
+      : '<p class="small muted">No vendor picked yet: choose a vendor on the items.</p>');
+    const fxBox = foreign.length ? '<h3 style="margin-top:16px">Exchange rates</h3><table style="margin-top:6px;width:auto"><tbody>' + foreign.map((c) => { const r = (data.fx || []).find((x) => x.from === c); return '<tr><td class="nowrap">1 ' + c + ' =</td><td style="width:150px">' + (editable ? '<input data-fx="' + c + '" type="number" step="0.000001" min="0" value="' + esc(r ? r.rate : '') + '">' : esc(r ? r.rate : '–')) + '</td><td>' + esc(p.currency) + (r ? ' <span class="small muted">(' + esc(r.date) + ')</span>' : '') + '</td></tr>'; }).join('') + '</tbody></table>' : '';
+    const totals = (() => { let cost = 0; let est = 0; let miss = 0; q.items.forEach((lid) => { const l = byLine.get(lid); const it = data.items[lid] || {}; const r = rateOf(it.currency); est += l.est_total_cost || 0; if (it.vendor_id && it.unit_price && r) cost += it.unit_price * l.qty * r; else miss += 1; }); return { cost, est_cost: est, diff: cost - est, lines_missing: miss }; })();
+    const kpis = '<div class="grid g4" style="margin:12px 0">' + [['Estimated (tender)', money(totals.est_cost)], ['CBE cost', totals.lines_missing ? totals.lines_missing + ' item(s) incomplete' : money(totals.cost)], ['vs estimate', diffTxt(totals)], ['Vendors', String(used.length)]].map(([l, v]) => '<div class="kpi" style="cursor:default"><div class="n" style="font-size:18px">' + v + '</div><div class="l">' + esc(l) + '</div></div>').join('') + '</div>';
+    const noteBox = editable ? '<label class="field" style="margin-top:12px"><span>Note to Technical / PM (what changed in this revision)</span><textarea id="rfq-note">' + esc(data.note || '') + '</textarea></label>' : (data.note ? '<p class="small" style="margin-top:10px"><b>Procurement note:</b> ' + esc(data.note) + '</p>' : '');
+    const prevComment = q.status === 'cbe' && latest ? (latest.pm && latest.pm.result === 'returned' ? '<div class="alert reminder"><b>Returned by Project Management</b> (Rev ' + latest.rev + '): ' + esc(latest.pm.comment) + '</div>' : latest.tbe && latest.tbe.result === 'rejected' ? '<div class="alert reminder"><b>Rejected by Technical</b> (Rev ' + latest.rev + '): ' + esc(latest.tbe.comment) + '</div>' : '') : '';
+    const btns = [];
+    if (editable) btns.push('<button class="btn" id="rfq-save">Save</button>', '<button class="btn primary" id="rfq-submit">Send to Technical →</button>');
+    if (isLatest && q.status === 'tbe' && D.actions.includes('tbe')) btns.push('<button class="btn" id="tbe-no">Reject: back to Procurement</button>', '<button class="btn primary" id="tbe-ok">Technically accepted →</button>');
+    if (isLatest && q.status === 'pm' && D.actions.includes('pm_decision')) btns.push('<button class="btn" id="pm-no">Return to Procurement</button>', '<button class="btn primary" id="pm-ok">Approve (final)</button>');
+    if (q.status === 'pm' && latest.tbe) btns.unshift('<span class="small">TBE: <b style="color:var(--ok)">accepted</b> by Technical ' + esc(fmtTime(latest.tbe.at)) + (latest.tbe.comment ? ': ' + esc(latest.tbe.comment) : '') + '</span>');
+
+    el.innerHTML = summary + revTable +
+      '<div style="margin-top:18px">' + prevComment + (S.rfqPkg.rev !== null ? '<div class="alert reminder">History: <b>' + esc(label) + '</b> (read-only). <a href="#" id="rfq-cur">Back to the current one</a></div>' : '') +
+      '<div class="row"><h2>CBE result · ' + esc(q.name) + ' · ' + esc(label) + '</h2><span class="sp"></span>' + badge(q) + '</div>' +
+      (editable ? '<ol class="small" style="margin:8px 0 0;padding-left:18px"><li>For each item pick the <b>vendor</b> you settled with outside the demo, its <b>unit price</b> and <b>currency</b>. Items can go to different vendors.</li><li>For each vendor fill the <b>offer</b> details and upload the offer file.</li><li>Type the <b>exchange rate</b> for each foreign currency.</li><li><b>Save</b> any time. <b>Send to Technical</b> when complete: it becomes Rev ' + q.rev + '.</li></ol>' : '') +
+      kpis + itemsTable + vendorTable + fxBox + noteBox +
+      (btns.length ? '<div class="row" style="margin-top:14px;gap:8px"><span class="sp"></span>' + btns.join('') + '</div>' : '') + '</div>';
+
+    el.querySelectorAll('#rfq-pk tr[data-code]').forEach((tr) => (tr.onclick = () => { S.rfqPkg = { id: p.id, code: tr.dataset.code, rev: null }; reload(); }));
+    el.querySelectorAll('#rfq-revs tr[data-rev]').forEach((tr) => (tr.onclick = () => { S.rfqPkg.rev = tr.dataset.rev === 'draft' || Number(tr.dataset.rev) === (latest && latest.rev) && q.status !== 'cbe' ? null : Number(tr.dataset.rev); reload(); }));
+    const back = $('#rfq-cur', el); if (back) back.onclick = (e) => { e.preventDefault(); S.rfqPkg.rev = null; reload(); };
+    const pfile = (action, data, f) => api('POST', '/api/projects/' + p.id + '/actions/' + action, data, f || undefined);
+
+    if (editable) {
+      const collect = () => {
+        const items = {}; el.querySelectorAll('#rfq-items tr[data-line]').forEach((r) => { items[r.dataset.line] = { vendor_id: r.querySelector('[name=vendor_id]').value, unit_price: r.querySelector('[name=unit_price]').value, currency: r.querySelector('[name=currency]').value }; });
+        const vs = {}; el.querySelectorAll('[data-v]').forEach((i) => { (vs[i.dataset.v] = vs[i.dataset.v] || {})[i.dataset.k] = i.value; });
+        return { code: q.code, items, vendors: vs, fx: [...el.querySelectorAll('[data-fx]')].map((i) => ({ from: i.dataset.fx, rate: i.value })), note: ($('#rfq-note', el) || {}).value };
+      };
+      const save = (msg) => run(pact('save_cbe', collect()), msg);
+      $('#rfq-save', el).onclick = () => save('Saved.');
+      // A new vendor or currency adds rows below: save at once so they show up.
+      el.querySelectorAll('#rfq-items [name=vendor_id], #rfq-items [name=currency]').forEach((x) => (x.onchange = () => save('Saved.')));
+      $('#rfq-submit', el).onclick = async () => {
+        try { await pact('save_cbe', collect()); } catch (e) { return toast(e.message, true); }
+        confirmRun('Send Rev ' + q.rev + ' to Technical?', '<b>' + esc(q.name) + '</b>: ' + used.length + ' vendor(s), CBE cost <b>' + money(totals.cost, p.currency) + '</b> (estimate ' + money(totals.est_cost) + '). Technical reviews it (TBE), then Project Management approves.', () => pact('submit_cbe', { code: q.code }), 'Rev ' + q.rev + ' sent to Technical.');
+      };
+      el.querySelectorAll('[data-up]').forEach((b) => (b.onclick = async () => {
+        try { await pact('save_cbe', collect()); } catch (e) { return toast(e.message, true); }
+        dlgSimple('Vendor offer: ' + company(b.dataset.up), 'The offer file received from the vendor (outside the demo).', [{ name: 'file', label: 'Offer file', type: 'file', required: true }], (v) => { if (!v.file) throw new Error('Choose the offer file.'); return pfile('upload_offer', { code: q.code, vendor_id: b.dataset.up }, v.file); }, 'Offer uploaded.');
+      }));
+    }
+    const on = (sel2, fn) => { const b = $(sel2, el); if (b) b.onclick = fn; };
+    on('#tbe-ok', () => dlgSimple('Technically accepted (TBE)', '<b>' + esc(q.name) + '</b> Rev ' + latest.rev + ' meets the specs. It goes to Project Management for final approval.', [{ name: 'comment', label: 'Comment (optional)', type: 'textarea' }, { name: 'file', label: 'TBE file (optional)', type: 'file' }], (v) => pfile('tbe', { code: q.code, result: 'accepted', comment: v.comment }, v.file), 'TBE accepted. Sent to Project Management.'));
+    on('#tbe-no', () => dlgSimple('Reject: back to Procurement', 'Procurement goes back to the vendors (outside the demo) and sends Rev ' + (latest.rev + 1) + '. Tell them what to fix.', [{ name: 'comment', label: 'Technical comments', type: 'textarea', required: true }, { name: 'file', label: 'TBE file (optional)', type: 'file' }], (v) => pfile('tbe', { code: q.code, result: 'rejected', comment: v.comment }, v.file), 'Rejected. Back to Procurement.'));
+    on('#pm-ok', () => dlgSimple('Approve ' + q.name + ' (final)', 'Rev ' + latest.rev + ': ' + Object.keys(latest.vendors).map((x) => esc(company(x))).join(', ') + ', CBE cost <b>' + money(latest.totals.cost, p.currency) + '</b>. Approved packages go to PO (Stage 5).', [{ name: 'comment', label: 'Comment (optional)', type: 'textarea' }], (v) => pact('pm_decision', { code: q.code, result: 'approved', comment: v.comment }), 'Approved.'));
+    on('#pm-no', () => dlgSimple('Return to Procurement', 'Procurement negotiates again (outside the demo) and sends Rev ' + (latest.rev + 1) + '.', [{ name: 'comment', label: 'What must change', type: 'textarea', required: true }], (v) => pact('pm_decision', { code: q.code, result: 'returned', comment: v.comment }), 'Returned to Procurement.'));
+  }
 
   // Stage 3: one row per awarded item with its package; PM picks the package from the master list.
   function packagesTab(el, p, PK, editable, pact) {

@@ -168,5 +168,35 @@
       "code": "WPF",
       "label": "Waterproofing"
     }
+  ],
+  "incoterms": [
+    {
+      "code": "EXW",
+      "label": "Ex Works"
+    },
+    {
+      "code": "FCA",
+      "label": "Free Carrier"
+    },
+    {
+      "code": "FOB",
+      "label": "Free On Board"
+    },
+    {
+      "code": "CFR",
+      "label": "Cost and Freight"
+    },
+    {
+      "code": "CIF",
+      "label": "Cost, Insurance and Freight"
+    },
+    {
+      "code": "DAP",
+      "label": "Delivered At Place"
+    },
+    {
+      "code": "DDP",
+      "label": "Delivered Duty Paid"
+    }
   ]
 }

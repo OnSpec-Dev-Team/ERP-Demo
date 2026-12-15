@@ -202,3 +202,21 @@ Created when PM opens the project.
 - `released` is the locked set Stage 4 reads. Package ID = `<PRJ>-<code>`, e.g. `PRJ-2601-GRP`.
 - On each release: unchanged package keeps `rev`, changed package gets `rev + 1`, new package `rev 0`, emptied package stays with `cancelled: true`.
 - `reopen` holds the reason while PM is editing again after a release.
+
+## `projects/<PRJ>/rfq.json` (Stage 4)
+```json
+{ "schema": 1, "project_id": "PRJ-2601",
+  "packages": { "GRP": {
+    "code": "GRP", "name": "GRP / FRP Piping", "package_rev": 1, "items": ["L-0001", "L-0002"],
+    "status": "cbe | tbe | pm | approved", "rev": 1,
+    "draft": { "items": { "L-0001": { "vendor_id": "CMP-0101", "unit_price": 92.15, "currency": "USD" } },
+               "vendors": { "CMP-0101": { "offer_ref": "…", "offer_date": "…", "offer_doc_id": "PDOC-0001", "delivery": "…", "payment_terms": "…", "incoterm": "DAP", "origin": "Egypt", "validity": "…" } },
+               "fx": [{ "from": "EUR", "rate": 1.08, "date": "…" }], "note": "" },
+    "revisions": [ { "rev": 0, "submitted_at": "…", "submitted_by": "PROC", "note": "", "items": {}, "vendors": {}, "fx": [],
+                     "tbe": { "result": "accepted | rejected", "comment": "", "by": "TECH", "at": "…", "doc_id": null },
+                     "pm":  { "result": "approved | returned", "comment": "", "by": "PM", "at": "…" } } ] } } }
+```
+- `draft` is what Procurement is editing (status `cbe`). Sending it copies it into `revisions` and moves to `tbe`.
+- A rejection or a return opens `rev + 1` with the draft copied from the last revision.
+- When every package is `approved`, `project.json` → `step: "ready_for_po"`.
+- Project documents (vendor offers, TBE files): `projects/<PRJ>/documents/index.json` + `files/`.

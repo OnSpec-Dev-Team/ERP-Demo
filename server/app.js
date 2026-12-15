@@ -137,12 +137,25 @@ function createApp(opts = {}) {
     save_packages: (u, id, d) => projects.savePackages(u, id, d),
     release_packages: (u, id) => projects.releasePackages(u, id),
     reopen_packages: (u, id, d) => projects.reopenPackages(u, id, d),
+    // Stage 4: RFQ & evaluation
+    save_cbe: (u, id, d) => projects.saveCbe(u, id, d),
+    upload_offer: (u, id, d, f) => projects.uploadOffer(u, id, d, f),
+    submit_cbe: (u, id, d) => projects.submitCbe(u, id, d),
+    tbe: (u, id, d, f) => projects.tbe(u, id, d, f),
+    pm_decision: (u, id, d) => projects.pmDecision(u, id, d),
   };
-  app.post('/api/projects/:id/actions/:action', wrap(async (req, res) => {
+  app.post('/api/projects/:id/actions/:action', upload.single('file'), wrap(async (req, res) => {
     const fn = PROJECT_ACTIONS[req.params.action];
     if (!fn) throw new NotFoundError('Unknown action "' + req.params.action + '".');
     access.checkProject(who(req), req.params.id);
-    res.json({ ok: true, result: await fn(who(req), req.params.id, req.body || {}) });
+    res.json({ ok: true, result: await fn(who(req), req.params.id, body(req), req.file) });
+  }));
+  // Project documents (vendor offers, TBE files). Plain links carry ?as=<user id>.
+  app.get('/api/projects/:id/documents/:docId', wrap((req, res) => {
+    access.checkProject(master.user(req.get('X-User-Id') || req.query.as), req.params.id);
+    const d = projects.pdocs(req.params.id).find((x) => x.id === req.params.docId);
+    if (!d) throw new NotFoundError('Document not found.');
+    res.download(store.p(projects.f(req.params.id, 'documents/' + d.file)), d.name);
   }));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));

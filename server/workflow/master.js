@@ -1,4 +1,5 @@
 'use strict';
+const { INCOTERMS } = require('./rfq');
 // Read-only access to the shared master data in data/master/.
 
 const { ForbiddenError, RuleError } = require('./errors');
@@ -13,7 +14,7 @@ class Master {
   get settings() { return this.store.readJson('master/settings.json'); }
 
   all() {
-    return { users: this.users, companies: this.companies, ...this.lists, reasons: this.reasons, settings: this.settings };
+    return { users: this.users, companies: this.companies, ...this.lists, incoterms: this.lists.incoterms || INCOTERMS.map((code) => ({ code, label: code })), reasons: this.reasons, settings: this.settings };
   }
 
   user(id) {

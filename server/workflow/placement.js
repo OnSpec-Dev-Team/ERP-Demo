@@ -28,12 +28,13 @@ function tenderPlacement(t, est) {
 }
 
 // p = project.json, pk = packages.json (or null)
-function projectPlacement(p, pk) {
+// rfqActors: departments with an RFQ waiting on them (Stage 4), from rfq.js
+function projectPlacement(p, pk, rfqActors = []) {
   const visible = [...ALWAYS_PRJ];
   if (pk && pk.release_no > 0) visible.push('PROC', 'TECH');
   let action = [];
   if (p.status === 'active') {
-    action = p.step === 'packaging' ? ['PM'] : ['PROC'];   // procurement_ack, ready_for_rfq
+    action = p.step === 'packaging' ? ['PM'] : p.step === 'rfq' ? rfqActors : ['PROC'];   // procurement_ack, ready_for_po
   } else if (p.status === 'on_hold') {
     action = ['PM'];
   }
