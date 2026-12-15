@@ -12,6 +12,7 @@
 //   Rfq = { code, name, package_rev, status: cbe|tbe|pm|approved, rev, draft, revisions: [...] }
 
 const { RuleError } = require('./errors');
+const { COUNTRIES, cleanDelivery, cleanPayment } = require('./terms');
 
 const INCOTERMS = ['EXW', 'FCA', 'FOB', 'CFR', 'CIF', 'DAP', 'DDP'];
 const RFQ_STATUS = { cbe: 'Procurement: CBE result', tbe: 'Technical review (TBE)', pm: 'PM final approval', approved: 'Approved' };
@@ -134,7 +135,10 @@ const methods = {
         const cur = d.vendors[vid] || (d.vendors[vid] = {});
         for (const k of VENDOR_FIELDS) {
           if (k === 'offer_doc_id' || v[k] === undefined) continue;
+          // Delivery and payment terms are structured (terms.js). Drafts may be half-filled; Send checks them fully.
+          if (k === 'delivery' || k === 'payment_terms') { cur[k] = v[k] && typeof v[k] === 'object' ? JSON.parse(JSON.stringify(v[k])) : null; continue; }
           if (k === 'incoterm' && v[k] && !INCOTERMS.includes(v[k])) throw new RuleError('Unknown incoterm "' + v[k] + '".');
+          if (k === 'origin' && v[k] && !COUNTRIES.includes(v[k])) throw new RuleError('Pick the country of origin from the list.');
           if (['offer_date', 'validity'].includes(k) && v[k] && !validDate(v[k])) throw new RuleError('Dates must be YYYY-MM-DD.');
           cur[k] = String(v[k] || '').trim();
         }
@@ -192,8 +196,12 @@ const methods = {
       const LABEL = { offer_ref: 'offer reference', offer_date: 'offer date', offer_doc_id: 'offer file', delivery: 'delivery time', payment_terms: 'payment terms', incoterm: 'incoterm', origin: 'country of origin', validity: 'offer validity date' };
       for (const vid of used) {
         const v = d.vendors[vid] || {};
-        const miss = VENDOR_FIELDS.filter((k) => blank(v[k])).map((k) => LABEL[k]);
-        if (miss.length) errs.push(this.master.companyName(vid) + ': ' + miss.join(', ') + ' missing.');
+        const name = this.master.companyName(vid);
+        const miss = VENDOR_FIELDS.filter((k) => (k === 'delivery' || k === 'payment_terms' ? !v[k] : blank(v[k]))).map((k) => LABEL[k]);
+        if (miss.length) errs.push(name + ': ' + miss.join(', ') + ' missing.');
+        try { if (v.delivery) v.delivery = cleanDelivery(v.delivery, name); } catch (e) { errs.push(e.message); }
+        try { if (v.payment_terms) v.payment_terms = cleanPayment(v.payment_terms, name); } catch (e) { errs.push(e.message); }
+        if (v.origin && !COUNTRIES.includes(v.origin)) errs.push(name + ': pick the country of origin from the list.');
         if (v.offer_date && v.offer_date > this.today()) errs.push(this.master.companyName(vid) + ': offer date is in the future.');
         if (v.validity && v.validity < this.today()) errs.push(this.master.companyName(vid) + ': the offer has expired (validity ' + v.validity + ').');
       }

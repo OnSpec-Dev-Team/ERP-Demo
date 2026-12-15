@@ -690,7 +690,7 @@
     const pact = (action, data) => api('POST', '/api/projects/' + id + '/actions/' + action, data || {});
     const defs = [
       ['acknowledge', 'Acknowledge packages', true, () => confirmRun('Acknowledge the released packages?', 'Procurement confirms it received the ' + PK.current.length + ' package(s) of <b>' + esc(p.name) + '</b> (release ' + PK.release_no + '). The project becomes Ready for RFQ.', () => pact('acknowledge'), 'Acknowledged.')],
-      ['release_packages', 'Release all packages →', true, () => confirmRun('Release all packages?', PK.current.length + ' package(s): ' + PK.current.map((c) => esc(c.name)).join(', ') + '.<br>Packages are locked; <b>Procurement and Technical</b> get access and Procurement must acknowledge. ' + (PK.release_no ? 'Packages whose items changed get the next revision.' : 'First release: Rev 0.'), () => pact('release_packages'), 'Packages released. Procurement notified.')],
+      ['release_packages', 'Release packages as RFQ →', true, () => confirmRun('Release the packages as RFQ?', PK.current.length + ' package(s): ' + PK.current.map((c) => esc(c.name)).join(', ') + '.<br>This is the RFQ hand-over: packages are locked, <b>Procurement and Technical</b> get access, and once Procurement acknowledges, each package becomes one RFQ. ' + (PK.release_no ? 'Packages whose items changed get the next revision.' : 'First release: Rev 0.'), () => pact('release_packages'), 'Packages released as RFQ. Procurement and Technical notified.')],
       ['reopen_packages', 'Reopen packaging', false, () => dlgSimple('Reopen packaging', 'Packages become editable again. Procurement and Technical are notified. Reason and note are mandatory.', [{ name: 'reason_code', label: 'Reason', type: 'select', required: true, options: M().reasons.package_reopen.map((r) => [r.code, r.label]) }, { name: 'note', label: 'Note', type: 'textarea', required: true }], (v) => pact('reopen_packages', v), 'Packaging reopened.')],
       ['resume', 'Resume', true, () => dlgSimple('Resume project', 'On hold because: <b>' + esc(reasonLabel('project_hold', p.hold.reason_code)) + '</b>. The project returns to where it was.', [{ name: 'note', label: 'Resume note', type: 'textarea', required: true }], (v) => pact('resume', v), 'Project resumed.')],
       ['hold', 'Put on hold', false, () => dlgSimple('Put project on hold', 'Reason and note are mandatory.', [{ name: 'reason_code', label: 'Reason', type: 'select', required: true, options: M().reasons.project_hold.map((r) => [r.code, r.label]) }, { name: 'note', label: 'Note', type: 'textarea', required: true }], (v) => pact('hold', v), 'Project on hold.')],
@@ -698,6 +698,7 @@
     ].filter(([k]) => D.actions.includes(k));
     const box = $('#acts');
     if (D.actions.includes('save_packages') && tab !== 'packages') defs.unshift(['save_packages', 'Group items into packages', true, () => (location.hash = '#/p/' + id + '/packages')]);
+    if (['save_cbe', 'tbe', 'pm_decision'].some((k) => D.actions.includes(k)) && tab !== 'rfq') defs.unshift(['rfq', 'Your work is in RFQ & evaluation →', true, () => (location.hash = '#/p/' + id + '/rfq')]);
     box.innerHTML = defs.length ? defs.map(([k, l, pr], i) => '<button class="btn' + (pr ? ' primary' : '') + (k === 'close' ? ' danger' : '') + '" data-i="' + i + '">' + esc(l) + '</button>').join('') : '<span class="muted small">No actions for ' + esc(me().name) + ' on this project now.</span>';
     box.querySelectorAll('[data-i]').forEach((b) => (b.onclick = defs[b.dataset.i][3]));
 
@@ -752,6 +753,45 @@
   // (vendor per item + each vendor's commercial terms), Technical reviews (TBE), PM gives final approval.
   // Every submission is a revision; older revisions open read-only.
   const RFQ_WHO = { PROC: 'Procurement', TECH: 'Technical', PM: 'Project Mgmt' };
+  // Structured commercial terms (server/workflow/terms.js): rendered as a sentence for reading.
+  const tl = (list, code) => ((M().terms[list] || []).find((x) => x.code === code) || {}).label || code;
+  function deliveryText(d) {
+    if (!d || typeof d !== 'object') return d || '';
+    if (!d.from) return '';
+    return d.from === 'ex_stock' ? 'Ex-stock' : (d.qty || '?') + ' ' + (d.unit || '') + ' ' + tl('delivery_from', d.from);
+  }
+  function paymentText(pt) {
+    if (!pt || typeof pt !== 'object') return pt || '';
+    return (pt.plan || []).map((x) => x.pct + '% ' + (x.days ? x.days + ' days after ' + tl('pay_triggers', x.trigger).replace(/^(on|at|after|when|against) /, '') : tl('pay_triggers', x.trigger)) + ' by ' + tl('pay_methods', x.method)).join('; ') + (pt.guarantee && pt.guarantee !== 'none' ? ' · ' + tl('guarantees', pt.guarantee) : '');
+  }
+  // Payment terms editor: a common preset fills the plan; every row is percentage + when + days + method.
+  function dlgPayment(vendorName, current, onSave) {
+    const T = M().terms;
+    let plan = current && current.plan ? current.plan.map((x) => ({ ...x })) : [];
+    let guarantee = (current && current.guarantee) || '';
+    let preset = (current && current.preset) || '';
+    const opt = (list, v) => list.map((x) => '<option value="' + x.code + '"' + (x.code === v ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('');
+    const rowHtml = (x, i) => '<tr data-i="' + i + '"><td style="width:90px"><input type="number" min="1" max="100" step="1" name="pct" value="' + esc(x.pct ?? '') + '"></td><td><select name="trigger"><option value=""></option>' + opt(T.pay_triggers, x.trigger) + '</select></td><td style="width:110px"><select name="days">' + T.pay_days.map((d) => '<option value="' + d + '"' + (d === Number(x.days) ? ' selected' : '') + '>' + (d ? d + ' days after' : 'immediately') + '</option>').join('') + '</select></td><td><select name="method">' + opt(T.pay_methods, x.method || 'transfer') + '</select></td><td><button type="button" class="btn sm danger" data-del="' + i + '">✕</button></td></tr>';
+    const html = '<label class="field"><span>Common terms (fills the plan below)</span><select id="pt-preset"><option value="">– custom –</option>' + T.pay_presets.map((x) => '<option value="' + x.code + '"' + (x.code === preset ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('') + '</select></label>' +
+      '<div class="tbl-wrap"><table><thead><tr><th>%</th><th>When</th><th>Days</th><th>Method</th><th></th></tr></thead><tbody id="pt-rows"></tbody><tfoot><tr><td id="pt-sum" colspan="5"></td></tr></tfoot></table></div>' +
+      '<div class="row" style="margin:8px 0"><button type="button" class="btn sm" id="pt-add">+ Add payment</button></div>' +
+      '<label class="field"><span>Bank guarantee</span><select id="pt-g"><option value=""></option>' + opt(T.guarantees, guarantee) + '</select></label>';
+    openForm({ title: 'Payment terms: ' + vendorName, intro: 'Pick common terms, or build the plan row by row. Payments must add up to 100%.', wide: true, fields: [{ type: 'html', html }], submitLabel: 'Use these terms',
+      onSubmit: async (v, form) => { read(form); const sum = plan.reduce((a, x) => a + (Number(x.pct) || 0), 0); if (Math.round(sum * 100) / 100 !== 100) throw new Error('Payments add up to ' + sum + '%: they must add up to 100%.'); if (plan.some((x) => !x.trigger)) throw new Error('Pick "When" for every payment.'); if (!guarantee) throw new Error('Pick the bank guarantee (or "No bank guarantee").'); await onSave({ preset: preset || null, plan: plan.map((x) => ({ pct: Number(x.pct), trigger: x.trigger, days: Number(x.days), method: x.method })), guarantee }); return 'Payment terms set.'; } });
+    const form = $('#dlg-form');
+    function read(f) { plan = [...f.querySelectorAll('#pt-rows tr')].map((tr) => ({ pct: tr.querySelector('[name=pct]').value, trigger: tr.querySelector('[name=trigger]').value, days: tr.querySelector('[name=days]').value, method: tr.querySelector('[name=method]').value })); guarantee = $('#pt-g', f).value; }
+    function draw() {
+      $('#pt-rows', form).innerHTML = plan.map(rowHtml).join('');
+      const sum = plan.reduce((a, x) => a + (Number(x.pct) || 0), 0);
+      $('#pt-sum', form).innerHTML = 'Total <b style="color:' + (sum === 100 ? 'var(--ok)' : 'var(--warn)') + '">' + sum + '%</b>' + (sum === 100 ? '' : ' (must be 100%)');
+      form.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => { read(form); plan.splice(Number(b.dataset.del), 1); preset = ''; $('#pt-preset', form).value = ''; draw(); }));
+      form.querySelectorAll('#pt-rows input, #pt-rows select').forEach((x) => (x.onchange = () => { read(form); preset = ''; $('#pt-preset', form).value = ''; draw(); }));
+    }
+    $('#pt-preset', form).onchange = (e) => { const x = T.pay_presets.find((y) => y.code === e.target.value); preset = e.target.value; if (x) { plan = x.plan.map((y) => ({ ...y })); guarantee = x.guarantee; $('#pt-g', form).value = guarantee; } draw(); };
+    $('#pt-add', form).onclick = () => { read(form); plan.push({ pct: Math.max(0, 100 - plan.reduce((a, x) => a + (Number(x.pct) || 0), 0)) || '', trigger: '', days: 0, method: 'transfer' }); preset = ''; $('#pt-preset', form).value = ''; draw(); };
+    if (!plan.length) plan = [{ pct: 100, trigger: '', days: 0, method: 'transfer' }];
+    draw();
+  }
   function rfqTab(el, p, D, pact) {
     const R = D.rfq;
     const d = me().department;
@@ -803,13 +843,18 @@
           '<td style="width:100px">' + (editable ? sel('currency', M().currencies.map((c) => [c.code, c.code]), it.currency) : esc(it.currency || '')) + '</td>' +
           '<td class="num">' + money(it.unit_price ? it.unit_price * l.qty : null) + '</td><td class="num">' + money(cost) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
-    const inp = (vid, k, type, v) => '<input data-v="' + vid + '" data-k="' + k + '" type="' + type + '" value="' + esc(v || '') + '">';
+    const PH = { offer_ref: 'vendor quotation no., e.g. PI-Q-2026-118' };
+    const inp = (vid, k, type, v) => '<input data-v="' + vid + '" data-k="' + k + '" type="' + type + '" value="' + esc(v || '') + '"' + (PH[k] ? ' placeholder="' + esc(PH[k]) + '" title="' + esc(PH[k]) + '"' : '') + '>';
     const vendorTable = '<h3 style="margin-top:16px">Vendors in this ' + (editable ? 'draft' : 'revision') + '</h3>' + (used.length
       ? '<div class="tbl-wrap"><table id="rfq-vendors" style="margin-top:8px"><thead><tr><th>Vendor</th><th>Offer ref</th><th>Offer date</th><th>Offer file</th><th>Delivery</th><th>Payment terms</th><th>Incoterm</th><th>Origin</th><th>Valid until</th><th class="num">Cost (' + esc(p.currency) + ')</th></tr></thead><tbody>' +
         used.map((vid) => { const v = data.vendors[vid] || {}; return '<tr><td><b>' + esc(company(vid)) + '</b></td>' +
           (editable
-            ? '<td>' + inp(vid, 'offer_ref', 'text', v.offer_ref) + '</td><td>' + inp(vid, 'offer_date', 'date', v.offer_date) + '</td><td class="nowrap">' + (v.offer_doc_id ? '<a href="/api/projects/' + p.id + '/documents/' + v.offer_doc_id + '?as=' + S.user + '">' + v.offer_doc_id + '</a> ' : '') + '<button type="button" class="btn sm" data-up="' + vid + '">' + (v.offer_doc_id ? 'Replace' : 'Upload') + '</button></td><td>' + inp(vid, 'delivery', 'text', v.delivery) + '</td><td>' + inp(vid, 'payment_terms', 'text', v.payment_terms) + '</td><td>' + '<select data-v="' + vid + '" data-k="incoterm"><option value=""></option>' + M().incoterms.map((x) => '<option' + (x.code === v.incoterm ? ' selected' : '') + '>' + x.code + '</option>').join('') + '</select></td><td>' + inp(vid, 'origin', 'text', v.origin) + '</td><td>' + inp(vid, 'validity', 'date', v.validity) + '</td>'
-            : '<td>' + esc(v.offer_ref || '–') + '</td><td>' + esc(v.offer_date || '–') + '</td><td>' + (v.offer_doc_id ? '<a href="/api/projects/' + p.id + '/documents/' + v.offer_doc_id + '?as=' + S.user + '">' + v.offer_doc_id + '</a>' : '–') + '</td><td>' + esc(v.delivery || '–') + '</td><td>' + esc(v.payment_terms || '–') + '</td><td>' + esc(v.incoterm || '–') + '</td><td>' + esc(v.origin || '–') + '</td><td>' + esc(v.validity || '–') + '</td>') +
+            ? '<td>' + inp(vid, 'offer_ref', 'text', v.offer_ref) + '</td><td>' + inp(vid, 'offer_date', 'date', v.offer_date) + '</td><td class="nowrap">' + (v.offer_doc_id ? '<a href="/api/projects/' + p.id + '/documents/' + v.offer_doc_id + '?as=' + S.user + '">' + v.offer_doc_id + '</a> ' : '') + '<button type="button" class="btn sm" data-up="' + vid + '">' + (v.offer_doc_id ? 'Replace' : 'Upload') + '</button></td>' +
+              '<td class="nowrap" data-dl="' + vid + '">' + (() => { const d = v.delivery && typeof v.delivery === 'object' ? v.delivery : {}; const ex = d.from === 'ex_stock'; return '<input name="dqty" type="number" min="1" max="104" step="1" style="width:62px" value="' + esc(ex ? '' : d.qty ?? '') + '"' + (ex ? ' disabled' : '') + '> <select name="dunit" style="width:92px"' + (ex ? ' disabled' : '') + '>' + M().terms.delivery_units.map((x) => '<option value="' + x.code + '"' + (x.code === (d.unit || 'weeks') ? ' selected' : '') + '>' + x.label + '</option>').join('') + '</select><br><select name="dfrom" style="margin-top:4px;width:160px"><option value="">– counts from –</option>' + M().terms.delivery_from.map((x) => '<option value="' + x.code + '"' + (x.code === d.from ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('') + '</select>'; })() + '</td>' +
+              '<td style="min-width:200px"><div class="small">' + (paymentText(v.payment_terms) ? esc(paymentText(v.payment_terms)) : '<span class="muted">not set</span>') + '</div><button type="button" class="btn sm" style="margin-top:4px" data-pay="' + vid + '">' + (v.payment_terms ? 'Change' : 'Set payment terms') + '</button></td>' +
+              '<td><select data-v="' + vid + '" data-k="incoterm" style="min-width:150px"><option value=""></option>' + M().incoterms.map((x) => '<option value="' + x.code + '"' + (x.code === v.incoterm ? ' selected' : '') + '>' + x.code + ' – ' + esc(x.label) + '</option>').join('') + '</select></td>' +
+              '<td><select data-v="' + vid + '" data-k="origin" style="min-width:130px"><option value=""></option>' + M().terms.countries.map((x) => '<option' + (x === v.origin ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></td><td>' + inp(vid, 'validity', 'date', v.validity) + '</td>'
+            : '<td>' + esc(v.offer_ref || '–') + '</td><td>' + esc(v.offer_date || '–') + '</td><td>' + (v.offer_doc_id ? '<a href="/api/projects/' + p.id + '/documents/' + v.offer_doc_id + '?as=' + S.user + '">' + v.offer_doc_id + '</a>' : '–') + '</td><td>' + esc(deliveryText(v.delivery) || '–') + '</td><td class="small">' + esc(paymentText(v.payment_terms) || '–') + '</td><td>' + esc(v.incoterm || '–') + '</td><td>' + esc(v.origin || '–') + '</td><td>' + esc(v.validity || '–') + '</td>') +
           '<td class="num">' + money(vTotal[vid] || 0) + '</td></tr>'; }).join('') + '</tbody></table></div>'
       : '<p class="small muted">No vendor picked yet: choose a vendor on the items.</p>');
     const fxBox = foreign.length ? '<h3 style="margin-top:16px">Exchange rates</h3><table style="margin-top:6px;width:auto"><tbody>' + foreign.map((c) => { const r = (data.fx || []).find((x) => x.from === c); return '<tr><td class="nowrap">1 ' + c + ' =</td><td style="width:150px">' + (editable ? '<input data-fx="' + c + '" type="number" step="0.000001" min="0" value="' + esc(r ? r.rate : '') + '">' : esc(r ? r.rate : '–')) + '</td><td>' + esc(p.currency) + (r ? ' <span class="small muted">(' + esc(r.date) + ')</span>' : '') + '</td></tr>'; }).join('') + '</tbody></table>' : '';
@@ -839,6 +884,7 @@
       const collect = () => {
         const items = {}; el.querySelectorAll('#rfq-items tr[data-line]').forEach((r) => { items[r.dataset.line] = { vendor_id: r.querySelector('[name=vendor_id]').value, unit_price: r.querySelector('[name=unit_price]').value, currency: r.querySelector('[name=currency]').value }; });
         const vs = {}; el.querySelectorAll('[data-v]').forEach((i) => { (vs[i.dataset.v] = vs[i.dataset.v] || {})[i.dataset.k] = i.value; });
+        el.querySelectorAll('[data-dl]').forEach((td) => { const from = td.querySelector('[name=dfrom]').value; (vs[td.dataset.dl] = vs[td.dataset.dl] || {}).delivery = from ? { qty: from === 'ex_stock' ? null : (td.querySelector('[name=dqty]').value === '' ? null : Number(td.querySelector('[name=dqty]').value)), unit: from === 'ex_stock' ? null : td.querySelector('[name=dunit]').value, from } : null; });
         return { code: q.code, items, vendors: vs, fx: [...el.querySelectorAll('[data-fx]')].map((i) => ({ from: i.dataset.fx, rate: i.value })), note: ($('#rfq-note', el) || {}).value };
       };
       const save = (msg) => run(pact('save_cbe', collect()), msg);
@@ -849,6 +895,12 @@
         try { await pact('save_cbe', collect()); } catch (e) { return toast(e.message, true); }
         confirmRun('Send Rev ' + q.rev + ' to Technical?', '<b>' + esc(q.name) + '</b>: ' + used.length + ' vendor(s), CBE cost <b>' + money(totals.cost, p.currency) + '</b> (estimate ' + money(totals.est_cost) + '). Technical reviews it (TBE), then Project Management approves.', () => pact('submit_cbe', { code: q.code }), 'Rev ' + q.rev + ' sent to Technical.');
       };
+      el.querySelectorAll('[data-dl] [name=dfrom]').forEach((x) => (x.onchange = () => save('Saved.')));
+      el.querySelectorAll('[data-pay]').forEach((b) => (b.onclick = async () => {
+        try { await pact('save_cbe', collect()); } catch (e) { return toast(e.message, true); }
+        const vid = b.dataset.pay;
+        dlgPayment(company(vid), (data.vendors[vid] || {}).payment_terms, (pt) => pact('save_cbe', { code: q.code, vendors: { [vid]: { payment_terms: pt } } }).then(() => reload()));
+      }));
       el.querySelectorAll('[data-up]').forEach((b) => (b.onclick = async () => {
         try { await pact('save_cbe', collect()); } catch (e) { return toast(e.message, true); }
         dlgSimple('Vendor offer: ' + company(b.dataset.up), 'The offer file received from the vendor (outside the demo).', [{ name: 'file', label: 'Offer file', type: 'file', required: true }], (v) => { if (!v.file) throw new Error('Choose the offer file.'); return pfile('upload_offer', { code: q.code, vendor_id: b.dataset.up }, v.file); }, 'Offer uploaded.');
