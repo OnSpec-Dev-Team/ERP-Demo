@@ -11,6 +11,11 @@ Stages 1 (Tender), 2 (Award) and 3 (Package) are built. A project whose packages
 ## How the stage is expected to work (from the user, to be confirmed step by step)
 Procurement asks about 3 vendors per item, then sends its **first choice for each item** (vendor, price, specs) to **PM for technical approval**. PM approves (final) or asks for edits, which makes a new revision; this repeats until a revision is approved. Price, delivery and payment terms are Procurement's alone. **Project Control can refuse the total price.**
 
+## Decided
+| # | Question | Decision |
+|---|---|---|
+| 1 | Who gives technical approval on vendor offers? | **Technical team reviews** the offers (comments → vendor revises → TBE). **Project Management gives the final approval.** Procurement runs the CBE in parallel. (Reference artifact v3 + user, 15 Dec) |
+
 ## Questions to settle (one by one)
 1. Is the document Procurement sends to PM one per package, or per item?
 2. Must Procurement record all 3 vendor offers, or only the first choice?
