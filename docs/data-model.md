@@ -210,12 +210,14 @@ Created when PM opens the project.
     "code": "GRP", "name": "GRP / FRP Piping", "package_rev": 1, "items": ["L-0001", "L-0002"],
     "status": "cbe | tbe | pm | approved", "rev": 1,
     "draft": { "items": { "L-0001": { "vendor_id": "CMP-0101", "unit_price": 92.15, "currency": "USD" } },
-               "vendors": { "CMP-0101": { "offer_ref": "…", "offer_date": "…", "offer_doc_id": "PDOC-0001", "delivery": "…", "payment_terms": "…", "incoterm": "DAP", "origin": "Egypt", "validity": "…" } },
+               "vendors": { "CMP-0101": { "offer_ref": "…", "offer_date": "…", "offer_doc_id": "PDOC-0001", "delivery": { "qty": 8, "unit": "weeks", "from": "po_ack" }, "payment_terms": { "preset": "30_70", "plan": [ { "pct": 30, "trigger": "order", "days": 0, "method": "transfer" }, { "pct": 70, "trigger": "delivery", "days": 30, "method": "transfer" } ], "guarantee": "apg" }, "incoterm": "DAP", "origin": "Egypt", "validity": "…" } },
                "fx": [{ "from": "EUR", "rate": 1.08, "date": "…" }], "note": "" },
     "revisions": [ { "rev": 0, "submitted_at": "…", "submitted_by": "PROC", "note": "", "items": {}, "vendors": {}, "fx": [],
                      "tbe": { "result": "accepted | rejected", "comment": "", "by": "TECH", "at": "…", "doc_id": null },
                      "pm":  { "result": "approved | returned", "comment": "", "by": "PM", "at": "…" } } ] } } }
 ```
+
+`delivery` and `payment_terms` are structured (codes and lists in `server/workflow/terms.js`, sent to the browser in `/api/master` as `terms`). Ex-stock delivery is `{ qty: null, unit: null, from: "ex_stock" }`. Payment rows must add up to 100%. `origin` is one of the listed countries.
 - `draft` is what Procurement is editing (status `cbe`). Sending it copies it into `revisions` and moves to `tbe`.
 - A rejection or a return opens `rev + 1` with the draft copied from the last revision.
 - When every package is `approved`, `project.json` → `step: "ready_for_po"`.

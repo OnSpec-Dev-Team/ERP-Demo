@@ -44,11 +44,13 @@ Procurement (CBE result, Rev n)  →  Technical (TBE)  →  Project Management (
 | Offer ref | The vendor's quotation number (add the revision if they re-quoted) | `PI-Q-2026-118`, `PI-Q-2026-118 Rev 1` |
 | Offer date | The date printed on the quotation (not in the future) | 2026-12-10 |
 | Offer file | The quotation PDF received from the vendor | — |
-| Delivery | Lead time as the vendor states it, and from when it counts | `8 weeks from PO acknowledgement`, `ex-stock, 1 week` |
-| Payment terms | How and when the vendor wants to be paid | `30% advance against bank guarantee, 70% on delivery`, `100% LC at sight`, `100% within 30 days after delivery to site` |
+| Delivery | **Dropdowns, no free text.** A number (1–104), a unit (days / weeks / months) and what it counts from: PO signing, PO acknowledgement, advance payment received, LC opened, approved drawings, or **Ex-stock** (number and unit then not needed) | `8` `weeks` `from PO acknowledgement` |
+| Payment terms | **Picked, not typed.** The **Set payment terms** dialog offers 14 common terms (100% advance, cash on delivery, net 30/60/90, 30/70, 50/50, 30/60/10, 20/70/10, LC at sight, LC 90 days, CAD, progress…). Picking one fills the plan; any plan can also be built row by row: **% + when** (PO signing, approved drawings, ready for shipment, shipping documents, delivery to site, installation, commissioning, end of warranty, monthly progress) **+ days after** (0–180) **+ method** (bank transfer, LC at sight, deferred LC, CAD, cheque). Rows must add up to 100%. Plus the **bank guarantee** (none, advance payment, performance, both). | `30% on PO signing (advance) by bank transfer; 70% 30 days after delivery to site by bank transfer · Advance payment guarantee` |
 | Incoterm | Who pays and carries the risk for transport, insurance and customs | EXW (we collect at the vendor's works) · FCA · FOB (vendor loads on the ship) · CFR · CIF (vendor pays freight and insurance to our port) · DAP (delivered to site, we clear customs) · DDP (delivered to site, duties paid) |
-| Origin | Country where the goods are made (customs duties, client restrictions) | `Germany` |
+| Origin | Country where the goods are made (customs duties, client restrictions): picked from a list | `Germany` |
 | Valid until | Last day the offer's prices hold; must not have passed when sending | 2027-01-31 |
+
+Only the **offer ref** (the vendor's own number), the revision **note** and the reject/return **comments** stay free text.
 
 ## Files
 `projects/<PRJ>/rfq.json` (see data-model.md) and `projects/<PRJ>/documents/` (vendor offers, TBE files).

@@ -8,7 +8,8 @@ const LINES = [
   { item_no: '1', description: 'GRP pipe', discipline: 'piping', unit: 'm', qty: 10 },
   { item_no: '2', description: 'Valve', discipline: 'piping', unit: 'nos', qty: 2 },
 ];
-const VENDOR = (ref) => ({ offer_ref: ref, offer_date: '2026-11-30', delivery: '8 weeks', payment_terms: '30% advance, 70% on delivery', incoterm: 'DAP', origin: 'Egypt', validity: '2027-01-31' });
+const PAY_30_70 = { plan: [{ pct: 30, trigger: 'order', days: 0, method: 'transfer' }, { pct: 70, trigger: 'delivery', days: 30, method: 'transfer' }], guarantee: 'apg' };
+const VENDOR = (ref) => ({ offer_ref: ref, offer_date: '2026-11-30', delivery: { qty: 8, unit: 'weeks', from: 'po_ack' }, payment_terms: PAY_30_70, incoterm: 'DAP', origin: 'Egypt', validity: '2027-01-31' });
 
 // Awarded → project → one package (GRP, both items) released → Procurement acknowledges.
 async function atRfq(c) {
@@ -101,4 +102,22 @@ test('Nothing moves while the project is on hold', async () => {
   const { id, L } = await atRfq(c);
   await c.projects.hold(c.PM, id, { reason_code: c.projects.master.reasons.project_hold[0].code, note: 'wait' });
   await assert.rejects(c.projects.saveCbe(c.PROC, id, { code: 'GRP', items: { [L[0]]: { unit_price: 3 } } }), /on_hold/);
+});
+
+test('Delivery, payment terms and origin come from the system lists; payments must add up to 100%', async () => {
+  const c = setup();
+  const { id, L } = await atRfq(c);
+  await fill(c, id, L);
+  await assert.rejects(c.projects.saveCbe(c.PROC, id, { code: 'GRP', vendors: { 'CMP-0101': { origin: 'Atlantis' } } }), /country of origin/);
+  await c.projects.saveCbe(c.PROC, id, { code: 'GRP', vendors: { 'CMP-0101': { payment_terms: { plan: [{ pct: 30, trigger: 'order', days: 0, method: 'transfer' }, { pct: 60, trigger: 'delivery', days: 0, method: 'transfer' }], guarantee: 'apg' } } } });
+  await assert.rejects(c.projects.submitCbe(c.PROC, id, { code: 'GRP' }), /add up to 90%/);
+  await c.projects.saveCbe(c.PROC, id, { code: 'GRP', vendors: { 'CMP-0101': { payment_terms: PAY_30_70, delivery: { qty: 0, unit: 'weeks', from: 'po' } } } });
+  await assert.rejects(c.projects.submitCbe(c.PROC, id, { code: 'GRP' }), /whole number/);
+  await c.projects.saveCbe(c.PROC, id, { code: 'GRP', vendors: { 'CMP-0101': { delivery: { from: 'ex_stock' } } } });
+  await c.projects.submitCbe(c.PROC, id, { code: 'GRP' });
+  const v = c.projects.rfqFile(id).packages.GRP.revisions[0].vendors['CMP-0101'];
+  assert.deepEqual(v.delivery, { qty: null, unit: null, from: 'ex_stock' });
+  const { paymentText, deliveryText } = require('../server/workflow/terms');
+  assert.equal(paymentText(v.payment_terms), '30% on PO signing (advance) by bank transfer; 70% 30 days after delivery to site by bank transfer · Advance payment guarantee');
+  assert.equal(deliveryText({ qty: 8, unit: 'weeks', from: 'po_ack' }), '8 weeks from PO acknowledgement');
 });
