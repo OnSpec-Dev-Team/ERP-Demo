@@ -78,7 +78,7 @@ Starts from an awarded tender. Vendors are dealt with **outside the demo**: you 
 | # | Acting as | Do | Expected |
 |---|---|---|---|
 | C1 | Project Management | **Ready for Award** → open `TND-2026-0012` as a project. | New project at **Packaging** (packages pre-filled from the estimate groups). |
-| C2 | Project Management | **Packages** tab: check each item has a package → **Save packages** → **Release all packages →** | Step **Procurement acknowledgement**. |
+| C2 | Project Management | **Packages** tab: check each item has a package → **Save packages** → **Release packages as RFQ →** | Step **Procurement acknowledgement**. |
 | C3 | Procurement | **Projects** → the project → **Acknowledge packages** | Step **RFQ & evaluation**. One RFQ per package, all with Procurement. |
 | C4 | Procurement | **RFQ & evaluation** tab → click a package. For each item pick the **vendor**, **unit price**, **currency** (try EUR on one item to split vendors and currencies). | Each vendor gets a row in **Vendors in this draft**; an **Exchange rates** line appears for EUR. |
 | C5 | Procurement | Fill each vendor: offer ref, offer date, delivery, payment terms, incoterm, origin, valid until; **Upload** the offer PDF; type the EUR rate → **Save**. | Saved; the **CBE cost** and **vs estimate** fill in. |

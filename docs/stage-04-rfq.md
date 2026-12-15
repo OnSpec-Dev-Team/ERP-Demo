@@ -38,5 +38,17 @@ Procurement (CBE result, Rev n)  →  Technical (TBE)  →  Project Management (
 - **On hold / closed**: nothing moves.
 - **Who sees it**: PM, Project Control (read-only), Procurement and Technical (since release). "Your work" shows each department the packages waiting on it.
 
+## What to write in each vendor field
+| Field | What it is | Example |
+|---|---|---|
+| Offer ref | The vendor's quotation number (add the revision if they re-quoted) | `PI-Q-2026-118`, `PI-Q-2026-118 Rev 1` |
+| Offer date | The date printed on the quotation (not in the future) | 2026-12-10 |
+| Offer file | The quotation PDF received from the vendor | — |
+| Delivery | Lead time as the vendor states it, and from when it counts | `8 weeks from PO acknowledgement`, `ex-stock, 1 week` |
+| Payment terms | How and when the vendor wants to be paid | `30% advance against bank guarantee, 70% on delivery`, `100% LC at sight`, `100% within 30 days after delivery to site` |
+| Incoterm | Who pays and carries the risk for transport, insurance and customs | EXW (we collect at the vendor's works) · FCA · FOB (vendor loads on the ship) · CFR · CIF (vendor pays freight and insurance to our port) · DAP (delivered to site, we clear customs) · DDP (delivered to site, duties paid) |
+| Origin | Country where the goods are made (customs duties, client restrictions) | `Germany` |
+| Valid until | Last day the offer's prices hold; must not have passed when sending | 2027-01-31 |
+
 ## Files
 `projects/<PRJ>/rfq.json` (see data-model.md) and `projects/<PRJ>/documents/` (vendor offers, TBE files).
