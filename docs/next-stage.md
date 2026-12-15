@@ -18,3 +18,5 @@ Stage 4 is built and merged ([stage-04-rfq.md](stage-04-rfq.md), decisions in [s
 | # | Question | Decision |
 |---|---|---|
 | 1 | How are POs formed? | **Generated automatically from what Technical and PM approved**, nothing re-entered. One PO per vendor: a package normally gives one PO; a package whose items were split across vendors (Stage 4 decision 4) gives one per vendor. If anything is rejected or commented on during approval, **the PO is edited** (new PO revision). (User, 15 Dec) |
+| 2 | Rejection / approval notes on a PO | **Reason from a dropdown** (commercial, technical, …: list to finalise) **plus a comment** on rejection; an **optional note** on approval. |
+| 2a | Case: rejection about the **packages / items** (price, or rarely technical) | **Back to Procurement and the Stage 4 loop again** (Procurement → Technical TBE → PM): every change to packages / items needs Technical and PM approval. Then the PO is regenerated as a new revision. |
