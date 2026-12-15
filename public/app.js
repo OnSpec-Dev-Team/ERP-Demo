@@ -729,8 +729,8 @@
         pm_approved: 'Project Management approved ' + pkgName(e.package) + ' Rev ' + e.rev + (e.comment ? ': ' + e.comment : '') + '.',
         pm_returned: 'Project Management returned ' + pkgName(e.package) + ' Rev ' + e.rev + ' to Procurement: ' + e.comment,
         rfq_completed: 'All ' + e.packages + ' package(s) approved. Ready for PO (Stage 5).',
-        packages_saved: e.changes && 'Packages updated: ' + e.changes.map((c) => 'item ' + c.item_no + ' ' + (c.from ? pkgName(c.from) : '(none)') + ' → ' + (c.to ? pkgName(c.to) : '(none)')).join('; ') + '.',
-        packages_released: e.packages && 'Release ' + e.release_no + ': ' + e.packages.map((x) => pkgName(x.code) + (x.change === 'cancelled' ? ' cancelled' : ' Rev ' + x.rev + ' (' + x.change + ', ' + x.items + ' item(s))')).join('; ') + '. Procurement and Technical notified.',
+        packages_saved: Array.isArray(e.changes) && 'Packages updated: ' + e.changes.map((c) => 'item ' + c.item_no + ' ' + (c.from ? pkgName(c.from) : '(none)') + ' → ' + (c.to ? pkgName(c.to) : '(none)')).join('; ') + '.',
+        packages_released: Array.isArray(e.packages) && 'Release ' + e.release_no + ': ' + e.packages.map((x) => pkgName(x.code) + (x.change === 'cancelled' ? ' cancelled' : ' Rev ' + x.rev + ' (' + x.change + ', ' + x.items + ' item(s))')).join('; ') + '. Procurement and Technical notified.',
         packages_reopened: 'Packaging reopened: ' + reasonLabel('package_reopen', e.reason_code) + ': ' + e.note + '. Procurement and Technical notified.',
       }[e.action] || (e.action === 'status_changed' ? (e.to === 'on_hold' ? 'On hold: ' + reasonLabel('project_hold', e.reason_code) + ': ' + e.note : e.to === 'closed' ? 'Closed: ' + reasonLabel('project_close', e.reason_code) + ': ' + e.note : 'Resumed after ' + e.hold_days + ' day(s): ' + e.note) : e.action));
       el.innerHTML = '<ul class="hist">' + D.history.map((e) => '<li><span class="mono muted">' + esc(fmtTime(e.at)) + '</span> · <b>' + esc(userName(e.by)) + '</b><br>' + esc(pd(e)) + '</li>').join('') + '</ul>';
