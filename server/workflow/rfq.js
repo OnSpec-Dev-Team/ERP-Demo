@@ -27,13 +27,13 @@ const methods = {
   writeRfq(id, r) { this.store.writeJson(this.f(id, 'rfq.json'), r); },
   pdocs(id) { return this.store.readJson(this.f(id, 'documents/index.json'), []); },
 
-  addProjectDoc(id, user, type, file) {
+  addProjectDoc(id, user, type, file, link = {}) {
     if (!file || !file.buffer || !file.buffer.length) throw new RuleError('The file is empty.');
     const index = this.pdocs(id);
     const docId = 'PDOC-' + String(index.length + 1).padStart(4, '0');
     const rel = 'files/' + docId + '_' + String(file.originalname || 'file').replace(/[^\w.\-]+/g, '_').slice(0, 80);
     this.store.writeFile(this.f(id, 'documents/' + rel), file.buffer);
-    const entry = { id: docId, type, name: file.originalname, file: rel, size: file.buffer.length, uploaded_by: user.id, uploaded_at: this.stamp() };
+    const entry = { id: docId, type, name: file.originalname, file: rel, size: file.buffer.length, uploaded_by: user.id, uploaded_at: this.stamp(), ...link };
     index.push(entry);
     this.store.writeJson(this.f(id, 'documents/index.json'), index);
     return entry;
@@ -176,7 +176,7 @@ const methods = {
       if (!input.vendor_id) throw new RuleError('Pick the vendor of this offer.');
       this.master.company(input.vendor_id, 'vendor', 'Vendor');
       if (!file) throw new RuleError('Attach the vendor offer file.');
-      const doc = this.addProjectDoc(id, user, 'vendor_offer', file);
+      const doc = this.addProjectDoc(id, user, 'vendor_offer', file, { package: q.code, rev: q.rev, vendor_id: input.vendor_id });
       (q.draft.vendors[input.vendor_id] = q.draft.vendors[input.vendor_id] || {}).offer_doc_id = doc.id;
       this.writeRfq(id, r);
       this.log(id, user, 'offer_uploaded', { package: q.code, rev: q.rev, vendor_id: input.vendor_id, doc_id: doc.id, name: doc.name });
@@ -237,8 +237,8 @@ const methods = {
       const ok = input.result === 'accepted';
       if (!ok && input.result !== 'rejected') throw new RuleError('Choose: technically accepted or rejected.');
       if (!ok && blank(input.comment)) throw new RuleError('A comment is mandatory when Technical rejects: tell Procurement what to fix.');
-      const doc = file ? this.addProjectDoc(id, user, 'tbe', file) : null;
       const rev = q.revisions[q.revisions.length - 1];
+      const doc = file ? this.addProjectDoc(id, user, 'tbe', file, { package: q.code, rev: rev.rev }) : null;
       rev.tbe = { result: input.result, comment: String(input.comment || '').trim(), by: user.id, at: this.stamp(), doc_id: doc && doc.id };
       if (ok) q.status = 'pm';
       else this.nextRev(q, rev);

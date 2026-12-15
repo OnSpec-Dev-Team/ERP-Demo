@@ -645,7 +645,7 @@ class TenderService {
       }
       this.computeEstimate(t, boq, est);
       this.saveEstimate(t, est);
-      this.log(id, user, 'estimate_saved', { groups: est.groups.length, items_cost: est.totals.items_cost, lines_missing: est.totals.lines_missing });
+      this.log(id, user, 'estimate_saved', { boq_rev: est.boq_rev, groups: est.groups.length, items_cost: est.totals.items_cost, lines_missing: est.totals.lines_missing });
       return est;
     });
   }

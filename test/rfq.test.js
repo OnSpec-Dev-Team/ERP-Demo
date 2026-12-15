@@ -141,3 +141,16 @@ test('Per item the vendor can offer an alternative: description, make / model an
   await save(null);
   assert.equal(c.projects.rfqView(c.projects.load(id))[0].draft.items[L[1]].offered, null);
 });
+
+test('Traceability: offer and TBE files are tagged with their package, revision and vendor', async () => {
+  const c = setup();
+  const { id, L } = await atRfq(c);
+  await fill(c, id, L);
+  await c.projects.submitCbe(c.PROC, id, { code: 'GRP' });
+  await c.projects.tbe(c.TECH, id, { code: 'GRP', result: 'rejected', comment: 'Fix' }, file('tbe0.pdf'));
+  await c.projects.uploadOffer(c.PROC, id, { code: 'GRP', vendor_id: 'CMP-0101' }, file('offerA-r1.pdf'));
+  const docs = c.projects.pdocs(id).map((d) => [d.type, d.name, d.package, d.rev, d.vendor_id || null]);
+  assert.deepEqual(docs, [
+    ['vendor_offer', 'offerA.pdf', 'GRP', 0, 'CMP-0101'], ['vendor_offer', 'offerB.pdf', 'GRP', 0, 'CMP-0103'],
+    ['tbe', 'tbe0.pdf', 'GRP', 0, null], ['vendor_offer', 'offerA-r1.pdf', 'GRP', 1, 'CMP-0101']]);
+});

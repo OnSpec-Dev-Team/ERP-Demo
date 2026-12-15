@@ -35,7 +35,7 @@ Then open http://localhost:3000.
 | 1 | **Tender**: received → extract information → cost estimation (Procurement, with BD only) → submission → decision | **Live** |
 | 2 | **Award**: open project (PM, one click) | **Live** |
 | 3 | **Package**: PM groups awarded items into packages (master list) → release all → Procurement acknowledges | **Live** |
-| 4 | **RFQ & evaluation**: Procurement enters the CBE result per package (vendors handled outside the demo) → Technical (TBE) → PM final approval, with revisions | **Live** (branch `claude/stage-4-rfq`). See [docs/stage-04-rfq.md](docs/stage-04-rfq.md) |
+| 4 | **RFQ & evaluation**: Procurement enters the CBE result per package (vendors handled outside the demo) → Technical (TBE) → PM final approval, with revisions | **Live**. See [docs/stage-04-rfq.md](docs/stage-04-rfq.md) |
 | 5–10 | PO / Contract, PO approvals, PO issue & vendor ack., Handover to PM, Shipping, Payment | Planned |
 
 ## Documents
@@ -49,7 +49,7 @@ Then open http://localhost:3000.
 | [docs/stage-03-package.md](docs/stage-03-package.md) | Stage 3: packaging rules, release, reopen and revisions |
 | [docs/reference-flow.md](docs/reference-flow.md) | Summary of the shared flow artifact (v3, award to payment), mapped to the demo's stages, with each stage's open questions |
 | [docs/data-model.md](docs/data-model.md) | Folder layout and the shape of every JSON file, including the handoff contract |
-| [docs/next-stage.md](docs/next-stage.md) | What is ready for Stage 4 (RFQ & evaluation) and the questions to settle first |
+| [docs/next-stage.md](docs/next-stage.md) | Stage 5 (PO / Contract): user input and decisions |
 
 ## Project layout
 

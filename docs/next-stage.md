@@ -1,33 +1,19 @@
-# Stage 4 (RFQ & evaluation): decisions — built on branch claude/stage-4-rfq
+# Stage 5 (PO / Contract): input from the user and decisions
 
-See [stage-04-rfq.md](stage-04-rfq.md) for the rules as built. Next: Stage 5 (PO / Contract).
-
-Stages 1 (Tender), 2 (Award) and 3 (Package) are built. A project whose packages are released is **Ready for RFQ**.
+Stage 4 is built and merged ([stage-04-rfq.md](stage-04-rfq.md), decisions in [stage-04-decisions.md](stage-04-decisions.md)). A project whose packages are all approved is at `step: "ready_for_po"`.
 
 ## Already in place
-- **Released packages.** `projects/<PRJ>/packages.json` → `released`: one entry per package (code, name, revision, item line IDs, estimated cost). Items with qty, unit and estimated cost are in `projects/<PRJ>/project.json` → `items`.
-- **Ready projects.** `step: "ready_for_rfq"`, `status: "active"`. They show in Procurement's work list on the Projects screen.
-- **Vendors.** Fake vendors `CMP-0101…0110` in `master/companies.json`.
-- **Reference.** [reference-flow.md](reference-flow.md), steps 4–6 and the user's description of this stage.
+- **Approved CBE result per package:** `projects/<PRJ>/rfq.json` → last revision of each package with status `approved`: vendor, unit price and currency per item (items can be split across vendors), offered item / alternative, and each vendor's terms (offer ref, date, file, delivery, payment terms, incoterm, origin, validity), exchange rates, TBE and PM decisions.
+- **Reference:** [reference-flow.md](reference-flow.md) steps 7–10 and the PO number pattern.
 
-## How the stage is expected to work (from the user, to be confirmed step by step)
-Procurement asks about 3 vendors per item, then sends its **first choice for each item** (vendor, price, specs) to **PM for technical approval**. PM approves (final) or asks for edits, which makes a new revision; this repeats until a revision is approved. Price, delivery and payment terms are Procurement's alone. **Project Control can refuse the total price.**
+## Given by the user (15 Dec), to build
+1. **Release PO button for PM.** When PM approves the **last** package of the project, a **Release PO** button shows (clickable) for PM.
+2. **PO approval cycle for the whole project:** PM (already approved, through approving every package) → **Project Control** → **CPO**.
+   - **New role: CPO** (one person in reality). Sees everything (read-only); its **only action is approving POs**.
+3. **Full traceability, tender to PO.** Every revision, every comment and every file is kept and attached to the revision it belongs to, across the whole workflow. Nothing is overwritten.
+   - Checked on 15 Dec. Tender: BOQ revisions (`boq/rev-N`), an estimate per BOQ revision (`estimate/rev-N`), history events with `boq_rev` (now also on `estimate_saved`), addendum linked to its revision. Project: RFQ revisions with their TBE / PM decision, comment and file; offer and TBE files now tagged with package, revision and vendor (Documents tab → "For").
+   - Every new stage keeps the same rule (PO revisions, approval comments, files per revision).
 
 ## Decided
 | # | Question | Decision |
 |---|---|---|
-| 1 | Who gives technical approval on vendor offers? | **Technical team reviews** the offers (comments → vendor revises → TBE). **Project Management gives the final approval.** Procurement runs the CBE in parallel. (Reference artifact v3 + user, 15 Dec) |
-| 2 | What does one RFQ cover? | **One RFQ per package**, with all its items, sent to several vendors. A vendor may quote only some of the items. |
-| 3 | Vendor communication | **Outside the demo.** Procurement acknowledges the RFQ (released packages), deals with vendors outside the system (sending RFQs, offers, negotiation), then **comes back with the selected vendor and all the data needed for review**. The demo does not track RFQs sent or offers from non-selected vendors. |
-| 4 | Split items across vendors? | **Yes.** Procurement picks a vendor **per item**, so one package can end with several vendors (and later several POs). |
-| 5 | What Procurement enters | Full commercial set. **Per item:** vendor, unit price, currency. **Per vendor:** offer reference and date, offer file (PDF), delivery time, payment terms, incoterm, country of origin, validity date. This is the **CBE result** (the comparison itself is done outside the demo). It goes to Technical (TBE) and PM (final approval). **Every submission is a revision** (Rev 0, 1, 2…), all kept. |
-| 6 | Order of review | **Technical first (TBE), then PM** (final approval). A Technical rejection goes straight back to Procurement. |
-
-## Questions to settle (one by one)
-1. Is the document Procurement sends to PM one per package, or per item?
-2. Must Procurement record all 3 vendor offers, or only the first choice?
-3. What does PM's technical approval cover: vendor + specs per item? Can PM approve some items and return others?
-4. Where does Project Control's price check sit: on every revision, or once PM has approved? What does PC compare against (package estimated cost)?
-5. If Project Control refuses the price, what restarts: a new revision from Procurement with another vendor?
-6. What does Stage 5 (PO) receive: one settled vendor per item, grouped by vendor within the package?
-7. Can PM reopen packages once an RFQ has started (open point 1 of Stage 3)?
