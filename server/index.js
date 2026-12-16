@@ -13,5 +13,5 @@ const port = Number(process.env.PORT) || 3100;
     await seed(dataDir);
   }
   const { app } = createApp({ dataDir });
-  app.listen(port, () => console.log('ERP Demo running at http://localhost:' + port));
+  app.listen(port, () => console.log('ERP Demo running at http://0.0.0.0:' + port));
 })().catch((e) => { console.error(e); process.exit(1); });

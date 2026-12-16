@@ -4,7 +4,9 @@ Two scenarios that together cover every tender case: register, extract, hand ove
 Switch department with **Acting as** (top right). Each department only sees its own work.
 
 ## Before you start (VS Code terminal, Windows)
+
 Stop the app if it is running (`Ctrl + C`), then:
+
 ```
 git checkout main
 git pull
@@ -12,58 +14,60 @@ npm install
 npm run seed
 npm start
 ```
-Open http://localhost:3000. `npm run seed` resets the sample data (anything you entered is deleted).
+
+Open http://0.0.0.0:3000. `npm run seed` resets the sample data (anything you entered is deleted).
 Have any small PDF ready to attach as "documents".
 
 ---
 
 ## Scenario A: straight path → Awarded
 
-| # | Acting as | Do | Expected |
-|---|---|---|---|
-| A1 | BD | **Tenders → + Register tender.** Name, client, client's reference, deadline 10 days ahead, currency USD, attach a PDF. **Register**. | New tender `TND-2026-00xx`, status **Tendering**, step **Tender received**. Try first without a file or deadline: refused with the reason. |
-| A2 | BD | **Start extraction →** | Step **Extract information**. |
-| A3 | BD | **Edit information**: consultant, scope description, tick disciplines (e.g. Piping, Mechanical). **Save**. | Saved. |
-| A4 | BD | **BOQ tab**: add 3 lines (item, description, discipline, unit, qty), e.g. GRP pipe 500 m · Butterfly valve 10 nos · Booster pump 2 nos. **Save BOQ**. (Or **Import Excel** using the template.) | Rev 0 saved. |
-| A5 | BD | **Hand over to Cost estimation →** | BOQ Rev 0 **locked**, step **Cost estimation**. Try it with a line missing its unit: refused with the item number. |
-| A6 | Procurement | **Tenders**: the tender is in "Your work". Open it → **Cost estimation** tab. | The estimate sheet with all items. |
-| A7 | Procurement | For each item pick a **group** (GRP Piping, Valves, Pumps) and type the **unit price**. | Each new group appears in the **Groups** table. |
-| A8 | Procurement | In **Groups**: pick a **vendor** for each group. Set one group's currency to **AED**. | An **Exchange rates** line for AED appears. |
-| A9 | Procurement | Type the AED rate (e.g. 0.2723) and the markups (overhead 8, contingency 5, margin 12). **Save estimate**. Reload the page. | Everything is still there; totals and **Tender price (USD)** are calculated. |
-| A10 | Procurement | **Send to BD →** | Back to the list; the tender has **left Procurement's list**. (Try it with an empty price first: refused, listing what is missing.) |
-| A11 | BD | Open the tender. | Step **Submission**; Cost estimation tab shows the sheet read-only, with the rate date = today. |
-| A12 | BD | **Record submission →**: date, proof PDF. | Status **Submitted**. |
-| A13 | BD | **Awarded**: LOA PDF, award value, date, final BOQ revision. | Status **Awarded**. BD sees no projects (no access after the award). |
-| A14 | Project Management | **Ready for Award** | The tender is there, ready to open as a project. |
+| #   | Acting as          | Do                                                                                                                                                                                              | Expected                                                                                                                                   |
+| --- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| A1  | BD                 | **Tenders → + Register tender.** Name, client, client's reference, deadline 10 days ahead, currency USD, attach a PDF. **Register**.                                                            | New tender `TND-2026-00xx`, status **Tendering**, step **Tender received**. Try first without a file or deadline: refused with the reason. |
+| A2  | BD                 | **Start extraction →**                                                                                                                                                                          | Step **Extract information**.                                                                                                              |
+| A3  | BD                 | **Edit information**: consultant, scope description, tick disciplines (e.g. Piping, Mechanical). **Save**.                                                                                      | Saved.                                                                                                                                     |
+| A4  | BD                 | **BOQ tab**: add 3 lines (item, description, discipline, unit, qty), e.g. GRP pipe 500 m · Butterfly valve 10 nos · Booster pump 2 nos. **Save BOQ**. (Or **Import Excel** using the template.) | Rev 0 saved.                                                                                                                               |
+| A5  | BD                 | **Hand over to Cost estimation →**                                                                                                                                                              | BOQ Rev 0 **locked**, step **Cost estimation**. Try it with a line missing its unit: refused with the item number.                         |
+| A6  | Procurement        | **Tenders**: the tender is in "Your work". Open it → **Cost estimation** tab.                                                                                                                   | The estimate sheet with all items.                                                                                                         |
+| A7  | Procurement        | For each item pick a **group** (GRP Piping, Valves, Pumps) and type the **unit price**.                                                                                                         | Each new group appears in the **Groups** table.                                                                                            |
+| A8  | Procurement        | In **Groups**: pick a **vendor** for each group. Set one group's currency to **AED**.                                                                                                           | An **Exchange rates** line for AED appears.                                                                                                |
+| A9  | Procurement        | Type the AED rate (e.g. 0.2723) and the markups (overhead 8, contingency 5, margin 12). **Save estimate**. Reload the page.                                                                     | Everything is still there; totals and **Tender price (USD)** are calculated.                                                               |
+| A10 | Procurement        | **Send to BD →**                                                                                                                                                                                | Back to the list; the tender has **left Procurement's list**. (Try it with an empty price first: refused, listing what is missing.)        |
+| A11 | BD                 | Open the tender.                                                                                                                                                                                | Step **Submission**; Cost estimation tab shows the sheet read-only, with the rate date = today.                                            |
+| A12 | BD                 | **Record submission →**: date, proof PDF.                                                                                                                                                       | Status **Submitted**.                                                                                                                      |
+| A13 | BD                 | **Awarded**: LOA PDF, award value, date, final BOQ revision.                                                                                                                                    | Status **Awarded**. BD sees no projects (no access after the award).                                                                       |
+| A14 | Project Management | **Ready for Award**                                                                                                                                                                             | The tender is there, ready to open as a project.                                                                                           |
 
 ## Scenario B: changes on the way → Lost → Re-tender
 
-| # | Acting as | Do | Expected |
-|---|---|---|---|
-| B1 | BD | Register a tender with the deadline **3 days ahead**. | In the list: **"3 days left"** reminder. |
-| B2 | BD | Open it → **Change deadline**: new date 20 days ahead + reason. | Deadline changed; old and new dates in **History**. |
-| B3 | BD | Same as A2–A5 (extract, information, BOQ, hand over). | Step **Cost estimation**. |
-| B4 | Procurement | Open it → **Return to BD** with a comment (e.g. "Item 3: pump head not given"). | Back to the list; tender left Procurement's list. |
-| B5 | BD | Open it. | Step **Extract information**, with Procurement's comment. Rev 0 stays locked. |
-| B6 | BD | **New BOQ revision**: cause "BD correction", what changes. Edit item 3 (description, qty 3). **Save BOQ** → **Hand over to Cost estimation →** | Rev 1 locked. |
-| B7 | Procurement | Open the **Cost estimation** tab. | Every item keeps its group; **unchanged items keep their price**, the changed item 3 is empty. Fill it, vendors, **Save estimate**. |
-| B8 | BD | **Put on hold**: reason + note (both mandatory). | Status **On hold**. |
-| B9 | Procurement | **Tenders** | The tender is **not** in Procurement's list while on hold. |
-| B10 | BD | **Resume**: pick the step (default: where it was, Cost estimation) + note. | Back to **Cost estimation**; Procurement sees it again with its saved sheet. |
-| B11 | Procurement | **Send to BD →** | Step Submission. |
-| B12 | BD | **Record submission →**, then **Close tender**: reason "Lost on price" + note. | Status **Closed** (final: no more actions except Re-tender). |
-| B13 | BD | **Re-tender (new linked tender)**: new client reference and deadline. | A **new** tender linked to the closed one, with its data and last BOQ copied. |
+| #   | Acting as   | Do                                                                                                                                             | Expected                                                                                                                            |
+| --- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| B1  | BD          | Register a tender with the deadline **3 days ahead**.                                                                                          | In the list: **"3 days left"** reminder.                                                                                            |
+| B2  | BD          | Open it → **Change deadline**: new date 20 days ahead + reason.                                                                                | Deadline changed; old and new dates in **History**.                                                                                 |
+| B3  | BD          | Same as A2–A5 (extract, information, BOQ, hand over).                                                                                          | Step **Cost estimation**.                                                                                                           |
+| B4  | Procurement | Open it → **Return to BD** with a comment (e.g. "Item 3: pump head not given").                                                                | Back to the list; tender left Procurement's list.                                                                                   |
+| B5  | BD          | Open it.                                                                                                                                       | Step **Extract information**, with Procurement's comment. Rev 0 stays locked.                                                       |
+| B6  | BD          | **New BOQ revision**: cause "BD correction", what changes. Edit item 3 (description, qty 3). **Save BOQ** → **Hand over to Cost estimation →** | Rev 1 locked.                                                                                                                       |
+| B7  | Procurement | Open the **Cost estimation** tab.                                                                                                              | Every item keeps its group; **unchanged items keep their price**, the changed item 3 is empty. Fill it, vendors, **Save estimate**. |
+| B8  | BD          | **Put on hold**: reason + note (both mandatory).                                                                                               | Status **On hold**.                                                                                                                 |
+| B9  | Procurement | **Tenders**                                                                                                                                    | The tender is **not** in Procurement's list while on hold.                                                                          |
+| B10 | BD          | **Resume**: pick the step (default: where it was, Cost estimation) + note.                                                                     | Back to **Cost estimation**; Procurement sees it again with its saved sheet.                                                        |
+| B11 | Procurement | **Send to BD →**                                                                                                                               | Step Submission.                                                                                                                    |
+| B12 | BD          | **Record submission →**, then **Close tender**: reason "Lost on price" + note.                                                                 | Status **Closed** (final: no more actions except Re-tender).                                                                        |
+| B13 | BD          | **Re-tender (new linked tender)**: new client reference and deadline.                                                                          | A **new** tender linked to the closed one, with its data and last BOQ copied.                                                       |
 
 ## Other cases already in the sample data
-| Tender | Shows |
-|---|---|
-| `TND-2026-0005` | **Overdue** (deadline passed, not submitted): BD can extend, hold or close. |
-| `TND-2026-0006` | On hold during Cost estimation. |
-| `TND-2026-0003` | Cost estimation in progress: one item still without a price, so **Send to BD** is refused. |
-| `TND-2026-0004` | BD at Extract information, deadline close (reminder). |
-| `TND-2026-0002` | Submitted, waiting for the client: try **Awarded** or **Close tender**. |
-| `TND-2026-0007` / `0009` | Closed (lost on price) and its linked re-tender. |
-| `TND-2026-0008` | Closed as no-go before any work. |
+
+| Tender                   | Shows                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------ |
+| `TND-2026-0005`          | **Overdue** (deadline passed, not submitted): BD can extend, hold or close.                |
+| `TND-2026-0006`          | On hold during Cost estimation.                                                            |
+| `TND-2026-0003`          | Cost estimation in progress: one item still without a price, so **Send to BD** is refused. |
+| `TND-2026-0004`          | BD at Extract information, deadline close (reminder).                                      |
+| `TND-2026-0002`          | Submitted, waiting for the client: try **Awarded** or **Close tender**.                    |
+| `TND-2026-0007` / `0009` | Closed (lost on price) and its linked re-tender.                                           |
+| `TND-2026-0008`          | Closed as no-go before any work.                                                           |
 
 Send your comments outside the app (as agreed).
 
@@ -75,28 +79,29 @@ Starts from an awarded tender. Vendors are dealt with **outside the demo**: you 
 
 ## Scenario C: award → package → RFQ → approved
 
-| # | Acting as | Do | Expected |
-|---|---|---|---|
-| C1 | Project Management | **Ready for Award** → open `TND-2026-0012` as a project. | New project at **Packaging** (packages pre-filled from the estimate groups). |
-| C2 | Project Management | **Packages** tab: check each item has a package → **Save packages** → **Release packages as RFQ →** | Step **Procurement acknowledgement**. |
-| C3 | Procurement | **Projects** → the project → **Acknowledge packages** | Step **RFQ & evaluation**. One RFQ per package, all with Procurement. |
-| C4 | Procurement | **RFQ & evaluation** tab → click a package. For each item pick the **vendor**, **unit price**, **currency** (try EUR on one item to split vendors and currencies). | Each vendor gets a row in **Vendors in this draft**; an **Exchange rates** line appears for EUR. |
-| C5 | Procurement | Fill each vendor: offer ref, offer date; **Delivery** = number + unit + "counts from" (try *Ex-stock*: number and unit grey out); **Set payment terms** → pick *30% advance, 70% on delivery* (or build rows; try a total of 90%: refused) → **Use these terms**; pick incoterm and origin, valid until; **Upload** the offer PDF (use `test-data/offers/`: each file ends with the exact values to enter); type the EUR rate → **Save**. | Saved; the **CBE cost** and **vs estimate** fill in. |
-| C5b | Procurement | Under an item's description click **Offered item / alternative** → *Alternative*: make / model, edit the description (e.g. DN400 → DN350), tick **Size / diameter** → **Save**. (Keeping the BOQ text unchanged is refused.) | The row turns amber with the alternative; Technical and PM see it. PRJ-2601 **Valves** (with PM) shows a sample: PN16 butterfly valve offered for the PN10 one. |
-| C6 | Procurement | **Send to Technical →** (try first without an offer file). | Without the file: refused, listing what is missing. With it: package goes to **Technical review (TBE)**, Rev 0. |
-| C7 | Technical | **Projects** → Your work → the project → **Reject: back to Procurement** with a comment. | Package back with Procurement as **Rev 1**, prices kept, comment shown in orange. |
-| C8 | Procurement | Change a price, write a note → **Send to Technical →** | Rev 1 with Technical. |
-| C9 | Technical | **Technically accepted →** (optional TBE file). | Package goes to **PM final approval**. |
-| C10 | Project Management | **Return to Procurement** with a comment, then (after Procurement sends Rev 2 and Technical accepts) **Approve (final)**. | Package **Approved**. The revisions table keeps Rev 0, 1, 2 with every TBE and PM decision; click any to view it read-only. |
-| C11 | all | Repeat for the other packages. | When the last one is approved: project **Ready for PO** (Stage 5). |
+| #   | Acting as          | Do                                                                                                                                                                                                                                                                                                                                                                                                                                        | Expected                                                                                                                                                        |
+| --- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| C1  | Project Management | **Ready for Award** → open `TND-2026-0012` as a project.                                                                                                                                                                                                                                                                                                                                                                                  | New project at **Packaging** (packages pre-filled from the estimate groups).                                                                                    |
+| C2  | Project Management | **Packages** tab: check each item has a package → **Save packages** → **Release packages as RFQ →**                                                                                                                                                                                                                                                                                                                                       | Step **Procurement acknowledgement**.                                                                                                                           |
+| C3  | Procurement        | **Projects** → the project → **Acknowledge packages**                                                                                                                                                                                                                                                                                                                                                                                     | Step **RFQ & evaluation**. One RFQ per package, all with Procurement.                                                                                           |
+| C4  | Procurement        | **RFQ & evaluation** tab → click a package. For each item pick the **vendor**, **unit price**, **currency** (try EUR on one item to split vendors and currencies).                                                                                                                                                                                                                                                                        | Each vendor gets a row in **Vendors in this draft**; an **Exchange rates** line appears for EUR.                                                                |
+| C5  | Procurement        | Fill each vendor: offer ref, offer date; **Delivery** = number + unit + "counts from" (try _Ex-stock_: number and unit grey out); **Set payment terms** → pick _30% advance, 70% on delivery_ (or build rows; try a total of 90%: refused) → **Use these terms**; pick incoterm and origin, valid until; **Upload** the offer PDF (use `test-data/offers/`: each file ends with the exact values to enter); type the EUR rate → **Save**. | Saved; the **CBE cost** and **vs estimate** fill in.                                                                                                            |
+| C5b | Procurement        | Under an item's description click **Offered item / alternative** → _Alternative_: make / model, edit the description (e.g. DN400 → DN350), tick **Size / diameter** → **Save**. (Keeping the BOQ text unchanged is refused.)                                                                                                                                                                                                              | The row turns amber with the alternative; Technical and PM see it. PRJ-2601 **Valves** (with PM) shows a sample: PN16 butterfly valve offered for the PN10 one. |
+| C6  | Procurement        | **Send to Technical →** (try first without an offer file).                                                                                                                                                                                                                                                                                                                                                                                | Without the file: refused, listing what is missing. With it: package goes to **Technical review (TBE)**, Rev 0.                                                 |
+| C7  | Technical          | **Projects** → Your work → the project → **Reject: back to Procurement** with a comment.                                                                                                                                                                                                                                                                                                                                                  | Package back with Procurement as **Rev 1**, prices kept, comment shown in orange.                                                                               |
+| C8  | Procurement        | Change a price, write a note → **Send to Technical →**                                                                                                                                                                                                                                                                                                                                                                                    | Rev 1 with Technical.                                                                                                                                           |
+| C9  | Technical          | **Technically accepted →** (optional TBE file).                                                                                                                                                                                                                                                                                                                                                                                           | Package goes to **PM final approval**.                                                                                                                          |
+| C10 | Project Management | **Return to Procurement** with a comment, then (after Procurement sends Rev 2 and Technical accepts) **Approve (final)**.                                                                                                                                                                                                                                                                                                                 | Package **Approved**. The revisions table keeps Rev 0, 1, 2 with every TBE and PM decision; click any to view it read-only.                                     |
+| C11 | all                | Repeat for the other packages.                                                                                                                                                                                                                                                                                                                                                                                                            | When the last one is approved: project **Ready for PO** (Stage 5).                                                                                              |
 
 ## Already in the sample data: `PRJ-2601`
-| Package | Shows |
-|---|---|
-| GRP / FRP Piping | **Approved** after Technical rejected Rev 0 (PN10 fittings). Split across 2 vendors, USD + EUR. |
-| Valves | Waiting for **PM final approval**. |
-| Chemical Dosing | Waiting for **Technical (TBE)**. |
-| Electrical Panels | **Returned by PM** (delivery too long): Procurement on Rev 1. |
-| Cables, Civil Works | Rev 0 drafts with Procurement. |
+
+| Package             | Shows                                                                                           |
+| ------------------- | ----------------------------------------------------------------------------------------------- |
+| GRP / FRP Piping    | **Approved** after Technical rejected Rev 0 (PN10 fittings). Split across 2 vendors, USD + EUR. |
+| Valves              | Waiting for **PM final approval**.                                                              |
+| Chemical Dosing     | Waiting for **Technical (TBE)**.                                                                |
+| Electrical Panels   | **Returned by PM** (delivery too long): Procurement on Rev 1.                                   |
+| Cables, Civil Works | Rev 0 drafts with Procurement.                                                                  |
 
 `PRJ-2602` is waiting for Procurement to acknowledge: acknowledge it to start its RFQs from zero.
