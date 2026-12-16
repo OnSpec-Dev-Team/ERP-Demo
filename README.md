@@ -22,7 +22,9 @@ npm run seed
 npm start
 ```
 
-Then open http://localhost:3000.
+Then open http://localhost:3100.
+
+**Share it on the office network:** `npm start` also prints *On your network (share this): http://<your IP>:3100*. Send that link (with `http://`). If colleagues can't open it, allow port 3100 in Windows Firewall (PowerShell as Administrator): `New-NetFirewallRule -DisplayName "ERP Demo 3100" -Direction Inbound -Protocol TCP -LocalPort 3100 -Action Allow -Profile Any`. There is no login: anyone with the link can act as any department, on your data.
 
 - On first start the server creates `data/` with fake sample data: 12 tenders, one for every status and step, and 3 projects (packages released, awaiting acknowledgement, packaging in progress). Sample dates are relative to the day the data is created. `npm run seed` resets it.
 - To see what each department can do, switch **Acting as** at the top (Business Development, Procurement, Technical, Project Management, Project Control). Each department acts as one person and sees only its own work (see [docs/access.md](docs/access.md)). There is no login.

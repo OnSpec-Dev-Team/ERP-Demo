@@ -12,7 +12,7 @@ npm install
 npm run seed
 npm start
 ```
-Open http://localhost:3000. `npm run seed` resets the sample data (anything you entered is deleted).
+Open http://localhost:3100. `npm run seed` resets the sample data (anything you entered is deleted).
 Have any small PDF ready to attach as "documents".
 
 ---
