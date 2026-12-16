@@ -94,6 +94,12 @@ One PO per project, generated from the approved packages: `PO-PRJ-2604-01 Rev 00
   - price / vendor / payment / delivery / technical → ticked packages go back to RFQ (Procurement → Technical → PM), then PM releases the next PO revision;
   - site / care-of / client contract no. / VAT / PO type / other → Procurement edits the next PO revision, which goes to Project Control again.
 
+### 4.8 Client approval (Project Manager, in the PO tab)
+- **Download PDF** of any PO revision (the PO as the client sees it).
+- **Client** column in the revisions table and a *Client approval* block: not needed (reason) / sent date + PO PDF link + answer expected by (**Overdue** flag) / answer, date, client's file, reason and route.
+- Buttons after the CPO approves: **Client approval not needed** · **Send to the client for approval →**. While with the client: **Record the client's answer**.
+- Answer dialog: result (Approved / Approved with comments / Rejected), date, file, reason (rejected), packages (package / item reasons), comment.
+
 ## 5. Actions and what they require
 Every status change has the same pattern: **button → dialog → required inputs → confirmation toast → history entry**.
 
@@ -127,15 +133,18 @@ Every status change has the same pattern: **button → dialog → required input
 | Release PO | PM | All packages approved |
 | Save PO / Send to Project Control | Procurement | All PO data filled |
 | Approve / Reject PO | Project Control, then CPO | Optional note / reason + comment (+ packages for package reasons) |
+| Client approval not needed | PM | Reason from the list |
+| Send to the client | PM | Sent date (not future), answer expected by |
+| Record the client's answer | PM | Result, date, client's file; comment unless approved; reason (+ packages) when rejected |
 | Put on hold / Resume / Close project | PM | Reason + note |
 
 ## 6. Statuses and badges to design
 - **Tender status:** Tendering · Submitted · On hold · Awarded · Closed. Flags: **Overdue**, deadline reminder (days left).
 - **Tender step:** Tender received · Extract information · Cost estimation · Submission.
 - **Project status:** Active · On hold · Closed.
-- **Project step:** Packaging · Procurement acknowledgement · RFQ & evaluation · Ready for PO · PO & approvals · PO approved: waiting for client approval.
+- **Project step:** Packaging · Procurement acknowledgement · RFQ & evaluation · Ready for PO · PO & approvals · Client approval · Ready for PO issue.
 - **RFQ package status:** Procurement: CBE result · Technical review (TBE) · PM final approval · Approved.
-- **PO revision status:** Procurement: complete the PO · Project Control approval · CPO approval · Approved · Rejected.
+- **PO revision status:** Procurement: complete the PO · Project Control approval · CPO approval · Approved (PM to decide on client approval) · With the client · Ready for PO issue · Rejected.
 - **Decisions:** accepted / approved (green) · rejected / returned (orange) · waiting (grey).
 - **Money:** green when below estimate, orange when above; always show the currency.
 
@@ -150,7 +159,7 @@ Every status change has the same pattern: **button → dialog → required input
 8. Dense tables are normal (BOQs have dozens of lines; real vendor lists are ~7,000 entries): plan for search, sticky headers and wide tables.
 
 ## 8. Not built yet (design can anticipate)
-Stage 7 Client approval (PM obtains the client/consultant's approval of the PO) · 8 PO issue & vendor acknowledgement · 9 Handover to PM (invoiced vs received, variations) · 10 Shipping (documents, customs, delivery to site) · 11 Payment (vendor payments by payment terms; warning at 90% of contract value). Real login and notifications are also out of the demo.
+Stage 8 PO issue & vendor acknowledgement · 9 Handover to PM (invoiced vs received, variations) · 10 Shipping (documents, customs, delivery to site) · 11 Payment (vendor payments by payment terms; warning at 90% of contract value). Real login and notifications are also out of the demo.
 
 ## 9. How to see it running
 Ask the team for the link on the office network, or run it locally (`npm run seed`, `npm start`, then open http://localhost:3100). Switch roles with **Acting as**. Good sample records:
@@ -158,4 +167,6 @@ Ask the team for the link on the office network, or run it locally (`npm run see
 - `PRJ-2601`: RFQ in every state (approved after a rejection, waiting for Technical, waiting for PM, returned).
 - `PRJ-2604`: all packages approved, ready to release the PO.
 - `PRJ-2605`: a PO rejected once and fixed, waiting for Project Control.
+- `PRJ-2606`: PO with the client, answer overdue.
+- `PRJ-2607`: client approval not needed, ready for PO issue.
 - `docs/test-guide.md`: step-by-step scenarios.

@@ -8,6 +8,7 @@ const { RuleError, ForbiddenError, NotFoundError } = require('./errors');
 const { projectPlacement } = require('./placement');
 const { installRfq } = require('./rfq');
 const { installPo } = require('./po');
+const { installPoPdf } = require('./po-pdf');
 
 const STEP_LABELS = {
   packaging: 'Packaging',
@@ -16,7 +17,8 @@ const STEP_LABELS = {
   rfq: 'RFQ & evaluation',
   ready_for_po: 'Ready for PO: PM releases the PO',
   po: 'PO & approvals',
-  client_approval: 'PO approved: waiting for client approval',
+  client_approval: 'Client approval',
+  ready_for_issue: 'Ready for PO issue',
 };
 const pad = (n, w) => String(n).padStart(w, '0');
 const blank = (s) => s === undefined || s === null || String(s).trim() === '';
@@ -86,7 +88,7 @@ class ProjectService {
       visible_to: p.visible_to || projectPlacement(p, this.packages(p.id), this.rfqActors(p.id), this.poActors(p.id)).visible_to,
       action_by: p.action_by || projectPlacement(p, this.packages(p.id), this.rfqActors(p.id), this.poActors(p.id)).action_by,
       rfq: this.rfqCounts(p.id),
-      po: (() => { const c = this.poCurrent(p.id); return c ? { rev: c.rev, status: c.status } : null; })(),
+      po: (() => { const c = this.poCurrent(p.id); return c ? { rev: c.rev, status: c.status, expected_by: c.client && c.client.expected_by, overdue: c.status === 'client' && c.client.expected_by < this.today() } : null; })(),
       status: p.status, stage: p.stage, step: p.step, step_label: STEP_LABELS[p.step] || p.step,
       procurement_ack: p.procurement_ack ? p.procurement_ack.at.slice(0, 10) : null, updated_at: p.updated_at,
       packages: this.packageCounts(p),
@@ -144,6 +146,9 @@ class ProjectService {
     if (user.department === 'PC' && po && po.status === 'pc') a.push('po_decision');
     if (user.department === 'CPO' && po && po.status === 'cpo') a.push('po_decision');
     if (user.department === 'PM' && p.status === 'active' && p.step === 'ready_for_po') a.push('release_po');
+    const cl = user.department === 'PM' && p.status === 'active' && p.step === 'client_approval' ? this.poCurrent(p.id) : null;
+    if (cl && cl.status === 'approved') a.push('client_not_needed', 'send_to_client');
+    if (cl && cl.status === 'client') a.push('client_answer');
     if (user.department === 'PM') {
       if (p.status === 'active' && p.step === 'packaging') a.push('save_packages', 'release_packages');
       if (p.status === 'active' && (p.step === 'procurement_ack' || (p.step === 'rfq' && !this.rfqStarted(p.id)))) a.push('reopen_packages');
@@ -382,5 +387,6 @@ Object.assign(ProjectService.prototype, {
 });
 installRfq(ProjectService);
 installPo(ProjectService);
+installPoPdf(ProjectService);
 
 module.exports = { ProjectService, STEP_LABELS };

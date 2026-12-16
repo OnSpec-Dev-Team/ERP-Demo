@@ -31,7 +31,7 @@ Stage 4 is built and merged ([stage-04-rfq.md](stage-04-rfq.md), decisions in [s
 | 9 | CPO access | **All projects, read-only** (no tenders, no Ready for Award: the CPO's job starts after the award). "Your work" lists POs waiting for CPO approval; approving POs is its only action. |
 | 10 | After the CPO approves | Project step **"PO approved: waiting for client approval"** and it stops there until Stage 7 (Client approval) is built. No PO PDF for now. |
 
-# Stage 7 (Client approval): decisions
+# Stage 7 (Client approval): decisions — built on branch claude/stage-7-client (rules: [stage-07-client.md](stage-07-client.md))
 
 | # | Question | Decision |
 |---|---|---|

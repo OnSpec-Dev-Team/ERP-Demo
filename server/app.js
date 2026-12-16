@@ -148,12 +148,25 @@ function createApp(opts = {}) {
     save_po: (u, id, d) => projects.savePo(u, id, d),
     submit_po: (u, id) => projects.submitPo(u, id),
     po_decision: (u, id, d) => projects.poDecision(u, id, d),
+    // Stage 7: Client approval
+    client_not_needed: (u, id, d) => projects.clientNotNeeded(u, id, d),
+    send_to_client: (u, id, d) => projects.sendToClient(u, id, d),
+    client_answer: (u, id, d, f) => projects.clientAnswer(u, id, d, f),
   };
   app.post('/api/projects/:id/actions/:action', upload.single('file'), wrap(async (req, res) => {
     const fn = PROJECT_ACTIONS[req.params.action];
     if (!fn) throw new NotFoundError('Unknown action "' + req.params.action + '".');
     access.checkProject(who(req), req.params.id);
     res.json({ ok: true, result: await fn(who(req), req.params.id, body(req), req.file) });
+  }));
+  // PO as a PDF (any revision; ?rev=n, default the current one). Plain links carry ?as=<user id>.
+  app.get('/api/projects/:id/po.pdf', wrap(async (req, res) => {
+    access.checkProject(master.user(req.get('X-User-Id') || req.query.as), req.params.id);
+    const po = projects.poFile(req.params.id);
+    const rev = req.query.rev === undefined ? null : Number(req.query.rev);
+    const buf = await projects.poPdf(req.params.id, rev);
+    const r = rev === null ? po.revisions[po.revisions.length - 1].rev : rev;
+    res.set('Content-Type', 'application/pdf').set('Content-Disposition', 'inline; filename="' + po.number + '_Rev_' + String(r).padStart(2, '0') + '.pdf"').send(buf);
   }));
   // Project documents (vendor offers, TBE files). Plain links carry ?as=<user id>.
   app.get('/api/projects/:id/documents/:docId', wrap((req, res) => {

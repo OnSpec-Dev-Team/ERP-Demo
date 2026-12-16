@@ -40,6 +40,7 @@ async function seed(dataDir, opts = {}) {
   const TECH = U['TECH'];
   const PM = U['PM'];
   const PC = U['PC'];
+  const CPO = U['CPO'];
 
   const doc = (title) => ({ originalname: title.replace(/[^A-Za-z0-9]+/g, '-') + '.pdf', buffer: fakePdf(title) });
 
@@ -463,6 +464,46 @@ async function seed(dataDir, opts = {}) {
     at(0, 9); await prj.poDecision(PC, p.id, { result: 'rejected', reason_code: 'CLIENT_REF', comment: 'RSP-RIW-03 is the tender reference: use the client contract no. from the signed contract (RSP-C-2026-118).' });
     at(0, 10); await prj.savePo(PROC, p.id, { client_contract_no: 'RSP-C-2026-118' });
     await prj.submitPo(PROC, p.id);
+  }
+
+  // 15/16. Stage 7 samples: PO approved by Project Control and the CPO.
+  async function cpoApproved(daysAgo, spec, pkgs, fields) {
+    const p = await approvedProject(daysAgo, spec, pkgs);
+    at(1, 9); await prj.releasePo(PM, p.id);
+    at(1, 11); await prj.savePo(PROC, p.id, fields); await prj.submitPo(PROC, p.id);
+    at(1, 14); await prj.poDecision(PC, p.id, { result: 'approved' });
+    at(1, 16); await prj.poDecision(CPO, p.id, { result: 'approved', comment: 'Approved.' });
+    return p;
+  }
+  // 15. Sent to the client; the answer was expected yesterday (overdue). PM records the answer.
+  {
+    const p = await cpoApproved(34, {
+      tender: { name: 'Disinfection Building DB-4 (fake)', client_id: 'CMP-0002', client_ref: 'RSP-DB-04', submission_deadline: day(-26), currency: 'USD' },
+      docs: ['Invitation RSP-DB-04'],
+      info: { consultant_id: 'CMP-0013', scope: { description: 'Chlorine dosing skid, gas detectors and the MCC for a disinfection building.', disciplines: ['mechanical', 'instrumentation', 'electrical'] }, dates: { expected_start: day(10), duration_months: 4 } },
+      lines: [L('1', 'Chlorine gas dosing skid', 'mechanical', 'set', 1, 42000), L('2', 'Chlorine gas detector', 'instrumentation', 'nos', 6, 2100), L('3', 'Motor control centre', 'electrical', 'nos', 1, 36000)],
+      markups: { overhead_pct: 7, contingency_pct: 4, margin_pct: 11 }, awardDaysAgo: 10,
+    }, {
+      DOS: { items: { 1: ['CMP-0110', 0.99, 'USD'] }, vendors: { 'CMP-0110': vendorTerms('CD-7911', { origin: 'United Arab Emirates' }) } },
+      INS: { items: { 2: ['CMP-0106', 1.01, 'USD'] }, vendors: { 'CMP-0106': vendorTerms('PIL-Q-5604', { origin: 'United Kingdom', incoterm: 'CIF' }) } },
+      ELP: { items: { 3: ['CMP-0105', 0.97, 'USD'] }, vendors: { 'CMP-0105': vendorTerms('VPS/Q/26/1288', { origin: 'United Arab Emirates', delivery: { qty: 12, unit: 'weeks', from: 'drawings' } }) } },
+    }, { type: 'po', site: 'SITE-CHL', care_of: 'CONSULTANT', client_contract_no: 'RSP-C-2026-131', vat: 'VAT14' });
+    at(0, 8);
+    await prj.sendToClient(PM, p.id, { sent_date: clockDay(-6), expected_by: clockDay(-1), note: 'Sent to the consultant for the client, by e-mail.' });
+  }
+  // 16. Client approval not needed: ready for PO issue (Stage 8).
+  {
+    const p = await cpoApproved(35, {
+      tender: { name: 'Pump Station Spares PS-7 (fake)', client_id: 'CMP-0001', client_ref: 'NWA/T/2026/070', submission_deadline: day(-27), currency: 'USD' },
+      docs: ['Invitation NWA-070'],
+      info: { consultant_id: 'CMP-0011', scope: { description: 'Spare valves and cable for an existing pump station.', disciplines: ['piping', 'electrical'] }, dates: { expected_start: day(5), duration_months: 2 } },
+      lines: [L('1', 'Gate valve DN300 PN16', 'piping', 'nos', 6, 1900), L('2', 'LV power cable 4x35 mm2', 'electrical', 'm', 400, 16)],
+      markups: { overhead_pct: 7, contingency_pct: 4, margin_pct: 11 }, awardDaysAgo: 11,
+    }, {
+      VLV: { items: { 1: ['CMP-0103', 0.98, 'USD'] }, vendors: { 'CMP-0103': vendorTerms('EV-2026-7712', { origin: 'Germany', incoterm: 'DAP' }) } },
+      CBL: { items: { 2: ['CMP-0104', 0.95, 'USD'] }, vendors: { 'CMP-0104': vendorTerms('CCS-26-QT-0950', { delivery: { qty: null, unit: null, from: 'ex_stock' }, payment_terms: payP('net30') }) } },
+    }, { type: 'po', site: 'STORE-CAI', care_of: 'STORE', client_contract_no: 'NWA-C-2026-070', vat: 'VAT14' });
+    at(0, 9); await prj.clientNotNeeded(PM, p.id, { reason_code: 'NOT_IN_CONTRACT', note: 'Spares: the contract asks for client approval of main equipment only.' });
   }
 
   // ---------- 11. Awarded, waiting for PM to open the project ----------

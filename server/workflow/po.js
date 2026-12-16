@@ -14,8 +14,8 @@
 
 const { RuleError, ForbiddenError } = require('./errors');
 
-const PO_STATUS = { proc: 'Procurement: complete the PO', pc: 'Project Control approval', cpo: 'CPO approval', approved: 'Approved: waiting for client approval', rejected: 'Rejected' };
-const PO_WHO = { proc: 'PROC', pc: 'PC', cpo: 'CPO' };
+const PO_STATUS = { proc: 'Procurement: complete the PO', pc: 'Project Control approval', cpo: 'CPO approval', approved: 'Approved: client approval to decide', client: 'With the client', released: 'Ready for PO issue (Stage 8)', rejected: 'Rejected' };
+const PO_WHO = { proc: 'PROC', pc: 'PC', cpo: 'CPO', approved: 'PM', client: 'PM' };
 const FIELDS = ['type', 'site', 'care_of', 'client_contract_no', 'vat'];
 const blank = (s) => s === undefined || s === null || String(s).trim() === '';
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -61,7 +61,7 @@ const methods = {
       rev, status: 'proc', created_at: this.stamp(), source, lines, vendors,
       totals: { cost: round2(cost), est_cost: round2(est), diff: round2(cost - est), contract_value: p.contract.value, by_vendor: byVendor, by_package: byPackage },
       fields: prevFields ? clone(prevFields) : { type: null, site: null, care_of: null, client_contract_no: '', vat: null },
-      submitted_at: null, submitted_by: null, pc: null, cpo: null,
+      submitted_at: null, submitted_by: null, pc: null, cpo: null, client: null,
     };
   },
 
@@ -159,34 +159,127 @@ const methods = {
         return cur;
       }
       const reason = this.master.reason('po_reject', input.reason_code);
+      if (reason.client_only) throw new RuleError('"' + reason.label + '" is a client reason.');
       if (!d.comment) throw new RuleError('A comment is mandatory when rejecting: say what must change.');
-      d.reason_code = reason.code; d.route = reason.route;
-      if (reason.route === 'rfq') {
-        const codes = [...new Set(input.packages || [])];
-        if (!codes.length) throw new RuleError('Tick the package(s) the rejection is about: only those go back to Procurement, Technical and PM.');
-        for (const c of codes) if (!cur.source[c]) throw new RuleError('Package ' + c + ' is not in ' + label + '.');
-        d.packages = codes;
-        cur[role.toLowerCase()] = d; cur.status = 'rejected';
-        const r = this.rfqFile(id);
-        for (const c of codes) {
-          const q = r.packages[c];
-          this.nextRev(q, q.revisions[q.revisions.length - 1]);
-          q.draft.reopen = { by: role, po: po.number, po_rev: cur.rev, reason_code: reason.code, comment: d.comment, at: d.at };
-        }
-        this.writeRfq(id, r);
-        this.writePo(id, po);
-        p.step = 'rfq'; p.stage = 'rfq';
-        this.save(p);
-        this.log(id, user, 'po_rejected', { po: po.number, rev: cur.rev, role, reason_code: reason.code, route: 'rfq', packages: codes, comment: d.comment, from: 'po', to: 'rfq', notify: ['PROC', 'TECH', 'PM'] });
-      } else {
-        cur[role.toLowerCase()] = d; cur.status = 'rejected';
-        const next = { ...clone(cur), rev: cur.rev + 1, status: 'proc', created_at: d.at, created_by: user.id, edit_of: cur.rev, submitted_at: null, submitted_by: null, pc: null, cpo: null };
-        po.revisions.push(next);
-        this.writePo(id, po);
-        p.stage = 'po';
-        this.save(p);
-        this.log(id, user, 'po_rejected', { po: po.number, rev: cur.rev, role, reason_code: reason.code, route: 'po', comment: d.comment, next_rev: next.rev, notify: ['PROC'] });
+      this.routeRejection(user, p, po, cur, role, d, reason, input, (x) => { cur[role.toLowerCase()] = x; });
+      return cur;
+    });
+  },
+
+  // A rejection (Project Control, CPO or the client) is routed by its reason. `set` stores the decision.
+  //   rfq: the ticked packages reopen as a new CBE revision (Procurement -> Technical -> PM); PM then releases Rev n+1.
+  //   po:  Rev n+1 is made at once for Procurement, who fixes the PO data and sends it to Project Control again.
+  routeRejection(user, p, po, cur, by, d, reason, input, set) {
+    const id = p.id;
+    const label = this.poLabel(po, cur.rev);
+    d.reason_code = reason.code; d.route = reason.route;
+    const from = p.step;
+    if (reason.route === 'rfq') {
+      const codes = [...new Set(input.packages || [])];
+      if (!codes.length) throw new RuleError('Tick the package(s) the rejection is about: only those go back to Procurement, Technical and the Project Manager.');
+      for (const c of codes) if (!cur.source[c]) throw new RuleError('Package ' + c + ' is not in ' + label + '.');
+      d.packages = codes;
+      set(d); cur.status = 'rejected';
+      const r = this.rfqFile(id);
+      for (const c of codes) {
+        const q = r.packages[c];
+        this.nextRev(q, q.revisions[q.revisions.length - 1]);
+        q.draft.reopen = { by, po: po.number, po_rev: cur.rev, reason_code: reason.code, comment: d.comment, at: d.at };
       }
+      this.writeRfq(id, r);
+      this.writePo(id, po);
+      p.step = 'rfq'; p.stage = 'rfq';
+      this.save(p);
+      this.log(id, user, 'po_rejected', { po: po.number, rev: cur.rev, role: by, reason_code: reason.code, route: 'rfq', packages: codes, comment: d.comment, from, to: 'rfq', notify: ['PROC', 'TECH', 'PM'] });
+    } else {
+      set(d); cur.status = 'rejected';
+      const next = { ...clone(cur), rev: cur.rev + 1, status: 'proc', created_at: d.at, created_by: user.id, edit_of: cur.rev, submitted_at: null, submitted_by: null, pc: null, cpo: null, client: null };
+      po.revisions.push(next);
+      this.writePo(id, po);
+      p.step = 'po'; p.stage = 'po';
+      this.save(p);
+      this.log(id, user, 'po_rejected', { po: po.number, rev: cur.rev, role: by, reason_code: reason.code, route: 'po', comment: d.comment, next_rev: next.rev, from, to: 'po', notify: ['PROC'] });
+    }
+  },
+
+  // ---------- Stage 7: Client approval (Project Manager) ----------
+  clientContext(user, id, status) {
+    this.requireDept(user, 'PM');
+    const p = this.load(id);
+    this.requireStatus(p, 'active');
+    if (p.step !== 'client_approval') throw new RuleError('The PO is not at client approval.');
+    const po = this.poFile(id);
+    const cur = po.revisions[po.revisions.length - 1];
+    if (cur.status !== status) throw new RuleError(this.poLabel(po, cur.rev) + ' is at "' + PO_STATUS[cur.status] + '".');
+    return { p, po, cur };
+  },
+  checkDate(v, what) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v || '') || Number.isNaN(Date.parse(v))) throw new RuleError(what + ': pick a date.');
+    return v;
+  },
+  released(user, p, po, cur, how) {
+    cur.status = 'released';
+    this.writePo(p.id, po);
+    p.step = 'ready_for_issue'; p.stage = 'issue';
+    this.save(p);
+    this.log(p.id, user, 'po_ready_for_issue', { po: po.number, rev: cur.rev, how, from: 'client_approval', to: 'ready_for_issue', notify: ['PROC'] });
+  },
+
+  // Client approval not needed for this PO: reason from the list.
+  async clientNotNeeded(user, id, input) {
+    return this.store.withLock(id, () => {
+      const { p, po, cur } = this.clientContext(user, id, 'approved');
+      const r = this.master.reason('client_not_needed', input.reason_code);
+      cur.client = { needed: false, reason_code: r.code, note: String(input.note || '').trim(), by: user.id, at: this.stamp() };
+      this.log(id, user, 'client_not_needed', { po: po.number, rev: cur.rev, reason_code: r.code, note: cur.client.note });
+      this.released(user, p, po, cur, 'not_needed');
+      return cur;
+    });
+  },
+
+  // Sent to the client: the PO PDF of this revision is generated and kept with the dates.
+  async sendToClient(user, id, input) {
+    const pdf = await this.poPdf(id, null);
+    return this.store.withLock(id, () => {
+      const { p, po, cur } = this.clientContext(user, id, 'approved');
+      const sent = this.checkDate(input.sent_date, 'Sent date');
+      const due = this.checkDate(input.expected_by, 'Answer expected by');
+      if (sent > this.today()) throw new RuleError('The sent date cannot be in the future.');
+      if (due < sent) throw new RuleError('"Answer expected by" cannot be before the sent date.');
+      const doc = this.addProjectDoc(id, user, 'po_pdf', { originalname: this.poLabel(po, cur.rev).replace(/ /g, '_') + '.pdf', buffer: pdf }, { po_rev: cur.rev });
+      cur.client = { needed: true, sent_date: sent, expected_by: due, note: String(input.note || '').trim(), doc_id: doc.id, by: user.id, at: this.stamp(), answer: null };
+      cur.status = 'client';
+      this.writePo(id, po);
+      this.save(p);
+      this.log(id, user, 'po_sent_to_client', { po: po.number, rev: cur.rev, sent_date: sent, expected_by: due, doc_id: doc.id, note: cur.client.note });
+      return cur;
+    });
+  },
+
+  // The client's answer, recorded by the Project Manager with the client's file.
+  async clientAnswer(user, id, input, file) {
+    return this.store.withLock(id, () => {
+      const { p, po, cur } = this.clientContext(user, id, 'client');
+      const ok = ['approved', 'approved_comments'].includes(input.result);
+      if (!ok && input.result !== 'rejected') throw new RuleError('Choose the client\'s answer: approved, approved with comments, or rejected.');
+      const date = this.checkDate(input.date, 'Answer date');
+      if (date > this.today()) throw new RuleError('The answer date cannot be in the future.');
+      if (date < cur.client.sent_date) throw new RuleError('The answer date cannot be before the PO was sent (' + cur.client.sent_date + ').');
+      if (!file) throw new RuleError('Attach the client\'s answer (letter, email or signed PO).');
+      const comment = String(input.comment || '').trim();
+      if (input.result !== 'approved' && !comment) throw new RuleError(input.result === 'rejected' ? 'A comment is mandatory: what does the client want changed?' : 'Write the client\'s comments.');
+      const reason = input.result === 'rejected' ? this.master.reason('po_reject', input.reason_code) : null;
+      if (reason && reason.route === 'rfq' && !(input.packages || []).length) throw new RuleError('Tick the package(s) the rejection is about: only those go back to Procurement, Technical and the Project Manager.');
+      const doc = this.addProjectDoc(id, user, 'client_answer', file, { po_rev: cur.rev });
+      const d = { result: input.result, date, comment, doc_id: doc.id, by: user.id, at: this.stamp() };
+      if (ok) {
+        cur.client.answer = d;
+        this.log(id, user, 'client_answer', { po: po.number, rev: cur.rev, result: d.result, date, comment, doc_id: doc.id });
+        this.released(user, p, po, cur, d.result);
+        return cur;
+      }
+      this.log(id, user, 'client_answer', { po: po.number, rev: cur.rev, result: 'rejected', date, comment, doc_id: doc.id });
+      this.routeRejection(user, p, po, cur, 'CLIENT', d, reason, input, (x) => { cur.client.answer = x; });
       return cur;
     });
   },

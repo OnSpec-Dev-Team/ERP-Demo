@@ -116,7 +116,7 @@ Start from `PRJ-2604` (all packages approved), or finish all packages of your ow
 | D6 | CPO | Reject again with *Chemical Dosing* ticked and a comment. | Project back at **RFQ & evaluation**: only Chemical Dosing is with Procurement (Rev 1), with the rejection shown in orange. Pumps and Panels stay approved. |
 | D7 | Procurement → Technical → PM | Lower the dosing price → send → accept TBE → approve. | **Release PO →** shows again for PM. |
 | D8 | Project Manager | **Release PO →** | `Rev 01`: PO data carried over; Rev 00 kept with both decisions. |
-| D9 | Procurement → Project Control → CPO | Send, approve, approve. | **PO approved: waiting for client approval** (Stage 7). |
+| D9 | Procurement → Project Control → CPO | Send, approve, approve. | Step **Client approval**: the Project Manager decides (Scenario E). |
 
 ## Already in the sample data
 | Project | Shows |
@@ -124,3 +124,30 @@ Start from `PRJ-2604` (all packages approved), or finish all packages of your ow
 | `PRJ-2604` Sludge Dewatering Unit | All 3 packages approved: waiting for PM to **Release PO**. |
 | `PRJ-2605` Reservoir Inlet Works | `Rev 00` rejected by Project Control (*Client contract no.*), Procurement fixed it in `Rev 01`, now waiting for **Project Control**. Try a PO-data rejection (e.g. *VAT*) to see Procurement get `Rev 02`. |
 
+
+# Stage 7: Client approval
+
+Client answer letters to upload are in `test-data/po/` (`CLIENT-01` … `CLIENT-04`), with sample PO PDFs.
+
+## Scenario E: send to the client → rejected (vendor not on the client list) → full cycle → approved
+Start from `PRJ-2606` (already with the client, answer overdue), or finish Scenario D first.
+
+| # | Acting as | Do | Expected |
+|---|---|---|---|
+| E1 | Project Manager | Projects → Your work: `PRJ-2606` shows **with the client … (OVERDUE)**. Open it → PO tab. | Banner and PO tab: sent date, answer expected by, **Overdue**, link to the PO PDF kept as sent. **Download PDF** opens the PO. |
+| E2 | Project Manager | **Record the client's answer** → *Rejected*, upload `CLIENT-03-Rejected-vendor-not-on-list.pdf`, comment, no reason. | Refused: pick a reason. |
+| E3 | Project Manager | Reason *Vendor not on the client's approved vendor list*, tick **Instrumentation** → Record. | Project back at **RFQ & evaluation**; only Instrumentation is with Procurement, with "Sent back from the PO … by the client". Documents tab: *PO sent to client* and *Client answer*, both "PO Rev 00". |
+| E4 | Procurement → Technical → PM | Pick another vendor for the detector → send → accept TBE → approve → **Release PO →** | `Rev 01` with Procurement (PO data carried over). |
+| E5 | Procurement → Project Control → CPO | Send, approve, approve. | Step **Client approval** for the Project Manager. |
+| E6 | Project Control | On any PO waiting for Project Control (`PRJ-2605`) open **Reject**. | The client-only reason is not offered. |
+| E7 | Project Manager | **Send to the client for approval →**: answer expected by before the sent date; then a sent date in the future. | Refused each time. |
+| E8 | Project Manager | Sent today, expected in 7 days → Send. | **With the client**; a new *PO sent to client* document (PO Rev 01). |
+| E9 | Project Manager | **Record the client's answer** → *Approved with comments*, no comment. Then add a comment and upload `CLIENT-02-Approved-with-comments.pdf`. | Refused without the comment; then **Ready for PO issue (Stage 8)**. |
+
+Other paths: **Client approval not needed** (reason from the list) goes straight to Ready for PO issue. A client rejection with a PO-data reason (e.g. *VAT*, letter `CLIENT-04`) sends the next revision to Procurement, then Project Control again.
+
+## Already in the sample data
+| Project | Shows |
+|---|---|
+| `PRJ-2606` Disinfection Building DB-4 | Rev 00 sent to the client on day −6, answer expected yesterday: **Overdue**. |
+| `PRJ-2607` Pump Station Spares PS-7 | Client approval **not needed** (not required by the contract): **Ready for PO issue**. |

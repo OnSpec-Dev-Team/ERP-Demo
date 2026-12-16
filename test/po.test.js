@@ -82,7 +82,7 @@ test('Project Control approves → CPO approves → waiting for client approval;
   await c.projects.poDecision(c.CPO, id, { result: 'approved' });
   const p = c.projects.load(id);
   assert.equal(p.step, 'client_approval');
-  assert.deepEqual(p.action_by, []);
+  assert.deepEqual(p.action_by, ['PM']);
   const r = cur(c, id);
   assert.equal(r.status, 'approved');
   assert.deepEqual([r.pc.result, r.pc.comment, r.cpo.result], ['approved', 'Within budget', 'approved']);
@@ -116,6 +116,7 @@ test('Package rejection: only the ticked packages go back through Procurement �
   await c.projects.savePo(c.PROC, id, FIELDS);
   await c.projects.submitPo(c.PROC, id);
   await assert.rejects(c.projects.poDecision(c.PC, id, { result: 'rejected', reason_code: 'PRICE', comment: 'Over budget' }), /Tick the package/);
+  await assert.rejects(c.projects.poDecision(c.PC, id, { result: 'rejected', reason_code: 'CLIENT_VENDOR_LIST', comment: 'x', packages: ['ELP'] }), /client reason/);
   await c.projects.poDecision(c.PC, id, { result: 'rejected', reason_code: 'PRICE', comment: 'ELP over budget', packages: ['ELP'] });
   let p = c.projects.load(id);
   assert.equal(p.step, 'rfq');

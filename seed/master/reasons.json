@@ -132,6 +132,12 @@
       "route": "rfq"
     },
     {
+      "code": "CLIENT_VENDOR_LIST",
+      "label": "Vendor not on the client's approved vendor list",
+      "route": "rfq",
+      "client_only": true
+    },
+    {
       "code": "SITE",
       "label": "Delivery site / care-of",
       "route": "po"
@@ -155,6 +161,28 @@
       "code": "OTHER",
       "label": "Other (PO data)",
       "route": "po"
+    }
+  ],
+  "client_not_needed": [
+    {
+      "code": "NOT_IN_CONTRACT",
+      "label": "Not required by the contract"
+    },
+    {
+      "code": "BELOW_THRESHOLD",
+      "label": "Below the client's approval threshold"
+    },
+    {
+      "code": "CLIENT_WAIVED",
+      "label": "Client waived approval for this PO"
+    },
+    {
+      "code": "PREAPPROVED",
+      "label": "Vendor and items pre-approved by the client"
+    },
+    {
+      "code": "OTHER",
+      "label": "Other (see note)"
     }
   ]
 }

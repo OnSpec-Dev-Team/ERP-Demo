@@ -35,7 +35,7 @@ function projectPlacement(p, pk, rfqActors = [], poActors = []) {
   if (pk && pk.release_no > 0) visible.push('PROC', 'TECH');
   let action = [];
   if (p.status === 'active') {
-    action = { packaging: ['PM'], procurement_ack: ['PROC'], rfq: rfqActors, ready_for_po: ['PM'], po: poActors, client_approval: [] }[p.step] || [];
+    action = { packaging: ['PM'], procurement_ack: ['PROC'], rfq: rfqActors, ready_for_po: ['PM'], po: poActors, client_approval: poActors, ready_for_issue: [] }[p.step] || [];
   } else if (p.status === 'on_hold') {
     action = ['PM'];
   }

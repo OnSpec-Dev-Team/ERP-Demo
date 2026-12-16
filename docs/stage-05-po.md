@@ -13,7 +13,7 @@ PM approves the last package  →  PM: Release PO  →  Procurement completes th
 - **One PO per project** for now (`PO-PRJ-2604-01`), holding every package and item. It may be split per vendor later.
 - **Generated, not typed:** every line comes from the **approved CBE revision** of its package: vendor, unit price, currency, rate, offered item / alternative, and each vendor's terms (offer, delivery, payment, incoterm, origin, validity). The PO value is in the project currency.
 - **PM's approval is already given** through the package approvals; the internal approvals are Project Control, then the CPO.
-- **Client approval is a separate stage (7)**, not built yet: an approved PO waits there.
+- **Client approval is a separate stage (7)**: see [stage-07-client.md](stage-07-client.md).
 
 ## Steps and the three axes
 
