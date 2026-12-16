@@ -51,6 +51,7 @@ Then open http://localhost:3000.
 | [docs/stage-03-package.md](docs/stage-03-package.md) | Stage 3: packaging rules, release, reopen and revisions |
 | [docs/reference-flow.md](docs/reference-flow.md) | Summary of the shared flow artifact (v3, award to payment), mapped to the demo's stages, with each stage's open questions |
 | [docs/data-model.md](docs/data-model.md) | Folder layout and the shape of every JSON file, including the handoff contract |
+| [docs/ui-design-brief.md](docs/ui-design-brief.md) | For the UI/UX designer: roles, screens, actions, statuses and design principles, without code |
 | [docs/next-stage.md](docs/next-stage.md) | Stage 5 (PO / Contract): user input and decisions |
 
 ## Project layout
