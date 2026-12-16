@@ -840,7 +840,12 @@
     const last = PO.revisions[PO.revisions.length - 2];
     const prevNote = isCur && v.status === 'proc' && v.edit_of !== undefined && last ? (() => { const d = lastReject(last); return d ? '<div class="alert reminder"><b>Rev ' + pad(last.rev) + ' rejected by ' + esc(PO_WHO[d.by]) + '</b>: ' + esc(reasonLabel('po_reject', d.reason_code)) + ': ' + esc(d.comment) + '. Fix the PO data and send it again.</div>' : ''; })() : '';
 
-    el.innerHTML = revTable + '<div style="margin-top:18px">' + prevNote +
+    // Between a package rejection and the next release, the next revision doesn't exist yet: say where it is.
+    const nextNote = cur.status === 'rejected' && cur.route !== 'po' ? (() => { const d = lastReject(cur); const nx = 'Rev ' + pad(cur.rev + 1);
+      if (p.step === 'ready_for_po') return '<div class="alert reminder" id="po-next"><b>Next: ' + esc(PO.number) + ' ' + nx + '.</b> The packages sent back are approved again. Waiting for the <b>Project Manager</b> to <b>Release PO →</b> (button above); then Procurement → Project Control → CPO' + (d && d.by === 'CLIENT' ? ' → Project Manager sends it to the client again' : '') + '.</div>';
+      if (p.step === 'rfq' && d) return '<div class="alert hold" id="po-next"><b>' + nx + ' not made yet.</b> Rev ' + pad(cur.rev) + ' was rejected by ' + esc(PO_WHO[d.by]) + '; ' + d.packages.map((c) => esc(pkgName(c))).join(', ') + ' went back to RFQ & evaluation (Procurement → Technical → Project Manager). Once approved, the Project Manager releases ' + nx + '.</div>';
+      return ''; })() : '';
+    el.innerHTML = revTable + '<div style="margin-top:18px">' + nextNote + prevNote +
       (!isCur ? '<div class="alert reminder">History: <b>' + esc(v.label) + '</b> (read-only). <a href="#" id="po-cur">Back to the current one</a></div>' : '') +
       '<div class="row"><h2>' + esc(v.label) + '</h2><span class="sp"></span><a class="btn sm" id="po-pdf" target="_blank" href="' + pdfUrl(v) + '">Download PDF</a> ' + badge(v) + '</div>' +
       (v.client ? '<h3 style="margin-top:12px">Client approval</h3><div class="small" id="po-client" style="margin-top:6px">' + clientCell(v) + (v.client.note ? '<div class="muted">Note: ' + esc(v.client.note) + '</div>' : '') + '</div>' : '') +
