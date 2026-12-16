@@ -1,6 +1,6 @@
 # Stage 4: RFQ & evaluation
 
-Starts when Procurement **acknowledges** the packages Project Management released (Stage 3). Ends when **every package is approved**: the project is then **Ready for PO** (Stage 5).
+Starts when Procurement **acknowledges** the packages Project Manager released (Stage 3). Ends when **every package is approved**: the project is then **Ready for PO** (Stage 5).
 
 ## What RFQ means here
 - **BOQ**: the client's list of everything in the project, priced by Onspec to bid (Stage 1).
@@ -11,7 +11,7 @@ Starts when Procurement **acknowledges** the packages Project Management release
 ## Decisions (15 Dec)
 | # | Decision |
 |---|---|
-| 1 | **Technical reviews** (TBE); **Project Management gives the final approval**. |
+| 1 | **Technical reviews** (TBE); **Project Manager gives the final approval**. |
 | 2 | **One RFQ per package**, all its items. |
 | 3 | **Vendor communication is outside the demo** (sending RFQs, offers, negotiation). Procurement comes back with the selected vendors and all the data needed for review. |
 | 4 | **Items can be split across vendors**: a vendor per item. |
@@ -20,7 +20,7 @@ Starts when Procurement **acknowledges** the packages Project Management release
 
 ## Flow per package
 ```
-Procurement (CBE result, Rev n)  →  Technical (TBE)  →  Project Management (final approval)  →  Approved
+Procurement (CBE result, Rev n)  →  Technical (TBE)  →  Project Manager (final approval)  →  Approved
         ↑                               │ reject + comment         │ return + comment
         └───────── Rev n+1 ─────────────┴──────────────────────────┘
 ```
@@ -30,7 +30,7 @@ Procurement (CBE result, Rev n)  →  Technical (TBE)  →  Project Management (
 |---|---|---|---|
 | **CBE result** (Procurement) | Released, acknowledged package. Rev 0 starts with the tender estimate's vendor per item; later revisions start from the last one. | Every item: vendor (vendor list), unit price > 0, currency. Every vendor used: offer ref, offer date (not future), offer file, delivery, payment terms, incoterm (EXW…DDP), origin, validity (not expired). An exchange rate for every foreign currency, frozen with the send date. Partial saves allowed. | Sent to Technical as Rev n. |
 | **TBE** (Technical) | The sent revision. | Accept (comment and TBE file optional) or reject (comment mandatory). | Accept → PM. Reject → Rev n+1 with Procurement. |
-| **Final approval** (Project Management) | Revision with TBE accepted. | Approve (comment optional) or return (comment mandatory). | Approve → package approved. Return → Rev n+1 with Procurement. |
+| **Final approval** (Project Manager) | Revision with TBE accepted. | Approve (comment optional) or return (comment mandatory). | Approve → package approved. Return → Rev n+1 with Procurement. |
 
 - All revisions are kept with their prices, vendors, terms, TBE and PM decisions. Older ones open read-only.
 - The screen compares each package's CBE cost with its estimated cost from the tender.

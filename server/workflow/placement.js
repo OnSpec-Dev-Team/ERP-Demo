@@ -23,7 +23,7 @@ function tenderPlacement(t, est) {
   } else if (t.status === 'submitted' || t.status === 'on_hold') {
     action = ['BD'];
   }
-  // awarded: the tender's work is done; Project Management picks it up from Ready for Award.
+  // awarded: the tender's work is done; Project Manager picks it up from Ready for Award.
   return { visible_to: visible, action_by: action };
 }
 

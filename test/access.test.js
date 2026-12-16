@@ -15,7 +15,7 @@ test('Tenders: BD and Project Control see all; PM sees none', async () => {
   assert.equal(seen(c, a, c.BD).length, 1);
   assert.equal(seen(c, a, c.PC).length, 1);
   assert.equal(seen(c, a, c.PM).length, 0);
-  assert.throws(() => a.checkTender(c.PM, 'TND-2026-0001'), /Project Management has no access/);
+  assert.throws(() => a.checkTender(c.PM, 'TND-2026-0001'), /Project Manager has no access/);
 });
 
 test('Tenders: Procurement only while at cost estimation; Technical never', async () => {

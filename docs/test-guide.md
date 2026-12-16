@@ -34,7 +34,7 @@ Have any small PDF ready to attach as "documents".
 | A11 | BD | Open the tender. | Step **Submission**; Cost estimation tab shows the sheet read-only, with the rate date = today. |
 | A12 | BD | **Record submission →**: date, proof PDF. | Status **Submitted**. |
 | A13 | BD | **Awarded**: LOA PDF, award value, date, final BOQ revision. | Status **Awarded**. BD sees no projects (no access after the award). |
-| A14 | Project Management | **Ready for Award** | The tender is there, ready to open as a project. |
+| A14 | Project Manager | **Ready for Award** | The tender is there, ready to open as a project. |
 
 ## Scenario B: changes on the way → Lost → Re-tender
 
@@ -77,8 +77,8 @@ Starts from an awarded tender. Vendors are dealt with **outside the demo**: you 
 
 | # | Acting as | Do | Expected |
 |---|---|---|---|
-| C1 | Project Management | **Ready for Award** → open `TND-2026-0014` (Ground Storage Tanks) as a project. | New project at **Packaging** (packages pre-filled from the estimate groups). |
-| C2 | Project Management | **Packages** tab: check each item has a package → **Save packages** → **Release packages as RFQ →** | Step **Procurement acknowledgement**. |
+| C1 | Project Manager | **Ready for Award** → open `TND-2026-0014` (Ground Storage Tanks) as a project. | New project at **Packaging** (packages pre-filled from the estimate groups). |
+| C2 | Project Manager | **Packages** tab: check each item has a package → **Save packages** → **Release packages as RFQ →** | Step **Procurement acknowledgement**. |
 | C3 | Procurement | **Projects** → the project → **Acknowledge packages** | Step **RFQ & evaluation**. One RFQ per package, all with Procurement. |
 | C4 | Procurement | **RFQ & evaluation** tab → click a package. For each item pick the **vendor**, **unit price**, **currency** (try EUR on one item to split vendors and currencies). | Each vendor gets a row in **Vendors in this draft**; an **Exchange rates** line appears for EUR. |
 | C5 | Procurement | Fill each vendor: offer ref, offer date; **Delivery** = number + unit + "counts from" (try *Ex-stock*: number and unit grey out); **Set payment terms** → pick *30% advance, 70% on delivery* (or build rows; try a total of 90%: refused) → **Use these terms**; pick incoterm and origin, valid until; **Upload** the offer PDF (use `test-data/offers/`: each file ends with the exact values to enter); type the EUR rate → **Save**. | Saved; the **CBE cost** and **vs estimate** fill in. |
@@ -87,7 +87,7 @@ Starts from an awarded tender. Vendors are dealt with **outside the demo**: you 
 | C7 | Technical | **Projects** → Your work → the project → **Reject: back to Procurement** with a comment. | Package back with Procurement as **Rev 1**, prices kept, comment shown in orange. |
 | C8 | Procurement | Change a price, write a note → **Send to Technical →** | Rev 1 with Technical. |
 | C9 | Technical | **Technically accepted →** (optional TBE file). | Package goes to **PM final approval**. |
-| C10 | Project Management | **Return to Procurement** with a comment, then (after Procurement sends Rev 2 and Technical accepts) **Approve (final)**. | Package **Approved**. The revisions table keeps Rev 0, 1, 2 with every TBE and PM decision; click any to view it read-only. |
+| C10 | Project Manager | **Return to Procurement** with a comment, then (after Procurement sends Rev 2 and Technical accepts) **Approve (final)**. | Package **Approved**. The revisions table keeps Rev 0, 1, 2 with every TBE and PM decision; click any to view it read-only. |
 | C11 | all | Repeat for the other packages. | When the last one is approved: project **Ready for PO** (Stage 5). |
 
 ## Already in the sample data: `PRJ-2601`
@@ -108,14 +108,14 @@ Start from `PRJ-2604` (all packages approved), or finish all packages of your ow
 
 | # | Acting as | Do | Expected |
 |---|---|---|---|
-| D1 | Project Management | Projects → Your work → `PRJ-2604` → **Release PO →** | **PO** tab appears: `PO-PRJ-2604-01 Rev 00`, built from the approved packages (items, vendors, terms, value vs estimate and contract value). With Procurement. |
+| D1 | Project Manager | Projects → Your work → `PRJ-2604` → **Release PO →** | **PO** tab appears: `PO-PRJ-2604-01 Rev 00`, built from the approved packages (items, vendors, terms, value vs estimate and contract value). With Procurement. |
 | D2 | Procurement | PO tab → **Send to Project Control →** with nothing filled. | Refused, listing the missing PO data. |
 | D3 | Procurement | Pick PO type, delivery site, care-of, VAT; type the client contract no. → **Save** → **Send to Project Control →** | With **Project Control**. |
 | D4 | Project Control | Your work → **Approve: send to the CPO →** (note optional). | With the **CPO**. |
 | D5 | CPO | (menu: Projects and Workflow cycle only) Your work → **Reject**: reason *Price too high*, no package ticked. | Refused: tick the package(s). |
 | D6 | CPO | Reject again with *Chemical Dosing* ticked and a comment. | Project back at **RFQ & evaluation**: only Chemical Dosing is with Procurement (Rev 1), with the rejection shown in orange. Pumps and Panels stay approved. |
 | D7 | Procurement → Technical → PM | Lower the dosing price → send → accept TBE → approve. | **Release PO →** shows again for PM. |
-| D8 | Project Management | **Release PO →** | `Rev 01`: PO data carried over; Rev 00 kept with both decisions. |
+| D8 | Project Manager | **Release PO →** | `Rev 01`: PO data carried over; Rev 00 kept with both decisions. |
 | D9 | Procurement → Project Control → CPO | Send, approve, approve. | **PO approved: waiting for client approval** (Stage 7). |
 
 ## Already in the sample data

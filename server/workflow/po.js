@@ -71,7 +71,7 @@ const methods = {
     return this.store.withLock(id, () => {
       const p = this.load(id);
       this.requireStatus(p, 'active');
-      if (p.step !== 'ready_for_po') throw new RuleError('The PO can be released only when every package is approved by Project Management.');
+      if (p.step !== 'ready_for_po') throw new RuleError('The PO can be released only when every package is approved by the Project Manager.');
       const r = this.rfqFile(id);
       if (!r || !Object.values(r.packages).every((q) => q.status === 'approved')) throw new RuleError('Every package must be approved first.');
       const po = this.poFile(id) || { schema: 1, project_id: id, number: 'PO-' + id + '-01', revisions: [] };

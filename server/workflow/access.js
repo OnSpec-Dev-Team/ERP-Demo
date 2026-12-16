@@ -5,7 +5,7 @@
 const { ForbiddenError } = require('./errors');
 
 const DEPT = {
-  BD: 'Business Development', PROC: 'Procurement', TECH: 'Technical', PM: 'Project Management', PC: 'Project Control', CPO: 'CPO',
+  BD: 'Business Development', PROC: 'Procurement', TECH: 'Technical', PM: 'Project Manager', PC: 'Project Control', CPO: 'CPO',
 };
 
 class Access {
@@ -39,7 +39,7 @@ class Access {
       throw new ForbiddenError(DEPT[user.department] + ' has no access to ' + id + ' ' + ({
         PROC: '(Procurement sees tenders only while at cost estimation).',
         TECH: '(Technical has no part in tenders: it works on released projects).',
-        PM: '(Project Management works on projects, not tenders).',
+        PM: '(the Project Manager works on projects, not tenders).',
         CPO: '(the CPO works on projects: its job starts after the award).',
       }[user.department] || '.'));
     }
@@ -50,8 +50,8 @@ class Access {
     if (!this.projectVisible(user, p)) {
       throw new ForbiddenError(DEPT[user.department] + ' has no access to ' + id + ' ' + ({
         BD: '(Business Development has no access after the award).',
-        PROC: '(Procurement sees a project once Project Management releases its packages).',
-        TECH: '(Technical sees a project once Project Management releases its packages).',
+        PROC: '(Procurement sees a project once the Project Manager releases its packages).',
+        TECH: '(Technical sees a project once the Project Manager releases its packages).',
       }[user.department] || '.'));
     }
   }
@@ -66,7 +66,7 @@ class Access {
   }
 
   checkInbox(user) {
-    if (!this.inboxVisible(user)) throw new ForbiddenError(DEPT[user.department] + ' has no access to awarded tenders (Project Management opens them as projects).');
+    if (!this.inboxVisible(user)) throw new ForbiddenError(DEPT[user.department] + ' has no access to awarded tenders (the Project Manager opens them as projects).');
   }
 }
 

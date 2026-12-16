@@ -181,7 +181,7 @@ class ProjectService {
         name: h.tender.name, client_id: h.tender.client_id, client_ref: h.tender.client_ref, consultant_id: h.tender.consultant_id,
         currency: h.tender.currency, scope: h.tender.scope,
         contract: { value: h.award.value, currency: h.award.currency, award_date: h.award.date, loa_doc_id: h.award.loa_doc_id, boq_rev: h.award.boq_rev, note: h.award.note || '' },
-        // The item list with its estimated unit cost, as handed to Project Management at award.
+        // The item list with its estimated unit cost, as handed to Project Manager at award.
         items: h.boq.lines.map((l) => {
           const e = lineCost.get(l.line_id) || {};
           return { ...l, est_group: e.group || null, est_vendor_id: e.vendor_id || null, est_unit_cost: e.unit_cost ?? null, est_total_cost: e.total_cost ?? null };
@@ -216,7 +216,7 @@ class ProjectService {
     return this.store.withLock(id, () => {
       const p = this.load(id);
       this.requireStatus(p, 'active');
-      if (p.step !== 'procurement_ack') throw new RuleError(p.step === 'packaging' ? 'Nothing to acknowledge: Project Management has not released the packages.' : 'Procurement already acknowledged these packages.');
+      if (p.step !== 'procurement_ack') throw new RuleError(p.step === 'packaging' ? 'Nothing to acknowledge: Project Manager has not released the packages.' : 'Procurement already acknowledged these packages.');
       const pk = this.packages(id);
       p.procurement_ack = { at: this.stamp(), by: user.id, release_no: pk.release_no };
       // Stage 4 starts: one RFQ per released package, Rev 0 draft for Procurement.

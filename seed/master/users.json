@@ -2,7 +2,7 @@
   {"id": "BD", "name": "Business Development", "department": "BD"},
   {"id": "PROC", "name": "Procurement", "department": "PROC"},
   {"id": "TECH", "name": "Technical", "department": "TECH"},
-  {"id": "PM", "name": "Project Management", "department": "PM"},
+  {"id": "PM", "name": "Project Manager", "department": "PM"},
   {"id": "PC", "name": "Project Control", "department": "PC"},
   {"id": "CPO", "name": "CPO", "department": "CPO"}
 ]

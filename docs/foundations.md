@@ -20,7 +20,7 @@ These are decisions that apply to every stage of the simulation.
 | Business Development | `BD` | Registers tenders, extracts the data, submits bids, decides the tender status |
 | Procurement | `PROC` | Item cost estimation (estimate sheet: group, vendor, price), RFQ, routing offers for technical approval, PO |
 | Technical | `TECH` | No part in tenders. Sees projects once packages are released; technical review later |
-| Project Management | `PM` | Technical approval; Onspec's key contact with the client and consultant (their approval or rejection) |
+| Project Manager | `PM` | Technical approval; Onspec's key contact with the client and consultant (their approval or rejection) |
 | Project Control | `PC` | Watches the whole cycle, over/under budget, invoices, finance reports; approves every PO |
 | CPO | `CPO` | One person. Sees all projects (read-only); its only action is approving POs, after Project Control |
 

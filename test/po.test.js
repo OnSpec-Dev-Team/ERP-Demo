@@ -39,7 +39,7 @@ test('Last package approved → PM releases one PO for the whole project, built 
   assert.equal(p.step, 'ready_for_po');
   assert.deepEqual(p.action_by, ['PM']);
   assert.ok(c.projects.allowedActions(p, c.PM).includes('release_po'));
-  await assert.rejects(c.projects.releasePo(c.PROC, id), /Only Project Management/);
+  await assert.rejects(c.projects.releasePo(c.PROC, id), /Only Project Manager/);
   await c.projects.releasePo(c.PM, id);
   p = c.projects.load(id);
   assert.equal(p.step, 'po');

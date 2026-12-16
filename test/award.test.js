@@ -8,7 +8,7 @@ const { setup, awarded, file } = require('./helpers');
 test('Open project: PM only, one click, number PRJ-YYNN, baseline copied, packaging starts', async () => {
   const c = setup();
   const tid = await awarded(c);
-  await assert.rejects(c.projects.open(c.BD, tid), /Only Project Management/);
+  await assert.rejects(c.projects.open(c.BD, tid), /Only Project Manager/);
   const p = await c.projects.open(c.PM, tid);
   assert.equal(p.id, 'PRJ-2601');
   assert.equal(p.status, 'active');
@@ -43,7 +43,7 @@ test('Open project: only awarded tenders', async () => {
 test('Status: PM only; hold needs reason + note; resume returns to the same step; closed is final', async () => {
   const c = setup();
   const p = await c.projects.open(c.PM, await awarded(c, { design: false }));
-  await assert.rejects(c.projects.hold(c.PC, p.id, { reason_code: 'OTHER', note: 'x' }), /Only Project Management/);
+  await assert.rejects(c.projects.hold(c.PC, p.id, { reason_code: 'OTHER', note: 'x' }), /Only Project Manager/);
   await assert.rejects(c.projects.hold(c.PM, p.id, { reason_code: 'NOPE', note: 'x' }), /hold reason must be picked/);
   await assert.rejects(c.projects.hold(c.PM, p.id, { reason_code: 'OTHER', note: ' ' }), /note is mandatory/);
   await c.projects.hold(c.PM, p.id, { reason_code: 'CLIENT_SUSPENDED', note: 'Suspended' });

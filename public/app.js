@@ -190,7 +190,7 @@
       : t.overdue ? 'Overdue – extend, hold or close' : t.status === 'on_hold' ? 'On hold – resume or close' : t.status === 'submitted' ? 'Waiting for client decision'
       : t.step === 'received' ? 'Start extraction' : t.step === 'extract' ? 'Extract information / BOQ' : 'Submit the bid';
     // Who holds the tender now (action_by in tender.json): shows BD where it is waiting.
-    const DEPT_SHORT = { BD: 'BD', PROC: 'Procurement', PM: 'Project Mgmt' };
+    const DEPT_SHORT = { BD: 'BD', PROC: 'Procurement', PM: 'Project Manager' };
     const withWho = (t) => (t.action_by || []).length ? t.action_by.map((x) => '<span class="pill">' + esc(DEPT_SHORT[x] || x) + '</span>').join(' ') : '<span class="muted">–</span>';
     const mine = list.filter((t) => (t.action_by || []).includes(d) || (d === 'BD' && t.overdue)).map((t) => [t, what(t)]);
 
@@ -593,7 +593,7 @@
         ['Submitted price', money(h.submitted.tender_price, h.submitted.currency)], ['Letter of Award', '<a href="/api/tenders/' + h.tender_id + '/documents/' + h.award.loa_doc_id + '?as=' + S.user + '">' + h.award.loa_doc_id + '</a>'],
         ['Awarded BOQ', 'Rev ' + h.boq.rev + ' · ' + h.boq.lines.length + ' lines'], ['Estimate', 'cost ' + money(h.estimate.totals.cost) + ' · tender price ' + money(h.estimate.totals.tender_price)],
         ['Groups / vendors', (h.estimate.groups || []).map((g) => esc(label('package_categories', g.code)) + ': ' + esc(company(g.vendor_id))).join(' · ') || '–'], ['Documents', h.documents.length], ['Scope', esc(h.tender.scope.description)],
-        ['Expected start / duration', esc(h.tender.dates.expected_start || '–') + ' / ' + (h.tender.dates.duration_months || '–') + ' months'], ['Picked up by', h.status === 'consumed' ? (h.consumed_by ? (can('projects') ? '<a href="#/p/' + esc(h.consumed_by) + '">' + esc(h.consumed_by) + '</a>' : esc(h.consumed_by)) + ' on ' + esc((h.consumed_at || '').slice(0, 10)) : 'Project Management (no access after the award)') : '<span class="muted">not yet: waiting for Project Management to open the project</span>']]
+        ['Expected start / duration', esc(h.tender.dates.expected_start || '–') + ' / ' + (h.tender.dates.duration_months || '–') + ' months'], ['Picked up by', h.status === 'consumed' ? (h.consumed_by ? (can('projects') ? '<a href="#/p/' + esc(h.consumed_by) + '">' + esc(h.consumed_by) + '</a>' : esc(h.consumed_by)) + ' on ' + esc((h.consumed_at || '').slice(0, 10)) : 'Project Manager (no access after the award)') : '<span class="muted">not yet: waiting for the Project Manager to open the project</span>']]
         .map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('') + '</dl>';
   }
 
@@ -604,7 +604,7 @@
   async function viewHandoffs(view) {
     const list = await api('GET', '/api/handoffs/award');
     const isPM = me().department === 'PM';
-    view.innerHTML = '<div class="panel"><h1>Ready for Award</h1><p class="muted">Awarded tenders. Project Management opens each one as a project with one click ("We have an awarded project"), then groups its items into packages.' + (isPM ? '' : ' Switch "Acting as" to Project Management to open projects.') + '</p>' +
+    view.innerHTML = '<div class="panel"><h1>Ready for Award</h1><p class="muted">Awarded tenders. Project Manager opens each one as a project with one click ("We have an awarded project"), then groups its items into packages.' + (isPM ? '' : ' Switch "Acting as" to Project Manager to open projects.') + '</p>' +
       '<div class="tbl-wrap"><table style="margin-top:10px"><thead><tr><th>Tender</th><th>Name</th><th>Client</th><th class="num">Award value</th><th>Award date</th><th>Project</th></tr></thead><tbody>' +
       (list.length ? list.map((h) => '<tr><td class="mono">' + (can('tenders') ? '<a href="#/t/' + h.tender_id + '/handoff">' + h.tender_id + '</a>' : h.tender_id) + '</td><td>' + esc(h.name) + '</td><td>' + esc(h.client) + '</td><td class="num">' + money(h.value, h.currency) + '</td><td>' + esc(h.date) + '</td><td>' +
         (h.project_id ? '<a class="mono" href="#/p/' + h.project_id + '">' + h.project_id + '</a>' : isPM ? '<button class="btn sm primary" data-open="' + h.tender_id + '">We have an awarded project</button>' : '<span class="badge s-submitted">waiting for PM</span>') + '</td></tr>').join('')
@@ -632,43 +632,43 @@
     if (d === 'PC' || d === 'CPO') mine = list.filter((p) => p.status === 'active' && p.step === 'po' && p.po && p.po.status === d.toLowerCase()).map((p) => [p, 'Approve PO Rev ' + String(p.po.rev).padStart(2, '0')]);
     if (d === 'TECH') mine = list.filter((p) => p.status === 'active' && p.rfq && p.rfq.tbe).map((p) => [p, 'Technical review (TBE) of ' + p.rfq.tbe + ' package(s)']);
     if (d === 'PM') mine = list.filter((p) => p.status === 'active' && p.step === 'packaging').map((p) => [p, 'Group items into packages (' + p.packages.unassigned + ' item(s) without a package)']).concat(list.filter((p) => p.status === 'active' && p.rfq && p.rfq.pm).map((p) => [p, 'Final approval of ' + p.rfq.pm + ' package(s) (TBE accepted)'])).concat(list.filter((p) => p.status === 'on_hold').map((p) => [p, 'On hold'])).concat(list.filter((p) => p.status === 'active' && p.step === 'ready_for_po').map((p) => [p, 'All packages approved: release the PO']));
-    view.innerHTML = '<div class="row"><div><h1>Projects</h1><p class="muted" style="margin:2px 0 0">' + ({ PROC: 'Projects whose packages Project Management has released.', TECH: 'Projects whose packages Project Management has released. You review the CBE results (TBE).', PC: 'All projects, read-only. You approve every PO.', CPO: 'All projects, read-only. Your only action: approving POs.' }[d] || 'Opened from awarded tenders (Stage 2 · Award), then packaged (Stage 3 · Package).') + ' Acting as <b>' + esc(me().name) + '</b>.</p></div></div>' +
+    view.innerHTML = '<div class="row"><div><h1>Projects</h1><p class="muted" style="margin:2px 0 0">' + ({ PROC: 'Projects whose packages Project Manager has released.', TECH: 'Projects whose packages Project Manager has released. You review the CBE results (TBE).', PC: 'All projects, read-only. You approve every PO.', CPO: 'All projects, read-only. Your only action: approving POs.' }[d] || 'Opened from awarded tenders (Stage 2 · Award), then packaged (Stage 3 · Package).') + ' Acting as <b>' + esc(me().name) + '</b>.</p></div></div>' +
       (mine.length ? '<div class="panel"><h2>Your work</h2><table style="margin-top:8px"><tbody>' + mine.map(([p, w]) => '<tr class="click" data-id="' + p.id + '" data-tab="' + (p.step === 'rfq' ? 'rfq' : p.step === 'po' ? 'po' : '') + '"><td class="mono nowrap">' + p.id + '</td><td>' + esc(p.name) + '</td><td>' + esc(w) + '</td></tr>').join('') + '</tbody></table></div>' : '') +
       '<div class="panel tbl-wrap"><table><thead><tr><th>Project</th><th>Name</th><th>Client</th><th>Status</th><th>Step</th><th class="num">Contract value</th><th>Awarded</th><th>Procurement ack.</th><th>Tender</th></tr></thead><tbody>' +
       (list.length ? list.slice().reverse().map((p) => '<tr class="click" data-id="' + p.id + '"><td class="mono">' + p.id + '</td><td>' + esc(p.name) + '</td><td>' + esc(p.client) + '</td><td>' + pBadge(p.status) + '</td><td class="nowrap">' + esc(p.step_label) + '</td><td class="num">' + money(p.contract_value, p.currency) + '</td><td>' + esc(p.award_date) + '</td><td>' + (p.procurement_ack ? esc(p.procurement_ack) : p.step === 'procurement_ack' ? '<span class="badge a-reminder">pending</span>' : '<span class="muted">–</span>') + '</td><td class="mono">' + p.tender_id + '</td></tr>').join('')
-        : '<tr><td colspan="9" class="empty">' + (can('handoffs') ? 'No projects yet. Open one from <a href="#/handoffs">Ready for Award</a>.' : 'No projects for you yet: they appear when Project Management releases the packages.') + '</td></tr>') + '</tbody></table></div>';
+        : '<tr><td colspan="9" class="empty">' + (can('handoffs') ? 'No projects yet. Open one from <a href="#/handoffs">Ready for Award</a>.' : 'No projects for you yet: they appear when Project Manager releases the packages.') + '</td></tr>') + '</tbody></table></div>';
     view.querySelectorAll('tr[data-id]').forEach((r) => (r.onclick = () => (location.hash = '#/p/' + r.dataset.id + (r.dataset.tab ? '/' + r.dataset.tab : ''))));
   }
 
   const P_STEP_INFO = {
     packaging: {
-      needs: ['The project, opened by Project Management from the awarded tender: award value, LOA, final BOQ with estimated costs, documents.'],
-      rules: ['Project Management only.', 'Each package is a category from the master list, used once per project.', 'Each item goes whole into exactly one package (no splitting).', 'All packages are released together, only when no item is left without a package.', 'Procurement and Technical have no access to the project before release.', 'Not possible while the project is on hold.'],
+      needs: ['The project, opened by the Project Manager from the awarded tender: award value, LOA, final BOQ with estimated costs, documents.'],
+      rules: ['Project Manager only.', 'Each package is a category from the master list, used once per project.', 'Each item goes whole into exactly one package (no splitting).', 'All packages are released together, only when no item is left without a package.', 'Procurement and Technical have no access to the project before release.', 'Not possible while the project is on hold.'],
       next: ['Release: packages get a revision (Rev 0 first time) and are locked; Procurement and Technical get access.', 'Procurement acknowledgement.'],
     },
     procurement_ack: {
-      needs: ['All packages released by Project Management.'],
-      rules: ['Procurement only.', 'Procurement must acknowledge the released packages before the RFQ.', 'Project Management can still reopen packaging (reason + note).', 'Not possible while the project is on hold.'],
+      needs: ['All packages released by the Project Manager.'],
+      rules: ['Procurement only.', 'Procurement must acknowledge the released packages before the RFQ.', 'Project Manager can still reopen packaging (reason + note).', 'Not possible while the project is on hold.'],
       next: ['Ready for RFQ (Stage 4, Procurement).'],
     },
     rfq: {
-      needs: ['Packages released by Project Management and acknowledged by Procurement: one RFQ per package.'],
-      rules: ['Vendor communication (RFQs, offers, negotiation) happens outside the demo.', 'Procurement enters the CBE result per package: a vendor, unit price and currency per item (items can be split across vendors) and, per vendor, offer ref, date and file, delivery, payment terms, incoterm, origin, validity; an exchange rate per foreign currency.', 'Technical reviews each revision (TBE): accept, or reject with comments.', 'Project Management gives the final approval, or returns it with a comment.', 'A rejection or a return opens the next revision (Rev 1, 2…) from the last one; all revisions are kept.', 'PM can reopen packaging only until Procurement sends its first CBE result.'],
+      needs: ['Packages released by the Project Manager and acknowledged by Procurement: one RFQ per package.'],
+      rules: ['Vendor communication (RFQs, offers, negotiation) happens outside the demo.', 'Procurement enters the CBE result per package: a vendor, unit price and currency per item (items can be split across vendors) and, per vendor, offer ref, date and file, delivery, payment terms, incoterm, origin, validity; an exchange rate per foreign currency.', 'Technical reviews each revision (TBE): accept, or reject with comments.', 'Project Manager gives the final approval, or returns it with a comment.', 'A rejection or a return opens the next revision (Rev 1, 2…) from the last one; all revisions are kept.', 'PM can reopen packaging only until Procurement sends its first CBE result.'],
       next: ['When every package is approved: Ready for PO (Stage 5, Procurement).'],
     },
     ready_for_po: {
-      needs: ['Every package approved by Project Management (TBE accepted by Technical).'],
-      rules: ['Project Management only: Release PO.', 'One PO for the whole project, generated from the approved revision of every package (vendor, price, currency, offered item per item; each vendor\'s terms). Nothing is re-entered.', 'Numbered PO-<project>-01 Rev 00; a new revision after every rejection.'],
+      needs: ['Every package approved by the Project Manager (TBE accepted by Technical).'],
+      rules: ['Project Manager only: Release PO.', 'One PO for the whole project, generated from the approved revision of every package (vendor, price, currency, offered item per item; each vendor\'s terms). Nothing is re-entered.', 'Numbered PO-<project>-01 Rev 00; a new revision after every rejection.'],
       next: ['Procurement completes the PO data (Stage 5).'],
     },
     po: {
-      needs: ['The PO generated from the approved packages, released by Project Management.'],
-      rules: ['Procurement completes the PO data from lists: PO or Contract, delivery site, care-of, VAT; and the client contract no.', 'Then Project Control approves, then the CPO (Project Management already approved through the packages).', 'Approve: optional note. Reject: reason from the list + comment.', 'Reason about packages / items (price, vendor, payment, delivery, technical): the approver ticks the packages; only those go back to Procurement → Technical → PM; then PM releases the next PO revision.', 'Reason about the PO data (site, care-of, client contract no., VAT, type, other): Procurement edits the next PO revision, which goes to Project Control again.', 'Every PO revision keeps its lines, terms, data and decisions.'],
+      needs: ['The PO generated from the approved packages, released by the Project Manager.'],
+      rules: ['Procurement completes the PO data from lists: PO or Contract, delivery site, care-of, VAT; and the client contract no.', 'Then Project Control approves, then the CPO (the Project Manager already approved through the packages).', 'Approve: optional note. Reject: reason from the list + comment.', 'Reason about packages / items (price, vendor, payment, delivery, technical): the approver ticks the packages; only those go back to Procurement → Technical → PM; then PM releases the next PO revision.', 'Reason about the PO data (site, care-of, client contract no., VAT, type, other): Procurement edits the next PO revision, which goes to Project Control again.', 'Every PO revision keeps its lines, terms, data and decisions.'],
       next: ['Approved by the CPO: waiting for client approval (Stage 7).'],
     },
     client_approval: {
       needs: ['The PO approved by Project Control and the CPO.'],
-      rules: ['Client / consultant approval of the PO, obtained by Project Management (Stage 7, next to build).'],
+      rules: ['Client / consultant approval of the PO, obtained by the Project Manager (Stage 7, next to build).'],
       next: ['PO issue & vendor acknowledgement (Stage 8).'],
     },
   };
@@ -685,9 +685,9 @@
     if (p.status === 'on_hold') banners.push('<div class="alert hold"><b>On hold</b> since ' + esc(p.hold.since) + ': ' + esc(reasonLabel('project_hold', p.hold.reason_code)) + ': ' + esc(p.hold.note) + '</div>');
     if (p.status === 'closed') banners.push('<div class="alert closed"><b>Closed</b> on ' + esc(p.close.date) + ': ' + esc(reasonLabel('project_close', p.close.reason_code)) + ': ' + esc(p.close.note) + '. Closed is final.</div>');
     if (p.step === 'procurement_ack' && p.status === 'active') banners.push('<div class="alert reminder">' + PK.current.length + ' package(s) released on ' + esc(PK.released_at.slice(0, 10)) + ' (release ' + PK.release_no + '). Waiting for <b>Procurement</b> to acknowledge.</div>');
-    if (p.step === 'packaging' && p.status === 'active') banners.push('<div class="alert reminder"><b>Packaging</b> by Project Management: ' + PK.current.length + ' package(s), <b>' + PK.unassigned.length + '</b> item(s) without a package.' + (PK.reopen ? ' Reopened: ' + esc(reasonLabel('package_reopen', PK.reopen.reason_code)) + ': ' + esc(PK.reopen.note) : '') + '</div>');
+    if (p.step === 'packaging' && p.status === 'active') banners.push('<div class="alert reminder"><b>Packaging</b> by the Project Manager: ' + PK.current.length + ' package(s), <b>' + PK.unassigned.length + '</b> item(s) without a package.' + (PK.reopen ? ' Reopened: ' + esc(reasonLabel('package_reopen', PK.reopen.reason_code)) + ': ' + esc(PK.reopen.note) : '') + '</div>');
     if (p.step === 'rfq' && p.status === 'active' && D.rfq) { const c = D.summary.rfq; banners.push('<div class="alert reminder"><b>RFQ & evaluation</b>: ' + D.rfq.length + ' package(s). With Procurement (CBE result): <b>' + c.cbe + '</b> · Technical (TBE): <b>' + c.tbe + '</b> · PM approval: <b>' + c.pm + '</b> · approved: <b>' + c.approved + '</b>. <a href="#/p/' + p.id + '/rfq">Open RFQ & evaluation →</a></div>'); }
-    if (p.step === 'ready_for_po' && p.status === 'active') banners.push('<div class="alert awarded">All ' + D.rfq.length + ' package(s) approved. Waiting for <b>Project Management</b> to <b>release the PO</b>' + (D.po ? ' (next: ' + esc(D.po.number) + ' Rev ' + String(D.po.revisions.length).padStart(2, '0') + ')' : '') + '.</div>');
+    if (p.step === 'ready_for_po' && p.status === 'active') banners.push('<div class="alert awarded">All ' + D.rfq.length + ' package(s) approved. Waiting for <b>Project Manager</b> to <b>release the PO</b>' + (D.po ? ' (next: ' + esc(D.po.number) + ' Rev ' + String(D.po.revisions.length).padStart(2, '0') + ')' : '') + '.</div>');
     if (p.step === 'po' && p.status === 'active' && D.po) banners.push('<div class="alert reminder"><b>' + esc(D.po.current.label) + '</b>: ' + esc(D.po.current.status_label) + '. With <b>' + esc(PO_WHO[D.po.current.with]) + '</b>.</div>');
     if (p.step === 'client_approval' && D.po) banners.push('<div class="alert awarded"><b>' + esc(D.po.current.label) + '</b> approved by Project Control and the CPO. Waiting for <b>client approval</b> (Stage 7, next to build).</div>');
     if (p.step === 'rfq' && p.status === 'active' && D.po) { const last = D.po.current; const d = last.cpo && last.cpo.result === 'rejected' ? last.cpo : last.pc; if (d && d.route === 'rfq') banners.push('<div class="alert hold"><b>' + esc(last.label) + ' rejected</b> by ' + esc(PO_WHO[d.by]) + ': ' + esc(reasonLabel('po_reject', d.reason_code)) + ': ' + esc(d.comment) + '. Back in RFQ: ' + d.packages.map((c) => esc(pkgName(c))).join(', ') + '.</div>'); }
@@ -742,11 +742,11 @@
         cbe_saved: 'CBE result saved: ' + pkgName(e.package) + ' Rev ' + e.rev + ' (draft).',
         offer_uploaded: 'Vendor offer uploaded for ' + pkgName(e.package) + ' Rev ' + e.rev + ': ' + company(e.vendor_id) + ' (' + e.name + ').',
         cbe_submitted: 'CBE result ' + pkgName(e.package) + ' Rev ' + e.rev + ' sent to Technical: ' + (e.vendors || []).map((x) => company(x)).join(', ') + ', cost ' + money(e.cost, e.currency) + ' (estimate ' + money(e.est_cost) + ').',
-        tbe_accepted: 'Technical accepted ' + pkgName(e.package) + ' Rev ' + e.rev + ' (TBE)' + (e.comment ? ': ' + e.comment : '') + '. Sent to Project Management.',
+        tbe_accepted: 'Technical accepted ' + pkgName(e.package) + ' Rev ' + e.rev + ' (TBE)' + (e.comment ? ': ' + e.comment : '') + '. Sent to Project Manager.',
         tbe_rejected: 'Technical rejected ' + pkgName(e.package) + ' Rev ' + e.rev + ': ' + e.comment + '. Back to Procurement.',
-        pm_approved: 'Project Management approved ' + pkgName(e.package) + ' Rev ' + e.rev + (e.comment ? ': ' + e.comment : '') + '.',
-        pm_returned: 'Project Management returned ' + pkgName(e.package) + ' Rev ' + e.rev + ' to Procurement: ' + e.comment,
-        rfq_completed: 'All ' + e.packages + ' package(s) approved. Ready for PO: Project Management releases it.',
+        pm_approved: 'Project Manager approved ' + pkgName(e.package) + ' Rev ' + e.rev + (e.comment ? ': ' + e.comment : '') + '.',
+        pm_returned: 'Project Manager returned ' + pkgName(e.package) + ' Rev ' + e.rev + ' to Procurement: ' + e.comment,
+        rfq_completed: 'All ' + e.packages + ' package(s) approved. Ready for PO: Project Manager releases it.',
         po_released: e.po + ' Rev ' + String(e.rev).padStart(2, '0') + ' released to Procurement: ' + Object.entries(e.packages || {}).map(([k, v]) => pkgName(k) + ' Rev ' + v).join(', ') + ', value ' + money(e.cost, e.currency) + '.',
         po_submitted: e.po + ' Rev ' + String(e.rev).padStart(2, '0') + ' completed and sent to Project Control (' + money(e.cost, e.currency) + ').',
         po_approved: e.po + ' Rev ' + String(e.rev).padStart(2, '0') + ' approved by ' + PO_WHO[e.role] + (e.comment ? ': ' + e.comment : '') + (e.role === 'PC' ? '. Sent to the CPO.' : '.'),
@@ -851,8 +851,8 @@
   // One RFQ per package. Vendors are handled outside the demo; Procurement enters the CBE result
   // (vendor per item + each vendor's commercial terms), Technical reviews (TBE), PM gives final approval.
   // Every submission is a revision; older revisions open read-only.
-  const RFQ_WHO = { PROC: 'Procurement', TECH: 'Technical', PM: 'Project Mgmt' };
-  const PO_WHO = { PROC: 'Procurement', PC: 'Project Control', CPO: 'CPO', PM: 'Project Mgmt' };
+  const RFQ_WHO = { PROC: 'Procurement', TECH: 'Technical', PM: 'Project Manager' };
+  const PO_WHO = { PROC: 'Procurement', PC: 'Project Control', CPO: 'CPO', PM: 'Project Manager' };
   // Structured commercial terms (server/workflow/terms.js): rendered as a sentence for reading.
   const tl = (list, code) => ((M().terms[list] || []).find((x) => x.code === code) || {}).label || code;
   function deliveryText(d) {
@@ -905,7 +905,7 @@
     const diffTxt = (t) => (t.lines_missing ? '<span class="muted">incomplete</span>' : '<span style="color:' + (t.diff > 0 ? 'var(--warn)' : 'var(--ok)') + '">' + (t.diff > 0 ? '+' : '') + money(t.diff) + ' (' + (t.est_cost ? (t.diff > 0 ? '+' : '') + Math.round((t.diff / t.est_cost) * 1000) / 10 + '%' : '–') + ')</span>');
     const badge = (x) => '<span class="badge ' + (x.status === 'approved' ? 's-awarded' : 's-tendering') + '">' + esc(x.status_label) + '</span>';
 
-    const summary = '<p class="small muted" style="margin-top:0">One RFQ per released package. Procurement deals with vendors <b>outside the demo</b>, then enters the <b>CBE result</b>: a vendor and price per item (items can be split across vendors) and each vendor\'s commercial terms. <b>Technical</b> reviews it (TBE), then <b>Project Management</b> gives the final approval. A rejection or a return opens the next revision. Costs are in ' + esc(p.currency) + '.</p>' +
+    const summary = '<p class="small muted" style="margin-top:0">One RFQ per released package. Procurement deals with vendors <b>outside the demo</b>, then enters the <b>CBE result</b>: a vendor and price per item (items can be split across vendors) and each vendor\'s commercial terms. <b>Technical</b> reviews it (TBE), then <b>Project Manager</b> gives the final approval. A rejection or a return opens the next revision. Costs are in ' + esc(p.currency) + '.</p>' +
       '<div class="tbl-wrap"><table id="rfq-pk"><thead><tr><th>Package</th><th class="num">Items</th><th>Status</th><th>With</th><th>Rev</th><th class="num">Estimated</th><th class="num">CBE cost</th><th class="num">vs estimate</th></tr></thead><tbody>' +
       R.map((x) => '<tr class="click" data-code="' + x.code + '"' + (x.code === q.code ? ' style="background:var(--sel,#e8f1f8)"' : '') + '><td><b>' + esc(x.name) + '</b> <span class="mono small muted">' + esc(p.id + '-' + x.code) + ' · pkg Rev ' + x.package_rev + '</span></td><td class="num">' + x.items.length + '</td><td>' + badge(x) + '</td><td>' + (x.with ? '<span class="pill">' + esc(RFQ_WHO[x.with]) + '</span>' : '<span class="muted">–</span>') + '</td><td class="mono">Rev ' + x.rev + '</td><td class="num">' + money(x.totals.est_cost) + '</td><td class="num">' + (x.totals.lines_missing ? '<span class="muted">–</span>' : money(x.totals.cost)) + '</td><td class="num">' + diffTxt(x.totals) + '</td></tr>').join('') + '</tbody></table></div>';
 
@@ -965,7 +965,7 @@
     const kpis = '<div class="grid g4" style="margin:12px 0">' + [['Estimated (tender)', money(totals.est_cost)], ['CBE cost', totals.lines_missing ? totals.lines_missing + ' item(s) incomplete' : money(totals.cost)], ['vs estimate', diffTxt(totals)], ['Vendors', String(used.length)]].map(([l, v]) => '<div class="kpi" style="cursor:default"><div class="n" style="font-size:18px">' + v + '</div><div class="l">' + esc(l) + '</div></div>').join('') + '</div>';
     const noteBox = editable ? '<label class="field" style="margin-top:12px"><span>Note to Technical / PM (what changed in this revision)</span><textarea id="rfq-note">' + esc(data.note || '') + '</textarea></label>' : (data.note ? '<p class="small" style="margin-top:10px"><b>Procurement note:</b> ' + esc(data.note) + '</p>' : '');
     const reopenTxt = (o) => o ? '<div class="alert reminder"><b>Sent back from the PO</b> (' + esc(o.po) + ' Rev ' + String(o.po_rev).padStart(2, '0') + ') by <b>' + esc(PO_WHO[o.by]) + '</b>: ' + esc(reasonLabel('po_reject', o.reason_code)) + ': ' + esc(o.comment) + '</div>' : '';
-    const prevComment = reopenTxt(data.reopen) + (q.status === 'cbe' && latest ? (latest.pm && latest.pm.result === 'returned' ? '<div class="alert reminder"><b>Returned by Project Management</b> (Rev ' + latest.rev + '): ' + esc(latest.pm.comment) + '</div>' : latest.tbe && latest.tbe.result === 'rejected' ? '<div class="alert reminder"><b>Rejected by Technical</b> (Rev ' + latest.rev + '): ' + esc(latest.tbe.comment) + '</div>' : '') : '');
+    const prevComment = reopenTxt(data.reopen) + (q.status === 'cbe' && latest ? (latest.pm && latest.pm.result === 'returned' ? '<div class="alert reminder"><b>Returned by the Project Manager</b> (Rev ' + latest.rev + '): ' + esc(latest.pm.comment) + '</div>' : latest.tbe && latest.tbe.result === 'rejected' ? '<div class="alert reminder"><b>Rejected by Technical</b> (Rev ' + latest.rev + '): ' + esc(latest.tbe.comment) + '</div>' : '') : '');
     const btns = [];
     if (editable) btns.push('<button class="btn" id="rfq-save">Save</button>', '<button class="btn primary" id="rfq-submit">Send to Technical →</button>');
     if (isLatest && q.status === 'tbe' && D.actions.includes('tbe')) btns.push('<button class="btn" id="tbe-no">Reject: back to Procurement</button>', '<button class="btn primary" id="tbe-ok">Technically accepted →</button>');
@@ -997,7 +997,7 @@
       el.querySelectorAll('#rfq-items [name=vendor_id], #rfq-items [name=currency]').forEach((x) => (x.onchange = () => save('Saved.')));
       $('#rfq-submit', el).onclick = async () => {
         try { await pact('save_cbe', collect()); } catch (e) { return toast(e.message, true); }
-        confirmRun('Send Rev ' + q.rev + ' to Technical?', '<b>' + esc(q.name) + '</b>: ' + used.length + ' vendor(s), CBE cost <b>' + money(totals.cost, p.currency) + '</b> (estimate ' + money(totals.est_cost) + '). Technical reviews it (TBE), then Project Management approves.', () => pact('submit_cbe', { code: q.code }), 'Rev ' + q.rev + ' sent to Technical.');
+        confirmRun('Send Rev ' + q.rev + ' to Technical?', '<b>' + esc(q.name) + '</b>: ' + used.length + ' vendor(s), CBE cost <b>' + money(totals.cost, p.currency) + '</b> (estimate ' + money(totals.est_cost) + '). Technical reviews it (TBE), then Project Manager approves.', () => pact('submit_cbe', { code: q.code }), 'Rev ' + q.rev + ' sent to Technical.');
       };
       el.querySelectorAll('[data-dl] [name=dfrom]').forEach((x) => (x.onchange = () => save('Saved.')));
       el.querySelectorAll('[data-offer]').forEach((b) => (b.onclick = async () => {
@@ -1023,7 +1023,7 @@
       }));
     }
     const on = (sel2, fn) => { const b = $(sel2, el); if (b) b.onclick = fn; };
-    on('#tbe-ok', () => dlgSimple('Technically accepted (TBE)', '<b>' + esc(q.name) + '</b> Rev ' + latest.rev + ' meets the specs. It goes to Project Management for final approval.', [{ name: 'comment', label: 'Comment (optional)', type: 'textarea' }, { name: 'file', label: 'TBE file (optional)', type: 'file' }], (v) => pfile('tbe', { code: q.code, result: 'accepted', comment: v.comment }, v.file), 'TBE accepted. Sent to Project Management.'));
+    on('#tbe-ok', () => dlgSimple('Technically accepted (TBE)', '<b>' + esc(q.name) + '</b> Rev ' + latest.rev + ' meets the specs. It goes to Project Manager for final approval.', [{ name: 'comment', label: 'Comment (optional)', type: 'textarea' }, { name: 'file', label: 'TBE file (optional)', type: 'file' }], (v) => pfile('tbe', { code: q.code, result: 'accepted', comment: v.comment }, v.file), 'TBE accepted. Sent to Project Manager.'));
     on('#tbe-no', () => dlgSimple('Reject: back to Procurement', 'Procurement goes back to the vendors (outside the demo) and sends Rev ' + (latest.rev + 1) + '. Tell them what to fix.', [{ name: 'comment', label: 'Technical comments', type: 'textarea', required: true }, { name: 'file', label: 'TBE file (optional)', type: 'file' }], (v) => pfile('tbe', { code: q.code, result: 'rejected', comment: v.comment }, v.file), 'Rejected. Back to Procurement.'));
     on('#pm-ok', () => dlgSimple('Approve ' + q.name + ' (final)', 'Rev ' + latest.rev + ': ' + Object.keys(latest.vendors).map((x) => esc(company(x))).join(', ') + ', CBE cost <b>' + money(latest.totals.cost, p.currency) + '</b>. Approved packages go to PO (Stage 5).', [{ name: 'comment', label: 'Comment (optional)', type: 'textarea' }], (v) => pact('pm_decision', { code: q.code, result: 'approved', comment: v.comment }), 'Approved.'));
     on('#pm-no', () => dlgSimple('Return to Procurement', 'Procurement negotiates again (outside the demo) and sends Rev ' + (latest.rev + 1) + '.', [{ name: 'comment', label: 'What must change', type: 'textarea', required: true }], (v) => pact('pm_decision', { code: q.code, result: 'returned', comment: v.comment }), 'Returned to Procurement.'));

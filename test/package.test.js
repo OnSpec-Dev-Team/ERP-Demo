@@ -24,7 +24,7 @@ test('Packaging: PM only, right after opening the project', async () => {
   const c = setup();
   const { id: pid, L } = await ready(c);
   const p = { id: pid };
-  await assert.rejects(c.projects.savePackages(c.PROC, p.id, { assign: { [L[0]]: 'GRP' } }), /Only Project Management/);
+  await assert.rejects(c.projects.savePackages(c.PROC, p.id, { assign: { [L[0]]: 'GRP' } }), /Only Project Manager/);
   const v = await c.projects.savePackages(c.PM, p.id, { assign: { [L[0]]: 'GRP' } });
   assert.equal(v.current[0].id, p.id + '-GRP');
   assert.equal(v.unassigned.length, 2);
@@ -73,7 +73,7 @@ test('Reopen: PM only, reason + note; changed packages get the next revision, em
   const { id, L } = await ready(c);
   await c.projects.savePackages(c.PM, id, { assign: { [L[0]]: 'GRP', [L[1]]: 'VLV', [L[2]]: 'PMP' } });
   await c.projects.releasePackages(c.PM, id);
-  await assert.rejects(c.projects.reopenPackages(c.PROC, id, { reason_code: 'OTHER', note: 'x' }), /Only Project Management/);
+  await assert.rejects(c.projects.reopenPackages(c.PROC, id, { reason_code: 'OTHER', note: 'x' }), /Only Project Manager/);
   await assert.rejects(c.projects.reopenPackages(c.PM, id, { reason_code: 'NOPE', note: 'x' }), /reopen reason must be picked/);
   await assert.rejects(c.projects.reopenPackages(c.PM, id, { reason_code: 'OTHER', note: '' }), /note is mandatory/);
   await c.projects.reopenPackages(c.PM, id, { reason_code: 'WRONG_GROUPING', note: 'Valves go with piping vendor' });

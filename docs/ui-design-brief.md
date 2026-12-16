@@ -24,7 +24,7 @@ There is no login in the demo; a picker at the top ("Acting as") switches role. 
 | **Business Development (BD)** | Registers tenders, extracts data, imports the BOQ, submits bids, records the result (awarded / hold / closed) | All tenders. Nothing after the award |
 | **Procurement (PROC)** | Prices the tender (cost estimate); after the award: acknowledges packages, enters vendor results (CBE), completes the PO | Tenders only while estimating; projects once packages are released |
 | **Technical (TECH)** | Technical review of vendor offers (TBE): accept / reject | Projects once packages are released |
-| **Project Management (PM)** | Opens the project from an awarded tender, groups items into packages, gives final approval of each package, releases the PO | Ready for Award + all projects |
+| **Project Manager (PM)** | Opens the project from an awarded tender, groups items into packages, gives final approval of each package, releases the PO | Ready for Award + all projects |
 | **Project Control (PC)** | Watches everything; approves every PO | Everything, read-only, plus PO approval |
 | **CPO** | Final internal approval of POs (its only action) | All projects, read-only (no tenders) |
 

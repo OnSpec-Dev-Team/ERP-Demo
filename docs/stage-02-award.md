@@ -36,7 +36,7 @@ Each department is treated as **one person**. There are no individual assignment
 ---
 
 ## Step 1: Open project
-**Who:** Project Management.
+**Who:** Project Manager.
 
 | Axis | Definition |
 |---|---|

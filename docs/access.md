@@ -8,7 +8,7 @@ The **server enforces** these rules on every read and action (`server/workflow/a
 | **Business Development** | Tenders, Workflow cycle | **All**: tendering, estimation, submission, status (incl. awarded / closed) | No | **No access after the award** (it doesn't even see which project picked its tender up) |
 | **Procurement** | Tenders, Projects, Workflow cycle | **Only while at cost estimation** (works with BD only, no technical approval) | No | **Only after PM releases all packages**; then acknowledges them |
 | **Technical** | Projects, Workflow cycle | **None** (no part in tender to award) | No | Only after PM releases all packages (technical approval comes in Stage 4) |
-| **Project Management** | Ready for Award, Projects, Workflow cycle | No (only the tender documents carried into its projects) | Yes | **All** |
+| **Project Manager** | Ready for Award, Projects, Workflow cycle | No (only the tender documents carried into its projects) | Yes | **All** |
 | **Project Control** | Everything | All, read-only | Yes, read-only | All, read-only; **approves every PO** (Stage 6) |
 | **CPO** | Projects, Workflow cycle | No | No | All, read-only; its **only action is approving POs** (after Project Control) |
 
