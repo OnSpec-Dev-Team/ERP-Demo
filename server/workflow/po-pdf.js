@@ -8,17 +8,28 @@ const { deliveryText, paymentText } = require('./terms');
 const money = (n) => (n === null || n === undefined ? '–' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const pad = (n) => String(n).padStart(2, '0');
 const ACCENT = '#1f4e79';
+// The reference printed on every page and stored in the PDF's keywords, so an uploaded copy
+// (the one the Project Manager downloaded and sent) can be matched to its PO revision.
+const MARK = 'ERP-DEMO-PO-REF:';
+const poRef = (number, rev) => number + ' Rev ' + pad(rev);
+const fileRef = (number, rev) => MARK + number + '/R' + pad(rev);
+// Returns { found: 'PO-…/R00' | null } from a PDF buffer.
+function readRef(buf) {
+  const m = Buffer.from(buf).toString('latin1').match(/ERP-DEMO-PO-REF:(PO-[A-Z0-9-]+)\/R(\d+)/);
+  return m ? { number: m[1], rev: Number(m[2]) } : null;
+}
 const TINT = '#eef3f7';
 
 // Render po.json revision `rev` (null = current) of project p. `m` = master data.
-function render(p, po, rev, m) {
+function render(p, po, rev, m, rfq) {
   const r = rev === null || rev === undefined ? po.revisions[po.revisions.length - 1] : po.revisions.find((x) => x.rev === Number(rev));
   if (!r) return null;
   const label = (list, code) => ((m.lists[list] || []).find((x) => x.code === code) || { label: code || '–' }).label;
   const reason = (code) => (m.reasons.po_reject.find((x) => x.code === code) || { label: code }).label;
   const company = (id) => m.companyName(id);
   const user = (id) => (m.users.find((u) => u.id === id) || { name: id }).name;
-  const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36, info: { Title: po.number + ' Rev ' + pad(r.rev), Author: 'ERP Demo (fake data)' } });
+  const REF = poRef(po.number, r.rev);
+  const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36, bufferPages: true, info: { Title: REF, Subject: 'Purchase order ' + REF + ' · ' + p.id, Keywords: fileRef(po.number, r.rev), Author: 'ERP Demo (fake data)' } });
   const W = doc.page.width - 72;
   const chunks = [];
   doc.on('data', (c) => chunks.push(c));
@@ -26,6 +37,7 @@ function render(p, po, rev, m) {
 
   const bottom = () => doc.page.height - 50;
   const ensure = (h) => { if (doc.y + h > bottom()) doc.addPage(); };
+  const heading2 = (rows) => { for (const [k, v] of rows) { ensure(14); const y = doc.y; doc.font('Helvetica-Bold').fontSize(8.5).fillColor('black').text(k, 36, y, { width: 110 }); doc.font('Helvetica').fontSize(8.5).text(v, 146, y, { width: W - 110 }); doc.y = Math.max(doc.y, y + 12) + 2; } };
   const heading = (t) => { ensure(40); doc.moveDown(0.6).font('Helvetica-Bold').fontSize(11).fillColor(ACCENT).text(t, 36).fillColor('black').moveDown(0.2); };
 
   // table(cols: [{h, w, align}], rows: [[cells]], opts: {bold: rowIndexes, tint: rowIndexes})
@@ -80,6 +92,27 @@ function render(p, po, rev, m) {
     doc.y = y + 14;
   }
 
+  // References: where every part of this PO comes from (tender → award → packages → offers / TBE / approvals).
+  heading('References');
+  const docRef = (id) => (id ? id : '–');
+  const refRows = [
+    ['PO', REF + (r.edit_of !== undefined ? '  (edit of Rev ' + pad(r.edit_of) + ', PO data)' : '') + '  ·  made ' + String(r.created_at).slice(0, 10)],
+    ['Tender / award', p.tender_id + ' (client tender ref. ' + (p.client_ref || '–') + ')  ·  awarded ' + ((p.contract && p.contract.award_date) || '–') + ', letter of award ' + docRef(p.contract && p.contract.loa_doc_id) + '  ·  contract value ' + money(p.contract && p.contract.value) + ' ' + p.currency],
+  ];
+  const prev = po.revisions.filter((x) => x.rev < r.rev);
+  if (prev.length) refRows.push(['Supersedes', prev.map((x) => { const d = (x.client && x.client.answer && x.client.answer.result === 'rejected') ? { ...x.client.answer, by: 'Client' } : (x.cpo && x.cpo.result === 'rejected') ? { ...x.cpo, by: 'CPO' } : (x.pc && x.pc.result === 'rejected') ? { ...x.pc, by: 'Project Control' } : null;
+    return poRef(po.number, x.rev) + (d ? ': rejected by ' + d.by + ' (' + reason(d.reason_code) + (d.doc_id ? ', ' + d.doc_id : '') + ')' : ''); }).join('\n')]);
+  heading2(refRows);
+  const pkgRows = Object.entries(r.source).map(([code, src]) => {
+    const q = rfq && rfq.packages[code]; const cv = q && q.revisions.find((x) => x.rev === src.cbe_rev);
+    const offers = r.vendors.filter((v) => v.package === code).map((v) => company(v.vendor_id) + ': ' + (v.offer_ref || '–') + ' (' + (v.offer_date || '') + ', ' + docRef(v.offer_doc_id) + ')').join('\n');
+    const tbe = cv && cv.tbe ? cv.tbe.result + ' ' + String(cv.tbe.at).slice(0, 10) + (cv.tbe.doc_id ? ', ' + cv.tbe.doc_id : '') : '–';
+    const pm = cv && cv.pm ? cv.pm.result + ' ' + String(cv.pm.at).slice(0, 10) : '–';
+    return [src.name + '\n' + p.id + '-' + code + ' · package Rev ' + src.package_rev, 'CBE Rev ' + src.cbe_rev, offers, tbe, pm];
+  });
+  doc.moveDown(0.3);
+  table([{ h: 'Package', w: 170 }, { h: 'CBE', w: 60 }, { h: 'Vendor offers (ref., date, file)', w: 300 }, { h: 'TBE (Technical)', w: 120 }, { h: 'Final approval (PM)', w: W - 650 }], pkgRows);
+
   heading('Items (approved CBE result per package)');
   const rows = [];
   for (const [code, src] of Object.entries(r.source)) {
@@ -105,11 +138,20 @@ function render(p, po, rev, m) {
     ['Project Control', dec(r.pc)],
     ['CPO', dec(r.cpo)],
   ].concat(r.client ? [['Client', !r.client.needed ? 'Not needed: ' + ((m.reasons.client_not_needed || []).find((x) => x.code === r.client.reason_code) || { label: r.client.reason_code }).label
-    : 'Sent ' + r.client.sent_date + ', answer expected by ' + r.client.expected_by + (r.client.answer ? '\n' + r.client.answer.result + ' · ' + r.client.answer.date + (r.client.answer.reason_code ? ' · ' + reason(r.client.answer.reason_code) : '') + (r.client.answer.comment ? ': ' + r.client.answer.comment : '') : '')]] : []));
+    : 'Sent ' + r.client.sent_date + (r.client.doc_id ? ' (' + r.client.doc_id + ')' : '') + ', answer expected by ' + r.client.expected_by + (r.client.answer ? '\n' + r.client.answer.result + ' · ' + r.client.answer.date + ' (' + r.client.answer.doc_id + ')' + (r.client.answer.reason_code ? ' · ' + reason(r.client.answer.reason_code) : '') + (r.client.answer.comment ? ': ' + r.client.answer.comment : '') : '')]] : []));
 
   ensure(30);
   doc.moveDown(1).font('Helvetica-Oblique').fontSize(8).fillColor('#555555')
     .text('Simulation document: all names, references and figures are fake and used only to test the ERP demo.', 36, doc.y, { width: W });
+  const range = doc.bufferedPageRange();
+  for (let i = 0; i < range.count; i++) {
+    doc.switchToPage(range.start + i);
+    const y = doc.page.height - 30;
+    doc.page.margins.bottom = 0;
+    doc.font('Helvetica').fontSize(7.5).fillColor('#555555')
+      .text(REF + '  ·  ' + p.id + ' ' + p.name + '  ·  ' + fileRef(po.number, r.rev), 36, y, { width: W - 80, lineBreak: false })
+      .text('Page ' + (i + 1) + ' of ' + range.count, 36, y, { width: W, align: 'right', lineBreak: false });
+  }
   doc.end();
   return done;
 }
@@ -120,10 +162,10 @@ const methods = {
     const p = this.load(id);
     const po = this.poFile(id);
     if (!po) throw new (require('./errors').NotFoundError)('This project has no PO.');
-    const out = render(p, po, rev, this.master);
+    const out = render(p, po, rev, this.master, this.rfqFile(id));
     if (!out) throw new (require('./errors').NotFoundError)('PO revision ' + rev + ' not found.');
     return out;
   },
 };
 
-module.exports = { installPoPdf: (cls) => Object.assign(cls.prototype, methods) };
+module.exports = { installPoPdf: (cls) => Object.assign(cls.prototype, methods), readRef, poRef };

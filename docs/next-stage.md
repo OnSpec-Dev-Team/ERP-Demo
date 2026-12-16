@@ -1,4 +1,4 @@
-# Stage 5 (PO / Contract): input from the user and decisions — built on branch claude/stage-5-po (rules: [stage-05-po.md](stage-05-po.md))
+# Stage 5 (PO / Contract): input from the user and decisions — built (rules: [stage-05-po.md](stage-05-po.md))
 
 Stage 4 is built and merged ([stage-04-rfq.md](stage-04-rfq.md), decisions in [stage-04-decisions.md](stage-04-decisions.md)). A project whose packages are all approved is at `step: "ready_for_po"`.
 
@@ -31,7 +31,7 @@ Stage 4 is built and merged ([stage-04-rfq.md](stage-04-rfq.md), decisions in [s
 | 9 | CPO access | **All projects, read-only** (no tenders, no Ready for Award: the CPO's job starts after the award). "Your work" lists POs waiting for CPO approval; approving POs is its only action. |
 | 10 | After the CPO approves | Project step **"PO approved: waiting for client approval"** and it stops there until Stage 7 (Client approval) is built. No PO PDF for now. |
 
-# Stage 7 (Client approval): decisions — built on branch claude/stage-7-client (rules: [stage-07-client.md](stage-07-client.md))
+# Stage 7 (Client approval): decisions — built (rules: [stage-07-client.md](stage-07-client.md))
 
 | # | Question | Decision |
 |---|---|---|
@@ -40,4 +40,5 @@ Stage 4 is built and merged ([stage-04-rfq.md](stage-04-rfq.md), decisions in [s
 | 3 | How does the client's answer come back? | **The Project Manager records it with the client's file** (letter or signed PO): **Approved** / **Approved with comments** / **Rejected**. Rejected needs a reason from the list + comment, routed like internal rejections (package / item → ticked packages back to RFQ; PO data → Procurement edits the next PO revision). |
 | 4 | Client rejection: routes and what follows | **Same reasons and routes as Project Control / CPO**, plus one client-only reason: **Vendor not on the client's approved vendor list** → ticked packages back to RFQ (Procurement picks another vendor → Technical → Project Manager). The new PO revision then follows the normal cycle: Procurement → **Project Control → CPO** → Project Manager sends it to the client again. |
 | 5 | Chasing the client | When sending, the Project Manager enters the **sent date** and the **answer expected by** date. Every action carries its own date (sent, answer received). Lists show "with client since … · answer expected by …"; once that date passes it is flagged **Overdue** in the Project Manager's work. No automatic reminders. |
+| 7 | Sending (user, 16 Dec) | The Project Manager **uploads the PO PDF that was sent** (downloaded from the PO tab). The PDF shows its references everywhere they are needed (footer on every page, references block: tender, award, packages, offers, TBE, approvals, superseded revisions); the upload is checked against the revision. |
 | 6 | Client approval not needed | Project Manager picks *Not needed* with a reason from a list (e.g. not required by the contract, below the client's threshold, client waived it) → PO goes to Stage 8. |

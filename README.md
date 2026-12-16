@@ -38,9 +38,9 @@ Then open http://localhost:3100.
 | 2 | **Award**: open project (PM, one click) | **Live** |
 | 3 | **Package**: PM groups awarded items into packages (master list) → release all → Procurement acknowledges | **Live** |
 | 4 | **RFQ & evaluation**: Procurement enters the CBE result per package (vendors handled outside the demo) → Technical (TBE) → PM final approval, with revisions | **Live**. See [docs/stage-04-rfq.md](docs/stage-04-rfq.md) |
-| 5 | **PO / Contract**: PM releases one PO per project once every package is approved → Procurement completes the PO data | **Live** (branch `claude/stage-5-po`). See [docs/stage-05-po.md](docs/stage-05-po.md) |
-| 6 | **PO approvals**: Project Control → CPO; rejections routed back to RFQ (ticked packages) or to Procurement (PO data) | **Live** (branch `claude/stage-5-po`) |
-| 7 | **Client approval**: Project Manager decides per PO: not needed (reason) or sent to the client (PO PDF + dates), then records the client's answer; rejections routed like Project Control / CPO | **Live** (branch `claude/stage-7-client`). See [docs/stage-07-client.md](docs/stage-07-client.md) |
+| 5 | **PO / Contract**: PM releases one PO per project once every package is approved → Procurement completes the PO data | **Live**. See [docs/stage-05-po.md](docs/stage-05-po.md) |
+| 6 | **PO approvals**: Project Control → CPO; rejections routed back to RFQ (ticked packages) or to Procurement (PO data) | **Live** |
+| 7 | **Client approval**: Project Manager decides per PO: not needed (reason) or sent to the client (PO PDF + dates), then records the client's answer; rejections routed like Project Control / CPO | **Live**. See [docs/stage-07-client.md](docs/stage-07-client.md) |
 | 8–11 | PO issue & vendor ack., Handover to PM, Shipping, Payment | Planned |
 
 ## Documents

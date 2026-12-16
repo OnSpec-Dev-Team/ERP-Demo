@@ -150,7 +150,7 @@ function createApp(opts = {}) {
     po_decision: (u, id, d) => projects.poDecision(u, id, d),
     // Stage 7: Client approval
     client_not_needed: (u, id, d) => projects.clientNotNeeded(u, id, d),
-    send_to_client: (u, id, d) => projects.sendToClient(u, id, d),
+    send_to_client: (u, id, d, f) => projects.sendToClient(u, id, d, f),
     client_answer: (u, id, d, f) => projects.clientAnswer(u, id, d, f),
   };
   app.post('/api/projects/:id/actions/:action', upload.single('file'), wrap(async (req, res) => {

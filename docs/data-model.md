@@ -240,13 +240,13 @@ Created when PM opens the project.
     "submitted_at": "…", "submitted_by": "PROC",
     "pc":  { "result": "approved | rejected", "comment": "", "by": "PC", "at": "…", "reason_code": "PRICE", "route": "rfq | po", "packages": ["DOS"] },
     "cpo": null,
-    "client": { "needed": true, "sent_date": "2026-12-10", "expected_by": "2026-12-15", "note": "", "doc_id": "PDOC-0004", "by": "PM", "at": "…",
+    "client": { "needed": true, "sent_date": "2026-12-10", "expected_by": "2026-12-15", "note": "", "doc_id": "PDOC-0004", "ref": "PO-PRJ-2606-01 Rev 00", "ref_check": "matched | not_found", "by": "PM", "at": "…",
                 "answer": { "result": "approved | approved_comments | rejected", "date": "2026-12-16", "comment": "", "doc_id": "PDOC-0005", "by": "PM", "at": "…",
                             "reason_code": "CLIENT_VENDOR_LIST", "route": "rfq | po", "packages": ["INS"] } } } ] }
 ```
 - `edit_of` is only on a revision made by a PO-data rejection (Procurement edits it). A package rejection makes the next revision when PM releases the PO again.
 - Lists: `master/lists.json` → `po_types`, `delivery_sites`, `care_of`, `vat`; reasons: `master/reasons.json` → `po_reject` (each with its `route`).
 - `project.json` steps: `ready_for_po` (PM releases) → `po` (Procurement / Project Control / CPO, see the current revision's `status`) → `client_approval` (status `approved`: PM decides; `client`: with the client) → `ready_for_issue` (status `released`, Stage 8).
-- `client` (Stage 7): `null` until the PM decides. Not needed: `{ needed: false, reason_code, note, by, at }` (reasons `client_not_needed`). Sent: as above; `doc_id` is the PO PDF kept as sent (document type `po_pdf`, with `po_rev`); `answer.doc_id` is the client's file (type `client_answer`). A client rejection uses the same `po_reject` reasons and routes; `CLIENT_VENDOR_LIST` has `client_only: true`.
+- `client` (Stage 7): `null` until the PM decides. Not needed: `{ needed: false, reason_code, note, by, at }` (reasons `client_not_needed`). Sent: as above; `doc_id` is the PO PDF the PM uploaded as sent (document type `po_pdf`, with `po_rev`; its embedded reference `ERP-DEMO-PO-REF:PO-…/Rnn` is checked: another revision is refused, none found → `ref_check: not_found`); `answer.doc_id` is the client's file (type `client_answer`). A client rejection uses the same `po_reject` reasons and routes; `CLIENT_VENDOR_LIST` has `client_only: true`.
 - An RFQ revision reopened by a PO rejection carries `reopen: { by, po, po_rev, reason_code, comment, at }` (`by`: `PC`, `CPO` or `CLIENT`).
 

@@ -140,8 +140,8 @@ Start from `PRJ-2606` (already with the client, answer overdue), or finish Scena
 | E4 | Procurement → Technical → PM | Pick another vendor for the detector → send → accept TBE → approve → **Release PO →** | `Rev 01` with Procurement (PO data carried over). |
 | E5 | Procurement → Project Control → CPO | Send, approve, approve. | Step **Client approval** for the Project Manager. |
 | E6 | Project Control | On any PO waiting for Project Control (`PRJ-2605`) open **Reject**. | The client-only reason is not offered. |
-| E7 | Project Manager | **Send to the client for approval →**: answer expected by before the sent date; then a sent date in the future. | Refused each time. |
-| E8 | Project Manager | Sent today, expected in 7 days → Send. | **With the client**; a new *PO sent to client* document (PO Rev 01). |
+| E7 | Project Manager | **Send to the client for approval →**: no file; then the PDF of **Rev 00** (download it from the revisions table); then answer expected by before the sent date. | Refused each time (the Rev 00 file: "This file is … Rev 00, not … Rev 01"). |
+| E8 | Project Manager | Download the PDF of Rev 01 (check the References block and the footer on every page), upload it, sent today, expected in 7 days. | **With the client**, *✓ PO-…-01 Rev 01*; a new *PO sent to client* document (Rev 01, reference ✓). |
 | E9 | Project Manager | **Record the client's answer** → *Approved with comments*, no comment. Then add a comment and upload `CLIENT-02-Approved-with-comments.pdf`. | Refused without the comment; then **Ready for PO issue (Stage 8)**. |
 
 Other paths: **Client approval not needed** (reason from the list) goes straight to Ready for PO issue. A client rejection with a PO-data reason (e.g. *VAT*, letter `CLIENT-04`) sends the next revision to Procurement, then Project Control again.

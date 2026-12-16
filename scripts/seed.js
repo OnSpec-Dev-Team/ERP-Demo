@@ -489,7 +489,8 @@ async function seed(dataDir, opts = {}) {
       ELP: { items: { 3: ['CMP-0105', 0.97, 'USD'] }, vendors: { 'CMP-0105': vendorTerms('VPS/Q/26/1288', { origin: 'United Arab Emirates', delivery: { qty: 12, unit: 'weeks', from: 'drawings' } }) } },
     }, { type: 'po', site: 'SITE-CHL', care_of: 'CONSULTANT', client_contract_no: 'RSP-C-2026-131', vat: 'VAT14' });
     at(0, 8);
-    await prj.sendToClient(PM, p.id, { sent_date: clockDay(-6), expected_by: clockDay(-1), note: 'Sent to the consultant for the client, by e-mail.' });
+    const sentPdf = await prj.poPdf(p.id, null); // the PDF the PM downloaded, then uploaded as sent
+    await prj.sendToClient(PM, p.id, { sent_date: clockDay(-6), expected_by: clockDay(-1), note: 'Sent to the consultant for the client, by e-mail.' }, { originalname: 'PO-' + p.id + '-01_Rev_00_signed.pdf', buffer: sentPdf });
   }
   // 16. Client approval not needed: ready for PO issue (Stage 8).
   {

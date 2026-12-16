@@ -237,21 +237,28 @@ const methods = {
     });
   },
 
-  // Sent to the client: the PO PDF of this revision is generated and kept with the dates.
-  async sendToClient(user, id, input) {
-    const pdf = await this.poPdf(id, null);
+  // Sent to the client: the Project Manager uploads the PO PDF that was sent (downloaded from the PO tab,
+  // possibly signed / stamped). Its printed reference is checked against this revision.
+  async sendToClient(user, id, input, file) {
+    const { readRef, poRef } = require('./po-pdf');
     return this.store.withLock(id, () => {
       const { p, po, cur } = this.clientContext(user, id, 'approved');
       const sent = this.checkDate(input.sent_date, 'Sent date');
       const due = this.checkDate(input.expected_by, 'Answer expected by');
       if (sent > this.today()) throw new RuleError('The sent date cannot be in the future.');
       if (due < sent) throw new RuleError('"Answer expected by" cannot be before the sent date.');
-      const doc = this.addProjectDoc(id, user, 'po_pdf', { originalname: this.poLabel(po, cur.rev).replace(/ /g, '_') + '.pdf', buffer: pdf }, { po_rev: cur.rev });
-      cur.client = { needed: true, sent_date: sent, expected_by: due, note: String(input.note || '').trim(), doc_id: doc.id, by: user.id, at: this.stamp(), answer: null };
+      const label = poRef(po.number, cur.rev);
+      if (!file) throw new RuleError('Upload the PO PDF you sent to the client (Download PDF of ' + label + ', signed / stamped if needed).');
+      if (Buffer.from(file.buffer).subarray(0, 5).toString('latin1') !== '%PDF-') throw new RuleError('The PO sent to the client must be a PDF file.');
+      const ref = readRef(file.buffer);
+      if (ref && (ref.number !== po.number || ref.rev !== cur.rev)) throw new RuleError('This file is ' + poRef(ref.number, ref.rev) + ', not ' + label + '. Download the PDF of ' + label + ' and upload that one.');
+      const ref_check = ref ? 'matched' : 'not_found';
+      const doc = this.addProjectDoc(id, user, 'po_pdf', file, { po_rev: cur.rev, ref: label, ref_check });
+      cur.client = { needed: true, sent_date: sent, expected_by: due, note: String(input.note || '').trim(), doc_id: doc.id, ref: label, ref_check, by: user.id, at: this.stamp(), answer: null };
       cur.status = 'client';
       this.writePo(id, po);
       this.save(p);
-      this.log(id, user, 'po_sent_to_client', { po: po.number, rev: cur.rev, sent_date: sent, expected_by: due, doc_id: doc.id, note: cur.client.note });
+      this.log(id, user, 'po_sent_to_client', { po: po.number, rev: cur.rev, sent_date: sent, expected_by: due, doc_id: doc.id, ref_check, note: cur.client.note });
       return cur;
     });
   },

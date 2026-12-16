@@ -50,10 +50,10 @@ async function main() {
     }
   }
   fs.rmSync(dir, { recursive: true, force: true });
-  await letter('CLIENT-01-Approved.pdf', { ref: 'RSP/PRJ/2026/0412', date: 'see the answer date you record', po: 'PO-PRJ-2606-01', result: 'APPROVED', body: ['The purchase order is approved as submitted. You may proceed with issuing it to the vendors.'] });
-  await letter('CLIENT-02-Approved-with-comments.pdf', { ref: 'RSP/PRJ/2026/0413', date: 'see the answer date you record', po: 'PO-PRJ-2606-01', result: 'APPROVED WITH COMMENTS', body: ['1. Submit the factory acceptance test procedure of the dosing skid 4 weeks before the test.', '2. Gas detectors shall be delivered with calibration certificates.', 'The comments shall be passed to the vendors with the purchase order.'] });
-  await letter('CLIENT-03-Rejected-vendor-not-on-list.pdf', { ref: 'RSP/PRJ/2026/0414', date: 'see the answer date you record', po: 'PO-PRJ-2606-01', result: 'REJECTED', body: ['The vendor proposed for the gas detectors is not on the approved vendor list of the contract (Appendix V).', 'Please propose a vendor from the approved list and resubmit.'] });
-  await letter('CLIENT-04-Rejected-VAT.pdf', { ref: 'RSP/PRJ/2026/0415', date: 'see the answer date you record', po: 'PO-PRJ-2606-01', result: 'REJECTED', body: ['The VAT treatment is wrong: this contract is zero-rated (contract clause 14.3). Correct the PO and resubmit.'] });
+  await letter('CLIENT-01-Approved.pdf', { ref: 'RSP/PRJ/2026/0412', date: 'see the answer date you record', po: 'PO-PRJ-2606-01 Rev 00', result: 'APPROVED', body: ['The purchase order is approved as submitted. You may proceed with issuing it to the vendors.'] });
+  await letter('CLIENT-02-Approved-with-comments.pdf', { ref: 'RSP/PRJ/2026/0413', date: 'see the answer date you record', po: 'PO-PRJ-2606-01 Rev 00', result: 'APPROVED WITH COMMENTS', body: ['1. Submit the factory acceptance test procedure of the dosing skid 4 weeks before the test.', '2. Gas detectors shall be delivered with calibration certificates.', 'The comments shall be passed to the vendors with the purchase order.'] });
+  await letter('CLIENT-03-Rejected-vendor-not-on-list.pdf', { ref: 'RSP/PRJ/2026/0414', date: 'see the answer date you record', po: 'PO-PRJ-2606-01 Rev 00', result: 'REJECTED', body: ['The vendor proposed for the gas detectors is not on the approved vendor list of the contract (Appendix V).', 'Please propose a vendor from the approved list and resubmit.'] });
+  await letter('CLIENT-04-Rejected-VAT.pdf', { ref: 'RSP/PRJ/2026/0415', date: 'see the answer date you record', po: 'PO-PRJ-2606-01 Rev 00', result: 'REJECTED', body: ['The VAT treatment is wrong: this contract is zero-rated (contract clause 14.3). Correct the PO and resubmit.'] });
   console.log('Written to test-data/po:\n  ' + files.concat(['CLIENT-01..04 letters']).join('\n  '));
 }
 main().catch((e) => { console.error(e); process.exit(1); });

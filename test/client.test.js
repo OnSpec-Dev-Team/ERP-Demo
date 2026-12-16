@@ -31,6 +31,9 @@ async function readyForPo(c) {
   return { id: p.id, L };
 }
 const cur = (c, id) => c.projects.poView(c.projects.load(id)).current;
+// The PO PDF the Project Manager downloads (Download PDF), as an upload.
+const poFile = async (c, id, rev = null) => ({ originalname: 'PO-signed.pdf', mimetype: 'application/pdf', buffer: await c.projects.poPdf(id, rev) });
+const send = async (c, id, d) => c.projects.sendToClient(c.PM, id, d, await poFile(c, id));
 
 // A PO approved by Project Control and the CPO: at client approval, with the Project Manager.
 async function atClient(c) {
@@ -61,15 +64,17 @@ test('After the CPO, the Project Manager decides: client approval not needed (re
 test('Send to client: dates checked, the PO PDF of that revision is generated and kept; overdue after the expected date', async () => {
   const c = setup();
   const { id } = await atClient(c);
-  await assert.rejects(c.projects.sendToClient(c.PM, id, { sent_date: '2026-12-05', expected_by: '2026-12-10' }), /future/);
-  await assert.rejects(c.projects.sendToClient(c.PM, id, { sent_date: '2026-11-30', expected_by: '2026-11-20' }), /before the sent date/);
-  await assert.rejects(c.projects.sendToClient(c.PM, id, { sent_date: '' , expected_by: '2026-12-10' }), /Sent date: pick a date/);
-  await c.projects.sendToClient(c.PM, id, { sent_date: '2026-11-30', expected_by: '2026-12-07', note: 'By email' });
+  await assert.rejects(send(c, id, { sent_date: '2026-12-05', expected_by: '2026-12-10' }), /future/);
+  await assert.rejects(send(c, id, { sent_date: '2026-11-30', expected_by: '2026-11-20' }), /before the sent date/);
+  await assert.rejects(send(c, id, { sent_date: '' , expected_by: '2026-12-10' }), /Sent date: pick a date/);
+  await assert.rejects(c.projects.sendToClient(c.PM, id, { sent_date: '2026-11-30', expected_by: '2026-12-07' }), /Upload the PO PDF/);
+  await assert.rejects(c.projects.sendToClient(c.PM, id, { sent_date: '2026-11-30', expected_by: '2026-12-07' }, file('letter.docx')), /must be a PDF/);
+  await send(c, id, { sent_date: '2026-11-30', expected_by: '2026-12-07', note: 'By email' });
   const r = cur(c, id);
   assert.equal(r.status, 'client');
   assert.deepEqual([r.client.sent_date, r.client.expected_by, r.client.note], ['2026-11-30', '2026-12-07', 'By email']);
   const d = c.projects.pdocs(id).find((x) => x.id === r.client.doc_id);
-  assert.deepEqual([d.type, d.po_rev, d.name], ['po_pdf', 0, 'PO-' + id + '-01_Rev_00.pdf']);
+  assert.deepEqual([d.type, d.po_rev, d.name, d.ref, d.ref_check, r.client.ref_check], ['po_pdf', 0, 'PO-signed.pdf', 'PO-' + id + '-01 Rev 00', 'matched', 'matched']);
   const pdf = c.store.readFile ? null : require('fs').readFileSync(c.store.p(c.projects.f(id, 'documents/' + d.file)));
   if (pdf) assert.equal(pdf.slice(0, 5).toString(), '%PDF-');
   assert.equal(c.projects.summary(c.projects.load(id)).po.overdue, false);
@@ -81,7 +86,7 @@ test('Send to client: dates checked, the PO PDF of that revision is generated an
 test('Client answer: file and date required; approved (with comments) → ready for PO issue', async () => {
   const c = setup();
   const { id } = await atClient(c);
-  await c.projects.sendToClient(c.PM, id, { sent_date: '2026-11-30', expected_by: '2026-12-07' });
+  await send(c, id, { sent_date: '2026-11-30', expected_by: '2026-12-07' });
   await assert.rejects(c.projects.clientAnswer(c.PM, id, { result: 'approved', date: '2026-12-01' }), /Attach the client/);
   await assert.rejects(c.projects.clientAnswer(c.PM, id, { result: 'approved', date: '2026-11-20' }, file('a.pdf')), /before the PO was sent/);
   await assert.rejects(c.projects.clientAnswer(c.PM, id, { result: 'approved_comments', date: '2026-12-01' }, file('a.pdf')), /client's comments/);
@@ -95,7 +100,7 @@ test('Client answer: file and date required; approved (with comments) → ready 
 test('Client rejection: vendor not on the client list → ticked packages back to RFQ; then Project Control → CPO → client again', async () => {
   const c = setup();
   const { id, L } = await atClient(c);
-  await c.projects.sendToClient(c.PM, id, { sent_date: '2026-11-30', expected_by: '2026-12-07' });
+  await send(c, id, { sent_date: '2026-11-30', expected_by: '2026-12-07' });
   await assert.rejects(c.projects.poDecision(c.PC, id, { result: 'rejected', reason_code: 'CLIENT_VENDOR_LIST', comment: 'x', packages: ['ELP'] }), /no PO in progress/);
   await assert.rejects(c.projects.clientAnswer(c.PM, id, { result: 'rejected', date: '2026-12-01', reason_code: 'CLIENT_VENDOR_LIST', comment: 'Volt not approved' }, file('rej.pdf')), /Tick the package/);
   await c.projects.clientAnswer(c.PM, id, { result: 'rejected', date: '2026-12-01', reason_code: 'CLIENT_VENDOR_LIST', comment: 'Volt Power not on our list', packages: ['ELP'] }, file('rej.pdf'));
@@ -123,7 +128,7 @@ test('Client rejection: vendor not on the client list → ticked packages back t
 test('Client rejection for PO data → Procurement edits Rev 01 → Project Control again', async () => {
   const c = setup();
   const { id } = await atClient(c);
-  await c.projects.sendToClient(c.PM, id, { sent_date: '2026-11-30', expected_by: '2026-12-07' });
+  await send(c, id, { sent_date: '2026-11-30', expected_by: '2026-12-07' });
   await c.projects.clientAnswer(c.PM, id, { result: 'rejected', date: '2026-12-01', reason_code: 'SITE', comment: 'Deliver to our central store' }, file('rej.pdf'));
   const po = c.projects.poView(c.projects.load(id));
   assert.deepEqual(po.revisions.map((r) => r.rev + ' ' + r.status), ['0 rejected', '1 proc']);
@@ -141,4 +146,17 @@ test('PO PDF can be exported for any revision', async () => {
   const buf = await c.projects.poPdf(id, 0);
   assert.equal(buf.slice(0, 5).toString(), '%PDF-');
   await assert.rejects(c.projects.poPdf(id, 7), /not found/);
+});
+
+test('Send to client: the uploaded PO must be this revision (its printed reference is checked); a scan without it is accepted and flagged', async () => {
+  const { readRef } = require('../server/workflow/po-pdf');
+  const c = setup();
+  const { id } = await atClient(c);
+  const pdf = await c.projects.poPdf(id, null);
+  assert.deepEqual(readRef(pdf), { number: 'PO-' + id + '-01', rev: 0 });
+  const other = { originalname: 'x.pdf', buffer: Buffer.from(pdf.toString('latin1').replace('-01/R00', '-01/R03'), 'latin1') };
+  await assert.rejects(c.projects.sendToClient(c.PM, id, { sent_date: '2026-11-30', expected_by: '2026-12-07' }, other), /is PO-.* Rev 03, not PO-.* Rev 00/);
+  const scan = { originalname: 'scan.pdf', buffer: Buffer.from('%PDF-1.4 scanned stamped copy') };
+  await c.projects.sendToClient(c.PM, id, { sent_date: '2026-11-30', expected_by: '2026-12-07' }, scan);
+  assert.equal(cur(c, id).client.ref_check, 'not_found');
 });

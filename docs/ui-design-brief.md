@@ -95,7 +95,7 @@ One PO per project, generated from the approved packages: `PO-PRJ-2604-01 Rev 00
   - site / care-of / client contract no. / VAT / PO type / other → Procurement edits the next PO revision, which goes to Project Control again.
 
 ### 4.8 Client approval (Project Manager, in the PO tab)
-- **Download PDF** of any PO revision (the PO as the client sees it).
+- **Download PDF** of any PO revision (the PO as the client sees it; references block + PO reference in the footer of every page); a PDF link on each revision row and in the approval dialogs.
 - **Client** column in the revisions table and a *Client approval* block: not needed (reason) / sent date + PO PDF link + answer expected by (**Overdue** flag) / answer, date, client's file, reason and route.
 - Buttons after the CPO approves: **Client approval not needed** · **Send to the client for approval →**. While with the client: **Record the client's answer**.
 - Answer dialog: result (Approved / Approved with comments / Rejected), date, file, reason (rejected), packages (package / item reasons), comment.
@@ -134,7 +134,7 @@ Every status change has the same pattern: **button → dialog → required input
 | Save PO / Send to Project Control | Procurement | All PO data filled |
 | Approve / Reject PO | Project Control, then CPO | Optional note / reason + comment (+ packages for package reasons) |
 | Client approval not needed | PM | Reason from the list |
-| Send to the client | PM | Sent date (not future), answer expected by |
+| Send to the client | PM | Upload of the PO PDF sent (must be this revision), sent date (not future), answer expected by |
 | Record the client's answer | PM | Result, date, client's file; comment unless approved; reason (+ packages) when rejected |
 | Put on hold / Resume / Close project | PM | Reason + note |
 
