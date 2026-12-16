@@ -30,3 +30,9 @@ Stage 4 is built and merged ([stage-04-rfq.md](stage-04-rfq.md), decisions in [s
 | 8 | Which packages reopen on a package/item rejection? | **The approver ticks the package(s) concerned.** Only those reopen as a new CBE revision (Procurement → Technical → PM); the others stay approved. Once all are approved again, PM releases the PO again → **PO Rev 01**. |
 | 9 | CPO access | **All projects, read-only** (no tenders, no Ready for Award: the CPO's job starts after the award). "Your work" lists POs waiting for CPO approval; approving POs is its only action. |
 | 10 | After the CPO approves | Project step **"PO approved: waiting for client approval"** and it stops there until Stage 7 (Client approval) is built. No PO PDF for now. |
+
+# Stage 7 (Client approval): decisions
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Who decides whether a PO needs client approval, and when? | **The Project Manager, per PO, after the CPO approves**: *needed / not needed* (reason from a list when not needed). Matches the reference (no fixed rule, set per PO by PM). |
