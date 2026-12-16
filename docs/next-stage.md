@@ -36,3 +36,4 @@ Stage 4 is built and merged ([stage-04-rfq.md](stage-04-rfq.md), decisions in [s
 | # | Question | Decision |
 |---|---|---|
 | 1 | Who decides whether a PO needs client approval, and when? | **The Project Manager, per PO, after the CPO approves**: *needed / not needed* (reason from a list when not needed). Matches the reference (no fixed rule, set per PO by PM). |
+| 2 | Who approves on the client side? | **Not modelled** (client / consultant doesn't matter). The Project Manager only records **"Sent to client for approval"** when the project needs it. The system **generates the PO as a PDF** (any revision can be exported, like other files) and logs it with the send date: one row per sending, with the exact PDF sent. Sample PO PDFs go in `test-data/po/` in the repo. |
