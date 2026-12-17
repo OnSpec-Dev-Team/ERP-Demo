@@ -428,3 +428,9 @@ dialog form{display:flex;flex-direction:column;max-height:90vh}
 #po-revs td{font-size:13.5px}
 #po-revs .badge,#po-revs .chip{white-space:normal}
 .idl{white-space:nowrap}
+.wfsteps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.wfsteps li{display:grid;grid-template-columns:30px 1fr;gap:10px;align-items:start;font-size:14px;color:var(--pale2)}
+.wfsteps .ini{width:30px;height:30px;display:flex;align-items:center;justify-content:center;background:var(--navy);color:#fff;font-weight:700;font-size:11px}
+.sdetail{grid-template-columns:420px repeat(3,minmax(0,1fr))}
+.sdetail li b{color:var(--navy)}
+@media (max-width:1100px){.sdetail{grid-template-columns:1fr}}

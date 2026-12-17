@@ -1430,39 +1430,99 @@
       try { await pact('save_packages', { assign }); toast('Packages saved.'); route(); } catch (e) { toast(e.message, true); }
     };
   }
-  // ---------- Workflow: the 11 stages, each with its three axes; the departments ----------
+  // ---------- Workflow: what the code does today, stage by stage (kept short) ----------
+  // steps: [department, what it does] in order · rules: what the server checks · back: where work is sent back
   const STAGE_AXES = {
-    tender: { who: ['Business Development registers, extracts, submits and records the result', 'Procurement prices the BOQ (cost estimation)'], needs: ['Invitation to tender from the client'], rules: ['Mandatory name, client, reference, deadline, documents', 'BOQ locked at hand-over; any change is a new revision', 'Procurement prices every item; markups by Procurement'], next: ['Awarded: handoff/award.json for the Award stage'] },
-    award: { who: ['Project Manager opens the project with one click'], needs: ['The award snapshot: LOA, award value, awarded BOQ with estimated costs'], rules: ['Only an awarded tender', 'Nothing re-entered: the project copies the award'], next: ['Project number; the PM groups the items into packages'] },
-    package: { who: ['Project Manager groups items and releases', 'Procurement acknowledges'], needs: ['The project and its awarded items'], rules: ['One package per category; each item whole in one package', 'All released together; Procurement and Technical see the project only after release'], next: ['One RFQ per package'] },
-    rfq: { who: ['Procurement enters the CBE result', 'Technical reviews it (TBE)', 'Project Manager gives the final approval'], needs: ['Released and acknowledged packages'], rules: ['Vendor per item, offer terms per vendor, rates per currency', 'Rejection or return opens the next revision; all kept'], next: ['All packages approved: the PM releases the PO'] },
-    po: { who: ['Project Manager releases the PO', 'Procurement completes the PO data'], needs: ['The approved revision of every package'], rules: ['One PO per project, generated: nothing re-entered', 'PO data from lists: type, site, care-of, VAT, client contract no.'], next: ['Project Control approval'] },
-    approval: { who: ['Project Control approves', 'CPO gives the final approval'], needs: ['The PO completed by Procurement'], rules: ['Reject with a reason from the list + comment', 'Package reasons → back to RFQ; PO data reasons → Procurement edits the next revision'], next: ['The Project Manager decides on client approval'] },
-    client: { who: ['Project Manager sends the PO PDF and records the answer'], needs: ['The PO approved by Project Control and the CPO'], rules: ['Not needed: reason from the list', 'Sent: the uploaded PDF must carry this revision\'s reference; expected date; overdue after it', 'Rejected: same routes as internal rejections'], next: ['Ready for PO issue'] },
-    issue: { who: ['Procurement issues the PO to each vendor', 'Vendors acknowledge'], needs: ['The released PO revision'], rules: ['Being agreed now (next stage to build)'], next: ['Handover to the Project Manager'] },
-    handover: { who: ['Project Manager'], needs: ['Issued and acknowledged POs'], rules: ['Planned'], next: ['Shipping'] },
-    shipping: { who: ['Procurement'], needs: ['Handover'], rules: ['Planned'], next: ['Payment'] },
-    payment: { who: ['Project Manager'], needs: ['Delivered goods'], rules: ['Planned'], next: ['Project close'] },
+    tender: {
+      needs: 'An invitation to tender from the client.',
+      steps: [['BD', 'Registers the tender: name, client, client ref, deadline, currency, documents'], ['BD', 'Extracts consultant, scope, disciplines, dates and the BOQ (Excel template or on screen)'], ['BD', 'Hands the BOQ over: the revision is locked'], ['PROC', 'Prices every item: group, unit price; vendor and currency per group; exchange rates; markups'], ['PROC', 'Sends the estimate to BD (rates frozen)'], ['BD', 'Records the submission (date + proof), then the result: Awarded, On hold or Closed']],
+      rules: ['Deadline not in the past; reminders 7 and 2 days before, Overdue after', 'Every BOQ line: item no., description, discipline, unit, qty > 0', 'Any change after hand-over = new BOQ revision; every revision keeps its own estimate', 'Award needs the LOA, value, date and the awarded BOQ revision'],
+      back: [['Procurement → BD', 'Return to BD with a comment; BD fixes it in a new BOQ revision'], ['BD', 'On hold (reason) → resume at a chosen step; Closed is final → re-tender as a new linked tender']],
+      next: 'Awarded: the award snapshot waits in Ready for Award.',
+    },
+    award: {
+      needs: 'The award snapshot: LOA, value, awarded BOQ with estimated costs, documents.',
+      steps: [['PM', 'Opens the project with one click: PRJ number, everything copied from the tender']],
+      rules: ['Only an awarded tender, opened once', 'Nothing is typed again; tender files never change'],
+      back: [],
+      next: 'Packaging.',
+    },
+    package: {
+      needs: 'The project and its awarded items.',
+      steps: [['PM', 'Puts every item in one package (category from the master list)'], ['PM', 'Releases all packages as RFQ: Rev 0, locked'], ['PROC', 'Acknowledges the released packages']],
+      rules: ['Each item whole in one package; each category once per project', 'Release only when no item is left out', 'Procurement and Technical see the project only after release'],
+      back: [['PM', 'Reopens packaging (reason + note) until Procurement sends its first CBE result; changed packages get the next revision']],
+      next: 'One RFQ per package.',
+    },
+    rfq: {
+      needs: 'Released and acknowledged packages.',
+      steps: [['PROC', 'Enters the CBE result per package: vendor, price, currency per item (split allowed, offered item or alternative); per vendor offer ref, date, file, delivery, payment plan, incoterm, origin, validity; rates'], ['TECH', 'Technical review (TBE): accept or reject, optional TBE file'], ['PM', 'Final approval of the package']],
+      rules: ['Vendors are dealt with outside the demo', 'Offer file and complete terms needed before sending; payments add up to 100%', 'Each sending is a revision (Rev 0, 1…); all are kept'],
+      back: [['Technical → Procurement', 'Reject with a comment: next revision'], ['PM → Procurement', 'Return with a comment: next revision']],
+      next: 'Every package approved: the PM releases the PO.',
+    },
+    po: {
+      needs: 'The approved revision of every package.',
+      steps: [['PM', 'Releases the PO: one per project, PO-PRJ-…-01 Rev 00, generated from the packages'], ['PROC', 'Completes PO data from lists: PO / Contract, delivery site, care-of, VAT, client contract no.'], ['PROC', 'Sends it to Project Control']],
+      rules: ['Lines, vendors, prices and terms come from the CBE results: not re-entered', 'Every PO revision keeps its lines, data and decisions; PDF per revision'],
+      back: [],
+      next: 'Internal approvals.',
+    },
+    approval: {
+      needs: 'The PO completed by Procurement.',
+      steps: [['PC', 'Approves (optional note) or rejects'], ['CPO', 'Final approval or rejects']],
+      rules: ['The PM already approved through the packages', 'Reject = reason from the list + comment'],
+      back: [['Package / item reason', 'Price, vendor, payment, delivery, technical: ticked packages go back to RFQ (Procurement → Technical → PM), then the PM releases the next PO revision'], ['PO data reason', 'Site, care-of, contract no., VAT, type: Procurement edits the next revision → Project Control again']],
+      next: 'The PM decides on client approval.',
+    },
+    client: {
+      needs: 'The PO approved by Project Control and the CPO.',
+      steps: [['PM', 'Client approval not needed (reason) or sends the PO to the client'], ['PM', 'Sending: downloads the PO PDF, uploads the file sent, sent date and answer expected by'], ['PM', 'Records the client answer with its date and file']],
+      rules: ['The uploaded PDF must carry this revision\'s reference: another revision is refused', 'Overdue once the expected date passes', 'Answer: approved, approved with comments (comment) or rejected (reason + comment)'],
+      back: [['Client rejection', 'Same two routes as internal rejections, plus "vendor not on the client\'s list"; the new revision goes through Project Control and the CPO again']],
+      next: 'Ready for PO issue.',
+    },
+    issue: { needs: 'The released PO revision.', steps: [['PROC', 'Issues the PO to each vendor'], ['PROC', 'Records each vendor acknowledgement']], rules: ['Next to build: the rules are agreed first'], back: [], next: 'Handover to the PM.' },
+    handover: { needs: 'Issued, acknowledged POs.', steps: [['PM', 'Planned']], rules: ['Planned'], back: [], next: 'Shipping.' },
+    shipping: { needs: 'Handover.', steps: [['PROC', 'Planned']], rules: ['Planned'], back: [], next: 'Payment.' },
+    payment: { needs: 'Delivered goods.', steps: [['PM', 'Planned']], rules: ['Planned'], back: [], next: 'Project close.' },
+  };
+  const DEPT_DOES = {
+    BD: 'Registers tenders, extracts the BOQ, submits bids, records the result. No access after the award.',
+    PROC: 'Prices tenders at cost estimation, acknowledges packages, enters CBE results, completes the PO data.',
+    TECH: 'Reviews every CBE result against the specs (TBE). Sees projects once packages are released.',
+    PM: 'Opens projects, packages, gives the final package approval, releases the PO, handles the client.',
+    PC: 'Sees everything. Approves every PO first.',
+    CPO: 'Sees projects. Gives the final PO approval; nothing else.',
   };
   function viewCycle(view) {
     const st = M().stages;
-    const sel = S.stage && st.some((s) => s.code === S.stage) ? S.stage : (st.find((s) => s.status === 'next') || st[0]).code;
-    const s = st.find((x) => x.code === sel);
-    const ax = STAGE_AXES[s.code] || { who: [], needs: [], rules: [], next: [] };
+    const sel = S.stage && st.some((s) => s.code === S.stage) ? S.stage : 'tender';
     const li = (a) => '<ul>' + a.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>';
     const live = st.filter((x) => x.status === 'live').length;
-    const h = hero({ eyebrow: 'From tender to payment · ' + esc(me().name), title: 'Workflow', lead: 'Built one stage at a time. Each stage receives a handoff from the previous one and writes one for the next. Pick a stage to see its three axes.', stats: [['Stages', st.length + '', 'tender to payment'], ['Live', live + '', 'in this demo'], ['Departments', M().departments.length + '', 'one person each']] });
+    const h = hero({ eyebrow: 'From tender to payment · ' + esc(me().name), title: 'Workflow', lead: 'Every record moves step by step between departments. Each department acts as one person and sees only its own work; the server checks every rule. Pick a stage.', stats: [['Stages', st.length + '', 'tender to payment'], ['Live', live + '', 'built and working'], ['Departments', M().departments.length + '', 'one person each']] });
     const tiles = '<div class="stages" role="tablist">' + st.map((x) => '<button role="tab" aria-selected="' + (x.code === sel) + '" class="stage ' + x.status + (x.code === sel ? ' on' : '') + '" data-st="' + x.code + '"><span class="no">' + pad2(x.no) + '</span><span class="chip ' + x.status + '">' + esc(x.status) + '</span><span class="nm">' + esc(x.name) + '</span><span class="who">' + esc(DEPT_NAME[x.owner] || x.owner) + '</span></button>').join('') + '</div>';
-    const detail = '<div class="sdetail"><div class="dk"><span class="eyebrow">Stage ' + pad2(s.no) + ' · ' + esc(s.status) + '</span><h2>' + esc(s.name) + '</h2><p>' + esc(s.note || 'Owner: ' + (DEPT_NAME[s.owner] || s.owner) + '.') + '</p>' + (s.receives || s.hands_over ? '<p class="small" style="color:var(--pale)">Receives: <span class="mono" style="color:#fff">' + esc(s.receives || '–') + '</span><br>Hands over: <span class="mono" style="color:#fff">' + esc(s.hands_over || '–') + '</span></p>' : '') + '<h3 style="color:var(--pale);margin-top:16px">Who acts, in order</h3><ol style="margin:0;padding-left:18px">' + ax.who.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ol></div>' +
-      '<div><h3>Needs from previous step</h3>' + li(ax.needs) + '</div><div><h3>Constraints</h3>' + li(ax.rules) + '</div><div><h3>Next step</h3>' + li(ax.next) + '</div></div>';
-    const DEPT_DOES = { BD: 'Registers tenders, extracts the BOQ, submits bids and records the client result.', PROC: 'Prices tenders, enters CBE results, completes PO data; issues POs next.', TECH: 'Reviews every CBE result against the specs (TBE).', PM: 'Opens projects, packages, approves packages, releases the PO, handles the client.', PC: 'Oversees everything; approves every PO.', CPO: 'Gives the final approval of every PO.' };
+    const detailOf = (code) => { const s = st.find((x) => x.code === code); const ax = STAGE_AXES[s.code]; return '<div class="sdetail" id="sdetail" role="tabpanel"><div class="dk"><span class="eyebrow">Stage ' + pad2(s.no) + ' · ' + esc(s.status) + '</span><h2>' + esc(s.name) + '</h2><p>' + esc(ax.needs) + '</p><h3 style="color:var(--pale);margin-top:16px">Who acts, in order</h3><ol class="wfsteps">' + ax.steps.map(([d, t]) => '<li><span class="ini">' + esc(ini(d)) + '</span><span>' + esc(t) + '</span></li>').join('') + '</ol></div>' +
+      '<div><h3>Rules the server checks</h3>' + li(ax.rules) + '</div>' +
+      '<div><h3>Sent back</h3>' + (ax.back.length ? '<ul>' + ax.back.map(([w, t]) => '<li><b>' + esc(w) + ':</b> ' + esc(t) + '</li>').join('') + '</ul>' : '<p class="muted" style="margin:0">Nothing goes back at this stage.</p>') + '</div>' +
+      '<div><h3>Next</h3><p style="margin:0">' + esc(ax.next) + '</p>' + (s.hands_over ? '<p class="small muted" style="margin-top:14px">Hands over <span class="mono">' + esc(s.hands_over) + '</span></p>' : '') + '</div></div>'; };
+    const detail = detailOf(sel);
+    const statuses = card('Statuses', 'Who changes them', '<div class="tbl-wrap"><table><thead><tr><th>Record</th><th>Statuses</th><th>Who · how</th></tr></thead><tbody>' +
+      [['Tender', 'Tendering → Submitted → Awarded · On hold · Closed (final)', 'BD only. Hold and close need a reason + note; resume picks the step; closed can be re-tendered'],
+        ['Project', 'Active · On hold · Closed (final)', 'Project Manager. Nothing moves while on hold'],
+        ['RFQ package', 'Procurement: CBE result → Technical review → PM approval → Approved', 'Each sending is a revision'],
+        ['PO revision', 'Procurement → Project Control → CPO → Approved → With the client → Released', 'A rejection closes the revision; the next one starts from it']]
+        .map((r) => '<tr><td><b>' + r[0] + '</b></td><td>' + r[1] + '</td><td class="small">' + r[2] + '</td></tr>').join('') + '</tbody></table></div>');
+    const notify = card('Notifications', 'Bell and dashboard', '<div class="card-b"><ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px">' +
+      ['A handoff notifies the department that must act next (e.g. hand-over → Procurement, CBE sent → Technical, PO sent → Project Control).', 'A rejection or return notifies the department it goes back to.', 'Awards reach the Project Manager and Project Control.', 'Deadlines are added every day: tender deadline near or passed, client answer overdue.', 'Each department marks its own as read and picks what it wants in the app or by email (email simulated).']
+        .map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>');
     const depts = '<div class="depts">' + M().departments.map((x) => '<div class="' + (x.code === me().department ? 'me' : '') + '"><span class="ini" style="display:inline-flex;width:36px;height:36px;align-items:center;justify-content:center;background:var(--ink);color:#fff;font-weight:700;font-size:13px">' + esc(ini(x.code)) + '</span><b>' + esc(x.label) + '</b><span class="small muted">' + esc(DEPT_DOES[x.code] || '') + '</span></div>').join('') + '</div>';
-    const tenderSteps = card('Stage 01 · Tender: the three axes of each step', '', '<div class="card-b" style="display:flex;flex-direction:column;gap:18px">' + ['received', 'extract', 'estimation', 'submission'].map((x, i) => '<div><h3 style="margin-bottom:8px">' + pad2(i + 1) + ' · ' + esc(stepLabel(x)) + '</h3><div class="three"><div><h3>Needs from previous</h3>' + li(STEP_INFO[x].needs) + '</div><div><h3>Constraints</h3>' + li(STEP_INFO[x].rules) + '</div><div><h3>Next step</h3>' + li(STEP_INFO[x].next) + '</div></div></div>').join('') +
-      '<div><h3 style="margin-bottom:8px">Statuses (BD only)</h3><table><thead><tr><th>From</th><th>To</th><th>Required</th></tr></thead><tbody>' +
-      [['Tendering', 'Submitted', 'Complete estimate, submission date ≤ deadline, proof file'], ['Tendering / Submitted', 'On hold', 'Reason from list + note'], ['On hold', 'Tendering / Submitted', 'Resume note + step to go back to (BD chooses)'], ['Tendering / Submitted / On hold', 'Closed (final)', 'Reason from list + note'], ['Submitted', 'Awarded', 'LOA file, award value, award date, awarded BOQ revision']]
-        .map((r) => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td></tr>').join('') + '</tbody></table></div></div>');
-    view.innerHTML = page(h, tiles + detail + '<h2 style="margin-top:8px">Departments</h2>' + depts + tenderSteps);
-    view.querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => { S.stage = b.dataset.st; viewCycle(view); }));
+    view.innerHTML = page(h, tiles + detail + '<div class="grid g2">' + statuses + notify + '</div><h2 style="margin-top:8px">Departments</h2>' + depts);
+    view.querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => {
+      S.stage = b.dataset.st;
+      view.querySelectorAll('[data-st]').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', on); });
+      const d = $('#sdetail'); d.outerHTML = detailOf(S.stage); $('#sdetail').style.animation = 'none';
+    }));
   }
 
   // ---------- boot ----------
