@@ -17,7 +17,7 @@ An ERP for an **EPC contractor** (Engineering, Procurement, Construction). It fo
 The core idea: **every record moves step by step between departments**. At any moment the system knows *where* a record is (its step), *who must act now*, and *what they are allowed to do*. The UI must make those three things obvious.
 
 ## 2. Users (roles)
-There is no login in the demo; a picker at the top ("Acting as") switches role. **Each department acts as one person.**
+There is no login in the demo; a welcome screen picks the role and the role menu in the top bar ("Acting as · switch role") switches it. **Each department acts as one person.**
 
 | Role | What they do | Sees |
 |---|---|---|
@@ -31,7 +31,8 @@ There is no login in the demo; a picker at the top ("Acting as") switches role. 
 **Design rule:** a role only sees the buttons it may use now. The server refuses anything else, so a hidden button is never "just disabled for style".
 
 ## 3. Global layout (current demo)
-- **Top bar:** product name · main menu (depends on role: Tenders, Ready for Award, Projects, Workflow cycle) · "Acting as" role picker.
+- **Top bar:** product name · main menu (Dashboard, then by role: Tenders, Ready for Award, Projects, Workflow) with a count of what waits for you on each · bell with unread notifications · role menu ("Acting as · switch role") · exit to the welcome screen.
+- **Implemented design:** the demo now follows the canvas "OnSpec EPC ERP UI redesign" (Welcome, Dashboard, Notifications, Tenders, Tender detail, Ready for Award, Projects, project RFQ / PO / client approval, Workflow).
 - **Stage bar** under it: the 11 stages, showing which are built (live), next and planned.
 - **Workflow cycle page:** a map of all stages and their rules (no records). Visible to everyone.
 

@@ -13,6 +13,7 @@ const { STAGES } = require('./workflow/stages');
 const { ProjectService, STEP_LABELS: PROJECT_STEPS } = require('./workflow/project');
 const { NotFoundError } = require('./workflow/errors');
 const { Access } = require('./workflow/access');
+const { Feed } = require('./workflow/feed');
 
 function createApp(opts = {}) {
   const store = new Store(opts.dataDir || path.join(__dirname, '..', 'data'));
@@ -22,6 +23,7 @@ function createApp(opts = {}) {
   tenders.refreshPlacements();
   projects.refreshPlacements();
   const access = new Access(tenders, projects);
+  const feed = new Feed(store, tenders, projects, access, opts.now);
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 10 } });
 
   const app = express();
@@ -37,7 +39,15 @@ function createApp(opts = {}) {
   app.get('/api/stages', (req, res) => res.json(STAGES));
 
   // The menu entries the acting department may open.
-  app.get('/api/me', wrap((req, res) => { const u = who(req); res.json({ user: u, pages: access.pages(u) }); }));
+  app.get('/api/me', wrap((req, res) => { const u = who(req); res.json({ user: u, pages: access.pages(u), waiting: feed.waiting(u), unread: feed.notifications(u).unread }); }));
+  // Welcome screen (demo role picker): waiting count per department and the portfolio.
+  app.get('/api/overview', wrap((req, res) => res.json(feed.overview(master.all().users))));
+
+  // Notifications (per department) and the latest activity across the records it can see.
+  app.get('/api/notifications', wrap((req, res) => res.json(feed.notifications(who(req)))));
+  app.post('/api/notifications/read', wrap((req, res) => res.json(feed.markRead(who(req), (req.body || {}).ids))));
+  app.post('/api/notifications/prefs', wrap((req, res) => res.json(feed.setPrefs(who(req), (req.body || {}).prefs))));
+  app.get('/api/activity', wrap((req, res) => res.json(feed.activity(who(req), Math.min(50, Number(req.query.limit) || 12)))));
 
   app.get('/api/tenders', wrap((req, res) => { const u = who(req); res.json(tenders.list().filter((s) => access.tenderVisible(u, s))); }));
 

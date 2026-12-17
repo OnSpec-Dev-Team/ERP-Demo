@@ -517,6 +517,20 @@ async function seed(dataDir, opts = {}) {
     awardDaysAgo: 1,
   });
 
+  // Notifications: what happened before today counts as already read, so each department
+  // starts with only the newest ones unread.
+  {
+    const { Feed } = require('../server/workflow/feed');
+    const { Access } = require('../server/workflow/access');
+    at(0, 23);
+    const feed = new Feed(store, svc, prj, new Access(svc, prj), () => clock);
+    const cutoff = new Date(base); cutoff.setUTCHours(0, 0, 0, 0);
+    for (const u of master.users) {
+      const old = feed.notifications(u).items.filter((x) => x.at < cutoff.toISOString() && x.category !== 'deadline').map((x) => x.id);
+      if (old.length) feed.markRead(u, old);
+    }
+  }
+
   return { store, master, svc, prj };
 }
 

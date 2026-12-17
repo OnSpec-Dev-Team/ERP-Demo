@@ -1,7 +1,7 @@
 # Test guide: BD and Procurement (Stage 1 – Tender)
 
 Two scenarios that together cover every tender case: register, extract, hand over, cost estimation, return to BD, new BOQ revision, deadline change, hold and resume, submit, award, close and re-tender.
-Switch department with **Acting as** (top right). Each department only sees its own work.
+Pick a department on the welcome screen, and switch with **Acting as · switch role** (top right). Each department only sees its own work.
 
 ## Before you start (VS Code terminal, Windows)
 Stop the app if it is running (`Ctrl + C`), then:
@@ -112,7 +112,7 @@ Start from `PRJ-2604` (all packages approved), or finish all packages of your ow
 | D2 | Procurement | PO tab → **Send to Project Control →** with nothing filled. | Refused, listing the missing PO data. |
 | D3 | Procurement | Pick PO type, delivery site, care-of, VAT; type the client contract no. → **Save** → **Send to Project Control →** | With **Project Control**. |
 | D4 | Project Control | Your work → **Approve: send to the CPO →** (note optional). | With the **CPO**. |
-| D5 | CPO | (menu: Projects and Workflow cycle only) Your work → **Reject**: reason *Price too high*, no package ticked. | Refused: tick the package(s). |
+| D5 | CPO | (menu: Dashboard, Projects and Workflow only) Your work → **Reject**: reason *Price too high*, no package ticked. | Refused: tick the package(s). |
 | D6 | CPO | Reject again with *Chemical Dosing* ticked and a comment. | Project back at **RFQ & evaluation**: only Chemical Dosing is with Procurement (Rev 1), with the rejection shown in orange. Pumps and Panels stay approved. |
 | D7 | Procurement → Technical → PM | Lower the dosing price → send → accept TBE → approve. | **Release PO →** shows again for PM. |
 | D8 | Project Manager | **Release PO →** | `Rev 01`: PO data carried over; Rev 00 kept with both decisions. |

@@ -5,14 +5,16 @@ The **server enforces** these rules on every read and action (`server/workflow/a
 
 | Department | Menu | Tenders | Ready for Award | Projects |
 |---|---|---|---|---|
-| **Business Development** | Tenders, Workflow cycle | **All**: tendering, estimation, submission, status (incl. awarded / closed) | No | **No access after the award** (it doesn't even see which project picked its tender up) |
-| **Procurement** | Tenders, Projects, Workflow cycle | **Only while at cost estimation** (works with BD only, no technical approval) | No | **Only after PM releases all packages**; then acknowledges them |
-| **Technical** | Projects, Workflow cycle | **None** (no part in tender to award) | No | Only after PM releases all packages (technical approval comes in Stage 4) |
-| **Project Manager** | Ready for Award, Projects, Workflow cycle | No (only the tender documents carried into its projects) | Yes | **All** |
+| **Business Development** | Tenders, Workflow | **All**: tendering, estimation, submission, status (incl. awarded / closed) | No | **No access after the award** (it doesn't even see which project picked its tender up) |
+| **Procurement** | Tenders, Projects, Workflow | **Only while at cost estimation** (works with BD only, no technical approval) | No | **Only after PM releases all packages**; then acknowledges them |
+| **Technical** | Projects, Workflow | **None** (no part in tender to award) | No | Only after PM releases all packages (technical approval comes in Stage 4) |
+| **Project Manager** | Ready for Award, Projects, Workflow | No (only the tender documents carried into its projects) | Yes | **All** |
 | **Project Control** | Everything | All, read-only | Yes, read-only | All, read-only; **approves every PO** (Stage 6) |
-| **CPO** | Projects, Workflow cycle | No | No | All, read-only; its **only action is approving POs** (after Project Control) |
+| **CPO** | Projects, Workflow | No | No | All, read-only; its **only action is approving POs** (after Project Control) |
 
-- **Workflow cycle** page (map of stages and rules, no records): everyone.
+- **Workflow** page (map of stages and rules, no records): everyone.
+- **Dashboard** and **Notifications**: everyone, each built only from the records the department can see (`server/workflow/feed.js`). A notification reaches a department when the event's `notify` list names it; deadlines (tender deadline near or passed, client answer overdue) are added for the department that holds the record. Read marks and preferences are kept per department in `data/notifications/<DEPT>.json`.
+- **Welcome screen** (`GET /api/overview`): shows each department's waiting count only, no record details.
 - **Tender documents** can be downloaded with the tender, or with a project opened from that tender.
 - Visibility follows the step: e.g. when Procurement completes its estimate (step moves to submission) or returns the tender to BD, the tender leaves Procurement's list.
 - Home page per department: the first menu entry.
