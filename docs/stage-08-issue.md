@@ -1,0 +1,23 @@
+# Stage 8 · PO issue & vendor acknowledgement (agreed, not built yet)
+
+Owner: Procurement. Starts when the project PO revision is **released** (client approved, or client approval not needed).
+
+| Axis | Agreed |
+|---|---|
+| **Needs from previous step** | The released project PO revision (e.g. PO-PRJ-2605-01 Rev 01): lines, vendors, prices, terms, PO data. |
+| **Constraints** | See below. |
+| **Next step** | Each vendor PO moves to **Stage 9 · Handover to the Project Manager** on its own, as soon as it is binding. The project shows how many vendor POs are binding (e.g. 2 / 3). |
+
+## Constraints
+
+1. **One PO per vendor**, generated from the released project PO: only that vendor's items, prices and terms. Nothing re-entered. A vendor supplying two packages gets one PO with both.
+2. **Number:** `PO-<project no.>-<vendor code>-<package codes>`, e.g. `PO-2605-EVG-VLV Rev 00`; two packages: `PO-2605-CCS-CBL+ELP`. Vendor codes: 3 letters, kept in the master list.
+3. **Issue (Procurement, per vendor):** download the vendor PO PDF (its reference on every page), sign / stamp it outside the demo, upload the file sent with the issue date and the date the answer is expected by. The reference in the file is checked (another PO or revision is refused). Vendors can be issued on different days. Overdue after the expected date.
+4. **Vendor acknowledgement (Procurement records, always with the vendor's file and date):**
+   - **Accepted:** the vendor PO is binding.
+   - **Accepted with deviations:** what deviates, from a list (delivery, price, payment, quantity, item / model, incoterm, other) + comment.
+     Item / model deviations go to **Technical** first (accept or not); then the **Project Manager** decides on all deviations.
+     Accepted: binding, the deviations stay recorded on the vendor PO. Not accepted: same as a rejection.
+   - **Rejected:** reason from a list + comment.
+5. **Rejected (or deviations not accepted):** that vendor PO is cancelled; its packages go back to **RFQ** (Procurement → Technical → PM), then a new project PO revision goes through Project Control, the CPO and the client (if needed) again, and only the new vendor's PO is issued. The other vendors' POs stay issued and untouched.
+6. Every vendor PO, file, answer and decision is kept (history and documents).
