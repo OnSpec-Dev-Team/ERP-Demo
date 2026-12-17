@@ -18,7 +18,8 @@ npx playwright install chromium
 | Command | What you get |
 |---|---|
 | `npm run e2e` | All scripts, browser hidden (fast). |
-| `npm run e2e:headed` | All scripts, browser visible. |
+| `npm run e2e:headed` | All scripts, browser visible, in slow motion (600 ms per action). |
+| `npx playwright test e2e/01-tender.spec.js --debug` | One action per click on *Step over*: full control. |
 | `npx playwright test e2e/01-tender.spec.js --headed` | One script, visible. |
 | `npx playwright test --ui` | Step-by-step runner: pick a test, watch each action, see the page before/after. Best for learning. |
 | `npm run e2e:report` | Report of the last run, with screenshots of failures. |

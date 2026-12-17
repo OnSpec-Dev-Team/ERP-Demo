@@ -3,6 +3,8 @@
 const { defineConfig } = require('@playwright/test');
 
 const PORT = 3199;
+// Slow motion: with --headed each browser action waits 600 ms so you can follow it. Hidden runs stay fast.
+const SLOW = process.argv.includes('--headed') ? 600 : 0;
 
 module.exports = defineConfig({
   testDir: 'e2e',
@@ -17,6 +19,7 @@ module.exports = defineConfig({
     viewport: { width: 1400, height: 950 },
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
+    launchOptions: { slowMo: SLOW },
   },
   // Starts a fresh test server (new sample data) before the tests, and stops it after.
   webServer: {
