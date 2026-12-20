@@ -203,13 +203,16 @@
     btn.onclick = async (e) => {
       e.stopPropagation();
       if (!menu.hidden) { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
-      const ov = await api('GET', '/api/overview').catch(() => ({ roles: [] }));
-      const wait = Object.fromEntries(ov.roles.map((r) => [r.id, r.waiting]));
+      const waitTxt = (id) => { const n = (S.roleWait || {})[id]; return n === undefined ? '…' : n ? n + ' waiting' : 'All clear'; };
       menu.innerHTML = '<div class="mh"><b>Switch role</b><span>The demo acts as one person per department.</span></div>' +
-        M().users.map((u) => '<button class="opt" data-u="' + u.id + '"' + (u.id === S.user ? ' style="background:var(--pale2);border-left:3px solid var(--navy)"' : '') + '><span class="ini">' + esc(ini(u.department)) + '</span><span><b>' + esc(u.name) + '</b><small>' + esc(ROLE_INFO[u.department][1]) + '</small></span><span class="wait"' + (wait[u.id] ? '' : ' style="color:var(--teal)"') + '>' + (wait[u.id] ? wait[u.id] + ' waiting' : 'All clear') + '</span><span>' + (u.id === S.user ? '✓' : '') + '</span></button>').join('') +
+        M().users.map((u) => '<button class="opt" data-u="' + u.id + '"' + (u.id === S.user ? ' style="background:var(--pale2);border-left:3px solid var(--navy)"' : '') + '><span class="ini">' + esc(ini(u.department)) + '</span><span><b>' + esc(u.name) + '</b><small>' + esc(ROLE_INFO[u.department][1]) + '</small></span><span class="wait" data-w="' + u.id + '">' + waitTxt(u.id) + '</span><span>' + (u.id === S.user ? '✓' : '') + '</span></button>').join('') +
         '<a class="back" href="#/welcome">Back to the welcome screen <span>→</span></a>';
+      const paint = () => menu.querySelectorAll('[data-w]').forEach((w) => { w.textContent = waitTxt(w.dataset.w); w.style.color = (S.roleWait || {})[w.dataset.w] === 0 ? 'var(--teal)' : ''; });
+      paint();
       menu.hidden = false; btn.setAttribute('aria-expanded', 'true');
       menu.querySelectorAll('[data-u]').forEach((b) => (b.onclick = () => { menu.hidden = true; setUser(b.dataset.u); }));
+      // Counts load in the background: the menu opens at once with the last known counts.
+      api('GET', '/api/overview').then((ov) => { S.roleWait = Object.fromEntries(ov.roles.map((r) => [r.id, r.waiting])); paint(); }).catch(() => {});
     };
     document.onclick = (e) => { if (!menu.hidden && !menu.contains(e.target)) { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); } };
     document.onkeydown = (e) => { if (e.key === 'Escape' && !menu.hidden) { menu.hidden = true; btn.focus(); } };
@@ -339,6 +342,7 @@
     const h0 = location.hash;
     const ov = await api('GET', '/api/overview').catch(() => ({ roles: [], projects: { active: 0, value: 0 }, waiting: 0 }));
     if (location.hash !== h0) return;
+    if (ov.roles.length) S.roleWait = Object.fromEntries(ov.roles.map((r) => [r.id, r.waiting]));
     const live = M().stages.filter((s) => s.status === 'live').length;
     const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     view.innerHTML = '<div class="welcome"><section class="hero">' + heroBg() +

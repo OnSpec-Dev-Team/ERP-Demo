@@ -19,6 +19,16 @@ function readRef(buf) {
   return m ? { number: m[1], rev: Number(m[2]) } : null;
 }
 const TINT = '#eef3f7';
+// OnSpec logo (dark version, for the white page) at the top left of every PO.
+const LOGO = require('path').join(__dirname, '..', '..', 'public', 'brand', 'onspec-dark.png');
+const LOGO_H = 24; const LOGO_W = Math.round(LOGO_H * 628 / 120);
+function brandHeader(doc) {
+  doc.image(LOGO, 36, 38, { height: LOGO_H });
+  const x = 36 + LOGO_W + 14;
+  doc.moveTo(x - 7, 36).lineTo(x - 7, 66).lineWidth(0.8).strokeColor('#b8c4d2').stroke();
+  doc.font('Helvetica-Bold').fontSize(18).fillColor(ACCENT).text('PURCHASE ORDER', x, 36, { lineBreak: false });
+  doc.font('Helvetica').fontSize(9).fillColor('black').text('Procurement (demo)', x, 56, { lineBreak: false });
+}
 
 // Layout helpers shared by the project PO and the vendor PO.
 function kit(doc, W) {
@@ -74,8 +84,7 @@ function render(p, po, rev, m, rfq) {
   const { ensure, heading2, heading, table } = kit(doc, W);
 
   // Header
-  doc.font('Helvetica-Bold').fontSize(18).fillColor(ACCENT).text('PURCHASE ORDER', 36, 36);
-  doc.font('Helvetica').fontSize(9).fillColor('black').text('EPC Contractor (demo) · Procurement', 36);
+  brandHeader(doc);
   doc.font('Helvetica-Bold').fontSize(13).text(po.number + '  Rev ' + pad(r.rev), 36, 36, { width: W, align: 'right' });
   doc.font('Helvetica').fontSize(9).text('Status: ' + ({ proc: 'Draft (Procurement)', pc: 'Project Control approval', cpo: 'CPO approval', approved: 'Internally approved', client: 'Sent to the client', released: 'Approved', rejected: 'Rejected (superseded)' }[r.status] || r.status), 36, 54, { width: W, align: 'right' });
   doc.moveTo(36, 72).lineTo(36 + W, 72).lineWidth(1.2).strokeColor(ACCENT).stroke();
@@ -174,8 +183,7 @@ function renderVendor(p, x, m) {
   const done = new Promise((res) => doc.on('end', () => res(Buffer.concat(chunks))));
   const { ensure, heading2, heading, table } = kit(doc, W);
 
-  doc.font('Helvetica-Bold').fontSize(18).fillColor(ACCENT).text('PURCHASE ORDER', 36, 36);
-  doc.font('Helvetica').fontSize(9).fillColor('black').text('EPC Contractor (demo) · Procurement', 36);
+  brandHeader(doc);
   doc.font('Helvetica-Bold').fontSize(13).text(REF, 36, 36, { width: W, align: 'right' });
   doc.font('Helvetica').fontSize(9).text('To: ' + company(x.vendor_id), 36, 54, { width: W, align: 'right' });
   doc.moveTo(36, 72).lineTo(36 + W, 72).lineWidth(1.2).strokeColor(ACCENT).stroke();
