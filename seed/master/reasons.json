@@ -184,5 +184,27 @@
       "code": "OTHER",
       "label": "Other (see note)"
     }
+  ],
+  "vendor_reject": [
+    {
+      "code": "PRICE",
+      "label": "Price no longer valid / offer expired"
+    },
+    {
+      "code": "DELIVERY",
+      "label": "Cannot meet the delivery time"
+    },
+    {
+      "code": "CAPACITY",
+      "label": "No capacity / out of stock"
+    },
+    {
+      "code": "TERMS",
+      "label": "Does not accept the PO terms (payment, guarantees)"
+    },
+    {
+      "code": "OTHER",
+      "label": "Other (see comment)"
+    }
   ]
 }

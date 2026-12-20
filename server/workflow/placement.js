@@ -30,12 +30,14 @@ function tenderPlacement(t, est) {
 // p = project.json, pk = packages.json (or null)
 // rfqActors: departments with an RFQ waiting on them (Stage 4), from rfq.js
 // poActors: who has the PO now (Stage 5/6), from po.js
-function projectPlacement(p, pk, rfqActors = [], poActors = []) {
+// vpoActors: who must act on a vendor PO (Stage 8), from vendor-po.js; vendor POs run alongside the steps
+function projectPlacement(p, pk, rfqActors = [], poActors = [], vpoActors = []) {
   const visible = [...ALWAYS_PRJ];
   if (pk && pk.release_no > 0) visible.push('PROC', 'TECH');
   let action = [];
   if (p.status === 'active') {
-    action = { packaging: ['PM'], procurement_ack: ['PROC'], rfq: rfqActors, ready_for_po: ['PM'], po: poActors, client_approval: poActors, ready_for_issue: [] }[p.step] || [];
+    action = { packaging: ['PM'], procurement_ack: ['PROC'], rfq: rfqActors, ready_for_po: ['PM'], po: poActors, client_approval: poActors, ready_for_issue: [], handover: [] }[p.step] || [];
+    action = [...new Set([...action, ...vpoActors])];
   } else if (p.status === 'on_hold') {
     action = ['PM'];
   }

@@ -1,4 +1,4 @@
-# Stage 8 · PO issue & vendor acknowledgement (agreed, not built yet)
+# Stage 8 · PO issue & vendor acknowledgement
 
 Owner: Procurement. Starts when the project PO revision is **released** (client approved, or client approval not needed).
 
@@ -21,3 +21,14 @@ Owner: Procurement. Starts when the project PO revision is **released** (client 
    - **Rejected:** reason from a list + comment.
 5. **Rejected (or deviations not accepted):** that vendor PO is cancelled; its packages go back to **RFQ** (Procurement → Technical → PM), then a new project PO revision goes through Project Control, the CPO and the client (if needed) again, and only the new vendor's PO is issued. The other vendors' POs stay issued and untouched.
 6. Every vendor PO, file, answer and decision is kept (history and documents).
+7. Decided while building:
+   - Technical gives its view on item / model deviations; the Project Manager always decides. To accept an item Technical did not accept, a comment is mandatory.
+   - The same vendor and packages again (after a rejection): same number, next revision (`PO-2608-CCS-ELP+CBL Rev 01`). A new vendor: a new number, marked *replaces* the cancelled one.
+   - A project PO revision still in approval when a vendor PO is cancelled is **withdrawn**: the next revision covers every package sent back.
+   - Packages already on a live vendor PO cannot be ticked in a later Project Control / CPO / client rejection.
+   - Vendor codes: `code` in `master/companies.json` (FRP, SLP, EVG, CCS, VPS, PIL, CMS, BRC, AQP, CDS).
+
+## Where in the code
+- Rules: `server/workflow/vendor-po.js` (tests: `test/vendor-po.test.js`); vendor PO PDF: `server/workflow/po-pdf.js`.
+- Screen: project → **Vendor POs** tab (`vendorPoTab` in `public/app.js`).
+- Data: `projects/<PRJ>/vendor-pos.json` (`docs/data-model.md`). Test steps: `docs/test-guide.md`, Scenario F.

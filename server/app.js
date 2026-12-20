@@ -162,6 +162,11 @@ function createApp(opts = {}) {
     client_not_needed: (u, id, d) => projects.clientNotNeeded(u, id, d),
     send_to_client: (u, id, d, f) => projects.sendToClient(u, id, d, f),
     client_answer: (u, id, d, f) => projects.clientAnswer(u, id, d, f),
+    // Stage 8: vendor POs
+    issue_vendor_po: (u, id, d, f) => projects.issueVendorPo(u, id, d, f),
+    vendor_ack: (u, id, d, f) => projects.vendorAck(u, id, d, f),
+    vendor_tech: (u, id, d) => projects.vendorTech(u, id, d),
+    vendor_pm: (u, id, d) => projects.vendorPm(u, id, d),
   };
   app.post('/api/projects/:id/actions/:action', upload.single('file'), wrap(async (req, res) => {
     const fn = PROJECT_ACTIONS[req.params.action];
@@ -177,6 +182,12 @@ function createApp(opts = {}) {
     const buf = await projects.poPdf(req.params.id, rev);
     const r = rev === null ? po.revisions[po.revisions.length - 1].rev : rev;
     res.set('Content-Type', 'application/pdf').set('Content-Disposition', 'inline; filename="' + po.number + '_Rev_' + String(r).padStart(2, '0') + '.pdf"').send(buf);
+  }));
+  // Vendor PO as a PDF (Stage 8): ?number=PO-2605-EVG-VLV&rev=0
+  app.get('/api/projects/:id/vendor-po.pdf', wrap(async (req, res) => {
+    access.checkProject(master.user(req.get('X-User-Id') || req.query.as), req.params.id);
+    const buf = await projects.vendorPoPdf(req.params.id, String(req.query.number || ''), Number(req.query.rev || 0));
+    res.set('Content-Type', 'application/pdf').set('Content-Disposition', 'inline; filename="' + String(req.query.number).replace(/[^A-Z0-9+-]/gi, '') + '_Rev_' + String(Number(req.query.rev || 0)).padStart(2, '0') + '.pdf"').send(buf);
   }));
   // Project documents (vendor offers, TBE files). Plain links carry ?as=<user id>.
   app.get('/api/projects/:id/documents/:docId', wrap((req, res) => {

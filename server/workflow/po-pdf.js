@@ -15,26 +15,13 @@ const poRef = (number, rev) => number + ' Rev ' + pad(rev);
 const fileRef = (number, rev) => MARK + number + '/R' + pad(rev);
 // Returns { found: 'PO-…/R00' | null } from a PDF buffer.
 function readRef(buf) {
-  const m = Buffer.from(buf).toString('latin1').match(/ERP-DEMO-PO-REF:(PO-[A-Z0-9-]+)\/R(\d+)/);
+  const m = Buffer.from(buf).toString('latin1').match(/ERP-DEMO-PO-REF:(PO-[A-Z0-9+-]+)\/R(\d+)/);
   return m ? { number: m[1], rev: Number(m[2]) } : null;
 }
 const TINT = '#eef3f7';
 
-// Render po.json revision `rev` (null = current) of project p. `m` = master data.
-function render(p, po, rev, m, rfq) {
-  const r = rev === null || rev === undefined ? po.revisions[po.revisions.length - 1] : po.revisions.find((x) => x.rev === Number(rev));
-  if (!r) return null;
-  const label = (list, code) => ((m.lists[list] || []).find((x) => x.code === code) || { label: code || '–' }).label;
-  const reason = (code) => (m.reasons.po_reject.find((x) => x.code === code) || { label: code }).label;
-  const company = (id) => m.companyName(id);
-  const user = (id) => (m.users.find((u) => u.id === id) || { name: id }).name;
-  const REF = poRef(po.number, r.rev);
-  const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36, bufferPages: true, info: { Title: REF, Subject: 'Purchase order ' + REF + ' · ' + p.id, Keywords: fileRef(po.number, r.rev), Author: 'ERP Demo (fake data)' } });
-  const W = doc.page.width - 72;
-  const chunks = [];
-  doc.on('data', (c) => chunks.push(c));
-  const done = new Promise((res) => doc.on('end', () => res(Buffer.concat(chunks))));
-
+// Layout helpers shared by the project PO and the vendor PO.
+function kit(doc, W) {
   const bottom = () => doc.page.height - 50;
   const ensure = (h) => { if (doc.y + h > bottom()) doc.addPage(); };
   const heading2 = (rows) => { for (const [k, v] of rows) { ensure(14); const y = doc.y; doc.font('Helvetica-Bold').fontSize(8.5).fillColor('black').text(k, 36, y, { width: 110 }); doc.font('Helvetica').fontSize(8.5).text(v, 146, y, { width: W - 110 }); doc.y = Math.max(doc.y, y + 12) + 2; } };
@@ -66,6 +53,25 @@ function render(p, po, rev, m, rfq) {
     drawRow(cols.map((c) => c.h), true);
     rows.forEach((row) => drawRow(row.cells || row, false, row.style || {}));
   }
+  return { bottom, ensure, heading2, heading, table };
+}
+
+// Render po.json revision `rev` (null = current) of project p. `m` = master data.
+function render(p, po, rev, m, rfq) {
+  const r = rev === null || rev === undefined ? po.revisions[po.revisions.length - 1] : po.revisions.find((x) => x.rev === Number(rev));
+  if (!r) return null;
+  const label = (list, code) => ((m.lists[list] || []).find((x) => x.code === code) || { label: code || '–' }).label;
+  const reason = (code) => (m.reasons.po_reject.find((x) => x.code === code) || { label: code }).label;
+  const company = (id) => m.companyName(id);
+  const user = (id) => (m.users.find((u) => u.id === id) || { name: id }).name;
+  const REF = poRef(po.number, r.rev);
+  const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36, bufferPages: true, info: { Title: REF, Subject: 'Purchase order ' + REF + ' · ' + p.id, Keywords: fileRef(po.number, r.rev), Author: 'ERP Demo (fake data)' } });
+  const W = doc.page.width - 72;
+  const chunks = [];
+  doc.on('data', (c) => chunks.push(c));
+  const done = new Promise((res) => doc.on('end', () => res(Buffer.concat(chunks))));
+
+  const { ensure, heading2, heading, table } = kit(doc, W);
 
   // Header
   doc.font('Helvetica-Bold').fontSize(18).fillColor(ACCENT).text('PURCHASE ORDER', 36, 36);
@@ -156,7 +162,73 @@ function render(p, po, rev, m, rfq) {
   return done;
 }
 
+// The vendor PO (Stage 8): one vendor's items, prices and terms from the released project PO.
+function renderVendor(p, x, m) {
+  const label = (list, code) => ((m.lists[list] || []).find((y) => y.code === code) || { label: code || '–' }).label;
+  const company = (id) => m.companyName(id);
+  const REF = poRef(x.number, x.rev);
+  const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36, bufferPages: true, info: { Title: REF, Subject: 'Purchase order ' + REF + ' · ' + p.id, Keywords: fileRef(x.number, x.rev), Author: 'ERP Demo (fake data)' } });
+  const W = doc.page.width - 72;
+  const chunks = [];
+  doc.on('data', (c) => chunks.push(c));
+  const done = new Promise((res) => doc.on('end', () => res(Buffer.concat(chunks))));
+  const { ensure, heading2, heading, table } = kit(doc, W);
+
+  doc.font('Helvetica-Bold').fontSize(18).fillColor(ACCENT).text('PURCHASE ORDER', 36, 36);
+  doc.font('Helvetica').fontSize(9).fillColor('black').text('EPC Contractor (demo) · Procurement', 36);
+  doc.font('Helvetica-Bold').fontSize(13).text(REF, 36, 36, { width: W, align: 'right' });
+  doc.font('Helvetica').fontSize(9).text('To: ' + company(x.vendor_id), 36, 54, { width: W, align: 'right' });
+  doc.moveTo(36, 72).lineTo(36 + W, 72).lineWidth(1.2).strokeColor(ACCENT).stroke();
+  doc.y = 80;
+  const F = x.fields || {};
+  heading2([
+    ['Vendor', company(x.vendor_id)],
+    ['Project', p.id + ' · ' + p.name + ' (client: ' + company(p.client_id) + ')'],
+    ['Packages', x.packages.map((c) => x.source[c].name + ' (' + p.id + '-' + c + ', CBE Rev ' + x.source[c].cbe_rev + ')').join(', ')],
+    ['From project PO', poRef(x.from_po.number, x.from_po.rev)],
+    ['PO type / VAT', label('po_types', F.type) + ' · ' + label('vat', F.vat)],
+    ['Deliver to', label('delivery_sites', F.site) + ', care of ' + label('care_of', F.care_of)],
+  ].concat(x.replaces && x.replaces.length ? [['Replaces', x.replaces.join(', ') + ' (cancelled)']] : []));
+
+  heading('Items');
+  const rows = x.lines.map((l) => {
+    const o = l.offered;
+    const desc = l.description + (o && o.as === 'alternative' ? '\nAlternative offered: ' + o.description : '') + (o && o.make_model ? '\nMake / model: ' + o.make_model : '');
+    return [l.item_no, desc, String(l.qty) + ' ' + l.unit, money(l.unit_price), l.currency, money(l.total)];
+  });
+  for (const [c, t] of Object.entries(x.totals)) rows.push({ cells: ['', 'Total ' + c, '', '', c, money(t)], style: { bold: true } });
+  table([{ h: 'Item', w: 50 }, { h: 'Description', w: 400 }, { h: 'Qty', w: 80, align: 'right' }, { h: 'Unit price', w: 90, align: 'right' }, { h: 'Currency', w: 60 }, { h: 'Total', w: W - 680, align: 'right' }], rows);
+
+  heading('Terms (as offered and approved)');
+  table([{ h: 'Package', w: 110 }, { h: 'Offer', w: 110 }, { h: 'Delivery', w: 150 }, { h: 'Payment terms', w: 220 }, { h: 'Incoterm', w: 60 }, { h: 'Origin', w: W - 650 }],
+    x.terms.map((v) => [x.source[v.package].name, (v.offer_ref || '') + '\n' + (v.offer_date || ''), deliveryText(v.delivery), paymentText(v.payment_terms), v.incoterm || '', v.origin || '']));
+
+  ensure(90);
+  doc.moveDown(1.2).font('Helvetica-Bold').fontSize(9).fillColor('black').text('Please sign, stamp and return this PO as your acknowledgement. State any deviation in writing.', 36);
+  const y = doc.y + 30;
+  doc.font('Helvetica').fontSize(8.5).text('For the EPC Contractor: ____________________', 36, y).text('Vendor acknowledgement: ____________________   Date: __________', 36 + W / 2, y);
+  doc.moveDown(2).font('Helvetica-Oblique').fontSize(8).fillColor('#555555').text('Simulation document: all names, references and figures are fake and used only to test the ERP demo.', 36, doc.y, { width: W });
+  const range = doc.bufferedPageRange();
+  for (let i = 0; i < range.count; i++) {
+    doc.switchToPage(range.start + i);
+    const fy = doc.page.height - 30;
+    doc.page.margins.bottom = 0;
+    doc.font('Helvetica').fontSize(7.5).fillColor('#555555')
+      .text(REF + '  ·  ' + company(x.vendor_id) + '  ·  ' + fileRef(x.number, x.rev), 36, fy, { width: W - 80, lineBreak: false })
+      .text('Page ' + (i + 1) + ' of ' + range.count, 36, fy, { width: W, align: 'right', lineBreak: false });
+  }
+  doc.end();
+  return done;
+}
+
 const methods = {
+  async vendorPoPdf(id, number, rev) {
+    const p = this.load(id);
+    const f = this.vpoFile(id);
+    const x = f && f.pos.find((y) => y.number === number && y.rev === Number(rev));
+    if (!x) throw new (require('./errors').NotFoundError)('Vendor PO ' + number + ' Rev ' + rev + ' not found.');
+    return renderVendor(p, x, this.master);
+  },
   // PDF of a PO revision (null = current). Resolves to a Buffer.
   async poPdf(id, rev) {
     const p = this.load(id);

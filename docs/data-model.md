@@ -248,5 +248,25 @@ Created when PM opens the project.
 - Lists: `master/lists.json` → `po_types`, `delivery_sites`, `care_of`, `vat`; reasons: `master/reasons.json` → `po_reject` (each with its `route`).
 - `project.json` steps: `ready_for_po` (PM releases) → `po` (Procurement / Project Control / CPO, see the current revision's `status`) → `client_approval` (status `approved`: PM decides; `client`: with the client) → `ready_for_issue` (status `released`, Stage 8).
 - `client` (Stage 7): `null` until the PM decides. Not needed: `{ needed: false, reason_code, note, by, at }` (reasons `client_not_needed`). Sent: as above; `doc_id` is the PO PDF the PM uploaded as sent (document type `po_pdf`, with `po_rev`; its embedded reference `ERP-DEMO-PO-REF:PO-…/Rnn` is checked: another revision is refused, none found → `ref_check: not_found`); `answer.doc_id` is the client's file (type `client_answer`). A client rejection uses the same `po_reject` reasons and routes; `CLIENT_VENDOR_LIST` has `client_only: true`.
-- An RFQ revision reopened by a PO rejection carries `reopen: { by, po, po_rev, reason_code, comment, at }` (`by`: `PC`, `CPO` or `CLIENT`).
+- An RFQ revision reopened by a PO rejection carries `reopen: { by, po, po_rev, reason_code, comment, at }` (`by`: `PC`, `CPO` or `CLIENT`). Reopened by a vendor PO: `reopen: { by: "VENDOR", vendor_po, vendor_id, why, reason_code, comment, at }`.
+- A project PO revision still in progress when a vendor PO is cancelled gets `status: "withdrawn"` and `withdrawn: { by_vendor_po, at }`.
+
+## Stage 8: `projects/<PRJ>/vendor-pos.json`
+```json
+{ "schema": 1, "project_id": "PRJ-2608",
+  "pos": [ { "number": "PO-2608-CCS-ELP+CBL", "rev": 0, "vendor_id": "CMP-0104", "packages": ["ELP", "CBL"],
+    "status": "to_issue | issued | tech | pm | binding | cancelled",
+    "from_po": { "number": "PO-PRJ-2608-01", "rev": 0 }, "created_at": "…", "created_by": "PM",
+    "lines": [ "…the vendor's lines, copied from the released PO revision…" ], "terms": [ "…its vendor terms per package…" ],
+    "fields": { "type": "po", "…": "PO data" }, "totals": { "USD": 97696 }, "cost": 97696, "source": { "ELP": { "name": "…", "cbe_rev": 0 } },
+    "replaces": ["PO-2608-EVG-VLV Rev 00"], "replaced_by": ["…"],
+    "issue": { "date": "2026-12-14", "expected_by": "2026-12-19", "note": "", "doc_id": "PDOC-0007", "ref_check": "matched | not_found", "by": "PROC", "at": "…" },
+    "ack": { "result": "accepted | deviations | rejected", "date": "…", "comment": "", "doc_id": "…", "deviations": ["item", "delivery"], "reason_code": "CAPACITY", "by": "PROC", "at": "…" },
+    "tech": { "result": "accepted | not_accepted", "comment": "", "by": "TECH", "at": "…" },
+    "pm":   { "result": "accepted | not_accepted", "comment": "", "by": "PM", "at": "…" },
+    "cancel": { "why": "rejected | deviations_not_accepted", "reason_code": "…", "comment": "…", "by": "…", "at": "…" } } ] }
+```
+- Made when a project PO revision is released, one per vendor, only for items not already on a live (not cancelled) vendor PO. Number `PO-<project no.>-<vendor code>-<packages>`; the same number again gets the next `rev`. Vendor codes: `code` in `master/companies.json`.
+- Documents: `vendor_po` (the signed PDF sent; its embedded reference is checked) and `vendor_ack` (the vendor's answer). Reasons: `master/reasons.json` → `vendor_reject`.
+- `project.json` steps: `ready_for_issue` (vendor POs in progress) → `handover` (all binding). A cancelled vendor PO sends the project back to `rfq`; vendor POs still open keep their own actions at any step.
 

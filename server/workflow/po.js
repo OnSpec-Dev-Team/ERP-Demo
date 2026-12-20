@@ -14,7 +14,7 @@
 
 const { RuleError, ForbiddenError } = require('./errors');
 
-const PO_STATUS = { proc: 'Procurement: complete the PO', pc: 'Project Control approval', cpo: 'CPO approval', approved: 'Approved: client approval to decide', client: 'With the client', released: 'Ready for PO issue (Stage 8)', rejected: 'Rejected' };
+const PO_STATUS = { proc: 'Procurement: complete the PO', pc: 'Project Control approval', cpo: 'CPO approval', approved: 'Approved: client approval to decide', client: 'With the client', released: 'Released: vendor POs (Stage 8)', rejected: 'Rejected', withdrawn: 'Withdrawn: a vendor rejected its PO' };
 const PO_WHO = { proc: 'PROC', pc: 'PC', cpo: 'CPO', approved: 'PM', client: 'PM' };
 const FIELDS = ['type', 'site', 'care_of', 'client_contract_no', 'vat'];
 const blank = (s) => s === undefined || s === null || String(s).trim() === '';
@@ -178,6 +178,8 @@ const methods = {
       const codes = [...new Set(input.packages || [])];
       if (!codes.length) throw new RuleError('Tick the package(s) the rejection is about: only those go back to Procurement, Technical and the Project Manager.');
       for (const c of codes) if (!cur.source[c]) throw new RuleError('Package ' + c + ' is not in ' + label + '.');
+      const locked = this.lockedPackages(id);
+      for (const c of codes) if (locked.has(c)) throw new RuleError(cur.source[c].name + ' is already on vendor PO ' + this.vpoLabel(locked.get(c)) + ': it cannot go back to RFQ from here.');
       d.packages = codes;
       set(d); cur.status = 'rejected';
       const r = this.rfqFile(id);
@@ -221,8 +223,9 @@ const methods = {
     cur.status = 'released';
     this.writePo(p.id, po);
     p.step = 'ready_for_issue'; p.stage = 'issue';
-    this.save(p);
     this.log(p.id, user, 'po_ready_for_issue', { po: po.number, rev: cur.rev, how, from: 'client_approval', to: 'ready_for_issue', notify: ['PROC'] });
+    this.createVendorPos(user, p, po, cur);
+    this.save(p);
   },
 
   // Client approval not needed for this PO: reason from the list.
