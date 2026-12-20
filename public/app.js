@@ -1482,7 +1482,8 @@
         try { await pact('save_cbe', collect()); } catch (e) { return toast(e.message, true); }
         confirmRun('Send Rev ' + q.rev + ' to Technical?', '<b>' + esc(q.name) + '</b>: ' + used.length + ' vendor(s), CBE cost <b>' + money(totals.cost, p.currency) + '</b> (estimate ' + money(totals.est_cost) + '). Technical reviews it (TBE), then Project Manager approves.', () => pact('submit_cbe', { code: q.code }), 'Rev ' + q.rev + ' sent to Technical.');
       };
-      el.querySelectorAll('[data-dl] [name=dfrom]').forEach((x) => (x.onchange = () => save('Saved.')));
+      // "Ex stock" needs no quantity: grey the fields out here. No save and no redraw, so nothing typed meanwhile is lost.
+      el.querySelectorAll('[data-dl] [name=dfrom]').forEach((x) => (x.onchange = () => { const ex = x.value === 'ex_stock'; x.closest('[data-dl]').querySelectorAll('[name=dqty],[name=dunit]').forEach((i) => { i.disabled = ex; if (ex && i.name === 'dqty') i.value = ''; }); }));
       el.querySelectorAll('[data-offer]').forEach((b) => (b.onclick = async () => {
         try { await pact('save_cbe', collect()); } catch (e) { return toast(e.message, true); }
         const lid = b.dataset.offer; const l = byLine.get(lid); const o = (data.items[lid] || {}).offered || {};
