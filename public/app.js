@@ -193,7 +193,7 @@
     if (!S.user) { top.innerHTML = ''; top.hidden = true; return; }
     top.hidden = false;
     const nav = ['dashboard'].concat(S.pages).map((k) => { const n = (S.waiting || {})[k]; return '<a href="' + PAGES[k][0] + '"' + (k === active ? ' class="on" aria-current="page"' : '') + '>' + PAGES[k][1] + (n ? '<span class="nb">' + n + '</span>' : '') + '</a>'; }).join('');
-    top.innerHTML = '<div class="tb"><a class="brand" href="#/dashboard"><span class="logo">' + ICON.logo + 'OnSpec</span><span class="sep"></span><span class="app">EPC ERP</span></a>' +
+    top.innerHTML = '<div class="tb"><a class="brand" href="#/dashboard"><span class="logo"><img src="/brand/onspec-light.png" alt="OnSpec"></span><span class="sep"></span><span class="app">EPC ERP</span></a>' +
       '<nav class="tnav" aria-label="Main">' + nav + '</nav><div class="tright">' +
       '<a class="tic" href="#/notifications" title="Notifications" aria-label="Notifications, ' + (S.unread || 0) + ' unread">' + ICON.bell + (S.unread ? '<span class="nb">' + S.unread + '</span>' : '') + '</a>' +
       '<span class="avatar" aria-hidden="true">' + esc(ini(me().department)) + '</span>' +
@@ -342,8 +342,8 @@
     const live = M().stages.filter((s) => s.status === 'live').length;
     const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     view.innerHTML = '<div class="welcome"><section class="hero">' + heroBg() +
-      '<div><div class="brand" style="color:#fff"><span class="logo">' + ICON.logo + 'OnSpec</span><span class="sep"></span><span class="app">EPC ERP · Workflow simulation</span></div>' +
-      '<div class="flow">TENDER → AWARD → PACKAGE → RFQ → PO → APPROVALS → CLIENT → ISSUE</div>' +
+      '<div class="brand" style="color:#fff"><span class="logo"><img src="/brand/onspec-light.png" alt="OnSpec"></span><span class="sep"></span><span class="app">EPC ERP · Workflow simulation</span></div>' +
+      '<div class="mid"><div class="flow">TENDER → AWARD → PACKAGE → RFQ → PO → APPROVALS → CLIENT → ISSUE</div>' +
       '<h1>Engineered to specification. Delivered on schedule.</h1><p>One workflow from tender to payment. Every department sees only its own work, and every decision is kept.</p></div>' +
       statsDl([['Workflow stages', M().stages.length + '', live + ' live'], ['Active projects', ov.projects.active + '', mUSD(ov.projects.value) + ' M ' + esc(ov.projects.currency || 'USD')], ['Waiting today', ov.waiting + '', 'across all roles']]) + '</section>' +
       '<section class="pick"><span class="caps muted">' + esc(date) + '</span><h1>Welcome back</h1><p class="muted" style="margin:0;font-size:17px">Choose the department you act as. You can switch at any time from the top bar.</p>' +
