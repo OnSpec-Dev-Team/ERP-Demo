@@ -144,7 +144,7 @@ function render(p, po, rev, m, rfq) {
     ['Project Control', dec(r.pc)],
     ['CPO', dec(r.cpo)],
   ].concat(r.client ? [['Client', !r.client.needed ? 'Not needed: ' + ((m.reasons.client_not_needed || []).find((x) => x.code === r.client.reason_code) || { label: r.client.reason_code }).label
-    : 'Sent ' + r.client.sent_date + (r.client.doc_id ? ' (' + r.client.doc_id + ')' : '') + ', answer expected by ' + r.client.expected_by + (r.client.answer ? '\n' + r.client.answer.result + ' · ' + r.client.answer.date + ' (' + r.client.answer.doc_id + ')' + (r.client.answer.reason_code ? ' · ' + reason(r.client.answer.reason_code) : '') + (r.client.answer.comment ? ': ' + r.client.answer.comment : '') : '')]] : []));
+    : 'Sent ' + r.client.sent_date + (r.client.doc_id ? ' (' + r.client.doc_id + ')' : '') + ', answer expected by ' + r.client.expected_by + (r.client.answer ? '\n' + r.client.answer.result + ' · ' + r.client.answer.date + (r.client.answer.doc_id ? ' (' + r.client.answer.doc_id + ')' : '') + (r.client.answer.reason_code ? ' · ' + reason(r.client.answer.reason_code) : '') + (r.client.answer.comment ? ': ' + r.client.answer.comment : '') : '')]] : []));
 
   ensure(30);
   doc.moveDown(1).font('Helvetica-Oblique').fontSize(8).fillColor('#555555')

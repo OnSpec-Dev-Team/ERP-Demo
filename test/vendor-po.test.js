@@ -202,3 +202,17 @@ test('Same vendor and packages again: same number, next revision; a project PO i
   assert.deepEqual(vpos(c, id).map((x) => x.label + ' ' + x.status), [FRP + ' Rev 00 cancelled', VPS + ' Rev 00 cancelled', FRP + ' Rev 01 to_issue', VPS + ' Rev 01 to_issue']);
   assert.equal(c.projects.poView(c.projects.load(id)).current.rev, 2);
 });
+
+test('The vendor\'s file is required when it accepts (with or without deviations), optional when it rejects', async () => {
+  const c = setup();
+  const { id, no } = await released(c);
+  const FRP = 'PO-' + no + '-FRP-GRP';
+  const VPS = 'PO-' + no + '-VPS-ELP+CBL';
+  await issue(c, id, FRP);
+  await issue(c, id, VPS);
+  await assert.rejects(c.projects.vendorAck(c.PROC, id, { number: VPS, rev: 0, result: 'deviations', deviations: ['delivery'], comment: 'x', date: '2026-12-01' }, null), /required when the vendor accepts/);
+  await c.projects.vendorAck(c.PROC, id, { number: FRP, rev: 0, result: 'rejected', reason_code: 'PRICE', comment: 'Rejected by phone', date: '2026-12-01' }, null);
+  const f = find(c, id, FRP + ' Rev 00');
+  assert.equal(f.status, 'cancelled');
+  assert.equal(f.ack.doc_id, null);
+});

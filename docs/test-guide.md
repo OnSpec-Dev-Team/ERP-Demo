@@ -71,7 +71,8 @@ Send your comments outside the app (as agreed).
 
 # Stage 4: RFQ & evaluation (after the award)
 
-Starts from an awarded tender. Vendors are dealt with **outside the demo**: you only type in the result.
+Starts from an awarded tender. Fake vendor answers to upload: `test-data/vendor-answers/` (5 letters, accepted or with deviations; each ends with the values to enter).
+Vendors are dealt with **outside the demo**: you only type in the result.
 
 ## Scenario C: award → package → RFQ → approved
 
@@ -154,7 +155,7 @@ Other paths: **Client approval not needed** (reason from the list) goes straight
 
 # Stage 8: PO issue & vendor acknowledgement
 
-Vendors are dealt with **outside the demo**: you download the PO PDF, and type in the vendor's answer with its file. `npm run seed` brings every sample back, so you can repeat each scenario.
+Vendors are dealt with **outside the demo**: you download the PO PDF, and type in the vendor's answer (its file is required unless the vendor rejects). `npm run seed` brings every sample back, so you can repeat each scenario.
 
 ## Scenario F: issue → accepted / deviations / rejected (`PRJ-2607`, then `PRJ-2608`)
 

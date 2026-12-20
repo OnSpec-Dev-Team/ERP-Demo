@@ -13,7 +13,7 @@ Owner: Procurement. Starts when the project PO revision is **released** (client 
 1. **One PO per vendor**, generated from the released project PO: only that vendor's items, prices and terms. Nothing re-entered. A vendor supplying two packages gets one PO with both.
 2. **Number:** `PO-<project no.>-<vendor code>-<package codes>`, e.g. `PO-2605-EVG-VLV Rev 00`; two packages: `PO-2605-CCS-CBL+ELP`. Vendor codes: 3 letters, kept in the master list.
 3. **Issue (Procurement, per vendor):** download the vendor PO PDF (its reference on every page), sign / stamp it outside the demo, upload the file sent with the issue date and the date the answer is expected by. The reference in the file is checked (another PO or revision is refused). Vendors can be issued on different days. Overdue after the expected date.
-4. **Vendor acknowledgement (Procurement records, always with the vendor's file and date):**
+4. **Vendor acknowledgement (Procurement records it with the date; the vendor's file is required when it accepts, with or without deviations, and optional when it rejects):**
    - **Accepted:** the vendor PO is binding.
    - **Accepted with deviations:** what deviates, from a list (delivery, price, payment, quantity, item / model, incoterm, other) + comment.
      Item / model deviations go to **Technical** first (accept or not); then the **Project Manager** decides on all deviations.

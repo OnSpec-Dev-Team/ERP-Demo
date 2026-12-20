@@ -8,7 +8,7 @@ CPO approves PO Rev n  →  Project Manager decides:
    ├─ Not needed (reason from the list)                                   →  Ready for PO issue (Stage 8)
    └─ Send to the client: download the PO PDF, send it, upload it here
       (sent date + answer expected by; the PDF's reference is checked)    →  With the client
-          └─ PM records the client's answer (date + client's file):
+          └─ PM records the client's answer (date; client's file required unless rejected):
                ├─ Approved / Approved with comments                       →  Ready for PO issue (Stage 8)
                └─ Rejected (reason + comment), routed like PC / CPO:
                     ├─ package / item reason → ticked packages back to RFQ → PM releases Rev n+1
@@ -28,7 +28,7 @@ CPO approves PO Rev n  →  Project Manager decides:
 | Step (who) | Needs from previous step | Constraints | Next |
 |---|---|---|---|
 | **Decide** (Project Manager) | PO revision approved by Project Control and the CPO (`status: approved`, project step `client_approval`). | Project Manager only; project active. Not needed → reason from `client_not_needed` (+ optional note). Send → **upload the PO PDF sent** (reference checked) + sent date + answer expected by (+ optional note). | Not needed → **Ready for PO issue**. Sent → **With the client**. |
-| **Record the client's answer** (Project Manager) | PO revision with the client. | Answer date + the client's file required. *Approved with comments* and *Rejected* need a comment. *Rejected* needs a reason from `po_reject` (incl. the client-only reason) and, for package / item reasons, the ticked packages. | Approved (with or without comments) → **Ready for PO issue**. Rejected → RFQ or Procurement, as below. |
+| **Record the client's answer** (Project Manager) | PO revision with the client. | Answer date required; the client's file is required unless the answer is *Rejected*. *Approved with comments* and *Rejected* need a comment. *Rejected* needs a reason from `po_reject` (incl. the client-only reason) and, for package / item reasons, the ticked packages. | Approved (with or without comments) → **Ready for PO issue**. Rejected → RFQ or Procurement, as below. |
 
 ## Client rejection routes
 Same list and routes as Project Control / CPO ([stage-05-po.md](stage-05-po.md)), plus one reason only the client can give:

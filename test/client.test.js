@@ -103,7 +103,8 @@ test('Client rejection: vendor not on the client list → ticked packages back t
   await send(c, id, { sent_date: '2026-11-30', expected_by: '2026-12-07' });
   await assert.rejects(c.projects.poDecision(c.PC, id, { result: 'rejected', reason_code: 'CLIENT_VENDOR_LIST', comment: 'x', packages: ['ELP'] }), /no PO in progress/);
   await assert.rejects(c.projects.clientAnswer(c.PM, id, { result: 'rejected', date: '2026-12-01', reason_code: 'CLIENT_VENDOR_LIST', comment: 'Volt not approved' }, file('rej.pdf')), /Tick the package/);
-  await c.projects.clientAnswer(c.PM, id, { result: 'rejected', date: '2026-12-01', reason_code: 'CLIENT_VENDOR_LIST', comment: 'Volt Power not on our list', packages: ['ELP'] }, file('rej.pdf'));
+  // A rejection can be recorded without the client's file (e.g. told by phone)
+  await c.projects.clientAnswer(c.PM, id, { result: 'rejected', date: '2026-12-01', reason_code: 'CLIENT_VENDOR_LIST', comment: 'Volt Power not on our list', packages: ['ELP'] });
   let p = c.projects.load(id);
   assert.equal(p.step, 'rfq');
   const elp = c.projects.rfqView(p).find((q) => q.code === 'ELP');

@@ -5,7 +5,7 @@
 // from it: only that vendor's items, prices and terms. Number PO-<project no.>-<vendor code>-<packages>.
 //   to_issue (Procurement: upload the signed PDF sent, issue date, answer expected by)
 //   -> issued (waiting for the vendor; overdue after the expected date)
-//   -> Procurement records the vendor's answer, always with the vendor's file and date:
+//   -> Procurement records the vendor's answer with its date; the vendor's file is required unless it rejects:
 //        accepted                 -> binding (next: Stage 9, handover to the Project Manager)
 //        accepted with deviations -> Technical first if item / model deviates, then the Project Manager:
 //                                    accepted -> binding (deviations recorded); not accepted -> as rejected
@@ -151,7 +151,7 @@ const methods = {
       const date = this.checkDate(input.date, 'Answer date');
       if (date > this.today()) throw new RuleError('The answer date cannot be in the future.');
       if (date < x.issue.date) throw new RuleError('The answer date cannot be before the PO was issued (' + x.issue.date + ').');
-      if (!file) throw new RuleError('Attach the vendor\'s answer (signed PO, letter or e-mail).');
+      if (!file && result !== 'rejected') throw new RuleError('Attach the vendor\'s answer (signed PO, letter or e-mail): required when the vendor accepts.');
       const comment = String(input.comment || '').trim();
       const a = { result, date, comment, by: user.id, at: this.stamp() };
       if (result === 'deviations') {
@@ -166,10 +166,10 @@ const methods = {
         if (!comment) throw new RuleError('A comment is mandatory when the vendor rejects.');
       }
       const label = this.vpoLabel(x);
-      const doc = this.addProjectDoc(id, user, 'vendor_ack', file, { vendor_po: label });
-      a.doc_id = doc.id;
+      const doc = file ? this.addProjectDoc(id, user, 'vendor_ack', file, { vendor_po: label }) : null;
+      a.doc_id = doc ? doc.id : null;
       x.ack = a;
-      this.log(id, user, 'vendor_ack', { vendor_po: label, vendor_id: x.vendor_id, result, date, deviations: a.deviations, reason_code: a.reason_code, comment, doc_id: doc.id,
+      this.log(id, user, 'vendor_ack', { vendor_po: label, vendor_id: x.vendor_id, result, date, deviations: a.deviations, reason_code: a.reason_code, comment, doc_id: a.doc_id,
         notify: result === 'deviations' ? [a.deviations.includes('item') ? 'TECH' : 'PM'] : result === 'accepted' ? ['PM'] : ['PM', 'TECH'] });
       if (result === 'accepted') this.makeBinding(user, p, f, x);
       else if (result === 'deviations') { x.status = a.deviations.includes('item') ? 'tech' : 'pm'; this.writeVpo(id, f); this.save(p); }

@@ -266,7 +266,7 @@ const methods = {
     });
   },
 
-  // The client's answer, recorded by the Project Manager with the client's file.
+  // The client's answer, recorded by the Project Manager (the client's file is required unless it rejects).
   async clientAnswer(user, id, input, file) {
     return this.store.withLock(id, () => {
       const { p, po, cur } = this.clientContext(user, id, 'client');
@@ -275,20 +275,20 @@ const methods = {
       const date = this.checkDate(input.date, 'Answer date');
       if (date > this.today()) throw new RuleError('The answer date cannot be in the future.');
       if (date < cur.client.sent_date) throw new RuleError('The answer date cannot be before the PO was sent (' + cur.client.sent_date + ').');
-      if (!file) throw new RuleError('Attach the client\'s answer (letter, email or signed PO).');
+      if (!file && input.result !== 'rejected') throw new RuleError('Attach the client\'s answer (letter, email or signed PO): required when the client approves.');
       const comment = String(input.comment || '').trim();
       if (input.result !== 'approved' && !comment) throw new RuleError(input.result === 'rejected' ? 'A comment is mandatory: what does the client want changed?' : 'Write the client\'s comments.');
       const reason = input.result === 'rejected' ? this.master.reason('po_reject', input.reason_code) : null;
       if (reason && reason.route === 'rfq' && !(input.packages || []).length) throw new RuleError('Tick the package(s) the rejection is about: only those go back to Procurement, Technical and the Project Manager.');
-      const doc = this.addProjectDoc(id, user, 'client_answer', file, { po_rev: cur.rev });
-      const d = { result: input.result, date, comment, doc_id: doc.id, by: user.id, at: this.stamp() };
+      const doc = file ? this.addProjectDoc(id, user, 'client_answer', file, { po_rev: cur.rev }) : null;
+      const d = { result: input.result, date, comment, doc_id: doc ? doc.id : null, by: user.id, at: this.stamp() };
       if (ok) {
         cur.client.answer = d;
-        this.log(id, user, 'client_answer', { po: po.number, rev: cur.rev, result: d.result, date, comment, doc_id: doc.id });
+        this.log(id, user, 'client_answer', { po: po.number, rev: cur.rev, result: d.result, date, comment, doc_id: d.doc_id });
         this.released(user, p, po, cur, d.result);
         return cur;
       }
-      this.log(id, user, 'client_answer', { po: po.number, rev: cur.rev, result: 'rejected', date, comment, doc_id: doc.id });
+      this.log(id, user, 'client_answer', { po: po.number, rev: cur.rev, result: 'rejected', date, comment, doc_id: d.doc_id });
       this.routeRejection(user, p, po, cur, 'CLIENT', d, reason, input, (x) => { cur.client.answer = x; });
       return cur;
     });
