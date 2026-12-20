@@ -6,7 +6,7 @@ Owner: Procurement. Starts when the project PO revision is **released** (client 
 |---|---|
 | **Needs from previous step** | The released project PO revision (e.g. PO-PRJ-2605-01 Rev 01): lines, vendors, prices, terms, PO data. |
 | **Constraints** | See below. |
-| **Next step** | Each vendor PO moves to **Stage 9 · Handover to the Project Manager** on its own, as soon as it is binding. The project shows how many vendor POs are binding (e.g. 2 / 3). |
+| **Next step** | When **every** vendor PO is binding, the project goes to **Stage 9 · Handover to the Project Manager** (one handover per project, `docs/stage-09-handover.md`). Until then the project shows how many are binding (e.g. 2 / 3). |
 
 ## Constraints
 

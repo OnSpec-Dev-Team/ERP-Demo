@@ -1592,9 +1592,15 @@
       steps: [['PROC', 'Issues one PO per vendor (e.g. PO-2605-EVG-VLV Rev 00): uploads the signed PDF sent, issue date, answer expected by'], ['PROC', 'Records the vendor answer (file required unless rejected): accepted, accepted with deviations, rejected'], ['TECH', 'Item / model deviations: accepts or not'], ['PM', 'Accepts the deviations or not']],
       rules: ['Number PO-<project no.>-<vendor code>-<packages>; same vendor and packages again = next Rev', 'The uploaded PDF must carry that vendor PO\'s reference', 'Answer date not before the issue date, never in the future; the vendor\'s file is required unless it rejects', 'Overdue after the expected date', 'Packages already on a live vendor PO cannot be sent back to RFQ from a PO rejection'],
       back: [['Vendor rejects / deviations not accepted', 'That vendor PO is cancelled; its packages go back to RFQ (a PO revision still in approval is withdrawn), then a new PO revision through Project Control, CPO and the client; only the new vendor PO is issued, the others stay as they are']],
-      next: 'Each binding vendor PO moves to Handover to the PM on its own.',
+      next: 'When every vendor PO is binding: one handover per project to the PM (Stage 9).',
     },
-    handover: { needs: 'Issued, acknowledged POs.', steps: [['PM', 'Planned']], rules: ['Planned'], back: [], next: 'Shipping.' },
+    handover: {
+      needs: 'Every vendor PO of the project binding. (Agreed, not built yet: docs/stage-09-handover.md)',
+      steps: [['PM', 'Automatic: the project appears as Acknowledge handover when the last vendor PO is binding'], ['PM', 'Acknowledges in one click (note optional): all binding vendor POs with their deviations']],
+      rules: ['One handover per project', 'Project Manager only; acknowledge only, nothing returned', 'No kick-off, vendor documents, milestones or payment in this stage'],
+      back: [],
+      next: 'Ready for shipping (Stage 10). Procurement and Technical keep read access.',
+    },
     shipping: { needs: 'Handover.', steps: [['PROC', 'Planned']], rules: ['Planned'], back: [], next: 'Payment.' },
     payment: { needs: 'Delivered goods.', steps: [['PM', 'Planned']], rules: ['Planned'], back: [], next: 'Project close.' },
   };
