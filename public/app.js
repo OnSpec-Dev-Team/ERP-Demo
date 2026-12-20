@@ -147,6 +147,7 @@
     logo: '<svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true"><path d="M0 0h9l11 9-11 9H0z" fill="#fff"/><path d="M4 4h4l6 5-6 5H4z" fill="#0F213E"/></svg>',
   };
   const EPC_SVG = '<svg class="epc" viewBox="0 0 900 300" aria-hidden="true" fill="none" stroke="#A3BFEB" stroke-width="1.4" stroke-linecap="square">' +
+    '<circle class="sun" cx="600" cy="290" r="54" stroke="#E7A58F" fill="rgba(231,165,143,0.14)"/><path class="sun" d="M520 262H680M500 276H700" stroke="#E7A58F" stroke-opacity="0.5"/>' +
     '<path class="dw d0" pathLength="1" d="M0 290H900"/>' +
     '<path class="dw d1" pathLength="1" d="M150 290V40M170 290V40M150 40H170M150 290L170 260L150 230L170 200L150 170L170 140L150 110L170 80L150 50"/>' +
     '<path class="dw d2" pathLength="1" d="M110 40H380M110 52H380M120 40L132 52L144 40L156 52M170 40L182 52L194 40L206 52L218 40L230 52L242 40L254 52L266 40L278 52L290 40L302 52L314 40L326 52L338 40L350 52L362 40L374 52M160 40V18L110 40M160 18L380 40"/>' +
@@ -160,7 +161,7 @@
     '<path class="dw d5" pathLength="1" d="M858 290L862 290L861 98H859Z"/>' +
     '<g class="rot"><path class="dw d6" pathLength="1" d="M860 96L860 34M860 96L913 127M860 96L807 127"/><circle cx="860" cy="96" r="4"/></g>' +
     '<path d="M0 296H120M200 296H260M520 296H600M680 296H900" stroke-dasharray="2 6" stroke-opacity="0.6"/></svg>';
-  const heroBg = () => '<div class="hero-grid" aria-hidden="true"></div>' + EPC_SVG + '<div class="hero-scan" aria-hidden="true"></div><div class="hero-ticks" aria-hidden="true">' + 'ABCDEFGHJKLMN'.split('').map((c) => '<span>' + c + '</span>').join('') + '</div><span class="hc tl" aria-hidden="true">+</span><span class="hc tr" aria-hidden="true">+</span><span class="hc bl" aria-hidden="true">+</span><span class="hc br" aria-hidden="true">+</span>';
+  const heroBg = () => '<div class="hero-grid" aria-hidden="true"></div><div class="dawn" aria-hidden="true"></div>' + EPC_SVG + '<div class="hero-scan" aria-hidden="true"></div><div class="hero-ticks" aria-hidden="true">' + 'ABCDEFGHJKLMN'.split('').map((c) => '<span>' + c + '</span>').join('') + '</div><span class="hc tl" aria-hidden="true">+</span><span class="hc tr" aria-hidden="true">+</span><span class="hc bl" aria-hidden="true">+</span><span class="hc br" aria-hidden="true">+</span>';
   // hero({ eyebrow, title, lead, stats:[[label, value, sub]], cta:'html', crumbs:[[label, href]], short })
   function hero(o) {
     const crumbs = o.crumbs ? '<div class="crumbs">' + o.crumbs.map(([l, h]) => (h ? '<a href="' + h + '">' + esc(l) + '</a>' : esc(l))).join(' &nbsp;/&nbsp; ') + '</div>' : '';
@@ -188,7 +189,17 @@
     const r = await api('GET', '/api/me');
     S.pages = r.pages; S.waiting = r.waiting; S.unread = r.unread;
   }
+  function renderFoot() {
+    const foot = $('#foot');
+    foot.hidden = !S.user || location.hash === '#/welcome';
+    if (foot.hidden) return;
+    const live = M().stages.filter((x) => x.status === 'live').length;
+    foot.innerHTML = '<div><span class="fb"><img src="/brand/onspec-light.png" alt="OnSpec"><b>EPC ERP</b></span>' +
+      '<span class="tag">Engineered to specification. Delivered on schedule.</span>' +
+      '<span class="meta">Demo environment · fake data · ' + M().stages.length + ' stages · ' + live + ' live</span></div>';
+  }
   function renderTop(active) {
+    renderFoot();
     const top = $('#top');
     if (!S.user) { top.innerHTML = ''; top.hidden = true; return; }
     top.hidden = false;
@@ -350,7 +361,7 @@
       '<div class="mid"><div class="flow">TENDER → AWARD → PACKAGE → RFQ → PO → APPROVALS → CLIENT → ISSUE</div>' +
       '<h1>Engineered to specification. Delivered on schedule.</h1><p>One workflow from tender to payment. Every department sees only its own work, and every decision is kept.</p></div>' +
       statsDl([['Workflow stages', M().stages.length + '', live + ' live'], ['Active projects', ov.projects.active + '', mUSD(ov.projects.value) + ' M ' + esc(ov.projects.currency || 'USD')], ['Waiting today', ov.waiting + '', 'across all roles']]) + '</section>' +
-      '<section class="pick"><span class="caps muted">' + esc(date) + '</span><h1>Welcome back</h1><p class="muted" style="margin:0;font-size:17px">Choose the department you act as. You can switch at any time from the top bar.</p>' +
+      '<section class="pick bgpat"><span class="caps muted">' + esc(date) + '</span><h1>Welcome back</h1><p class="muted" style="margin:0;font-size:17px">Choose the department you act as. You can switch at any time from the top bar.</p>' +
       '<div class="roles">' + M().users.map((u) => { const r = ov.roles.find((x) => x.id === u.id) || {}; return '<button class="role" data-u="' + u.id + '"><span class="ini">' + esc(ini(u.department)) + '</span><span><b>' + esc(u.name) + '</b><small>' + esc(ROLE_INFO[u.department][1]) + '</small></span><span class="chip ' + (r.waiting ? 'c-navy2' : 'c-teal') + '">' + (r.waiting ? r.waiting + ' waiting' : 'All clear') + '</span></button>'; }).join('') + '</div>' +
       '<p class="small muted" style="margin-top:18px">Demo with fake data. Each department acts as one person; the server enforces who sees and does what.</p></section></div>';
     view.querySelectorAll('[data-u]').forEach((b) => (b.onclick = () => setUser(b.dataset.u)));
