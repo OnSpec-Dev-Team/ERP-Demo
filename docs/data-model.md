@@ -268,5 +268,5 @@ Created when PM opens the project.
 ```
 - Made when a project PO revision is released, one per vendor, only for items not already on a live (not cancelled) vendor PO. Number `PO-<project no.>-<vendor code>-<packages>`; the same number again gets the next `rev`. Vendor codes: `code` in `master/companies.json`.
 - Documents: `vendor_po` (the signed PDF sent; its embedded reference is checked) and `vendor_ack` (the vendor's answer). Reasons: `master/reasons.json` → `vendor_reject`.
-- `project.json` steps: `ready_for_issue` (vendor POs in progress) → `handover` (all binding). A cancelled vendor PO sends the project back to `rfq`; vendor POs still open keep their own actions at any step.
+- `project.json` steps: `ready_for_issue` (vendor POs in progress) → `handover` (all binding, Stage 9: Project Manager acknowledges) → `shipping` (Stage 10, not built). The acknowledgement is stored as `project.json` → `handover: { by, at, note, vendor_pos: [{ label, number, rev, vendor_id, deviations }] }`. A cancelled vendor PO sends the project back to `rfq`; vendor POs still open keep their own actions at any step.
 

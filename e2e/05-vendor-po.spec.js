@@ -80,7 +80,7 @@ test('PRJ-2607: a delivery deviation goes straight to the PM; accepted → all b
   await page.locator('#vpo-pok').click();
   await ok(page);
   await expect(page.locator('#view')).toContainText('binding 2 / 2');
-  await expect(page.locator('.steps').first().locator('.step.on')).toHaveCount(0); // step 08 done
+  await expect(page.locator('.steps').first().locator('.step.on')).toContainText('Handover'); // Stage 9: now with the PM
 });
 
 test('PRJ-2608: item / model deviation: Technical first (comment to refuse), PM needs a comment to overrule', async ({ page }) => {

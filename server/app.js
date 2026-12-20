@@ -167,6 +167,7 @@ function createApp(opts = {}) {
     vendor_ack: (u, id, d, f) => projects.vendorAck(u, id, d, f),
     vendor_tech: (u, id, d) => projects.vendorTech(u, id, d),
     vendor_pm: (u, id, d) => projects.vendorPm(u, id, d),
+    ack_handover: (u, id, d) => projects.ackHandover(u, id, d),
   };
   app.post('/api/projects/:id/actions/:action', upload.single('file'), wrap(async (req, res) => {
     const fn = PROJECT_ACTIONS[req.params.action];

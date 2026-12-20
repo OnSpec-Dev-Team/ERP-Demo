@@ -10,6 +10,7 @@ const { installRfq } = require('./rfq');
 const { installPo } = require('./po');
 const { installPoPdf } = require('./po-pdf');
 const { installVendorPo } = require('./vendor-po');
+const { installHandover } = require('./handover');
 
 const STEP_LABELS = {
   packaging: 'Packaging',
@@ -20,7 +21,8 @@ const STEP_LABELS = {
   po: 'PO & approvals',
   client_approval: 'Client approval',
   ready_for_issue: 'PO issue & vendor acknowledgement',
-  handover: 'Vendor POs binding: handover to PM (Stage 9)',
+  handover: 'Handover: Project Manager acknowledges the binding vendor POs',
+  shipping: 'Ready for shipping (Stage 10)',
 };
 const pad = (n, w) => String(n).padStart(w, '0');
 const blank = (s) => s === undefined || s === null || String(s).trim() === '';
@@ -165,6 +167,7 @@ class ProjectService {
     if (user.department === 'PROC' && vs('issued')) a.push('vendor_ack');
     if (user.department === 'TECH' && vs('tech')) a.push('vendor_tech');
     if (user.department === 'PM' && vs('pm')) a.push('vendor_pm');
+    if (user.department === 'PM' && p.status === 'active' && p.step === 'handover') a.push('ack_handover');
     if (user.department === 'PM') {
       if (p.status === 'active' && p.step === 'packaging') a.push('save_packages', 'release_packages');
       if (p.status === 'active' && (p.step === 'procurement_ack' || (p.step === 'rfq' && !this.rfqStarted(p.id)))) a.push('reopen_packages');
@@ -405,5 +408,6 @@ installRfq(ProjectService);
 installPo(ProjectService);
 installPoPdf(ProjectService);
 installVendorPo(ProjectService);
+installHandover(ProjectService);
 
 module.exports = { ProjectService, STEP_LABELS };

@@ -6,7 +6,7 @@
 //   to_issue (Procurement: upload the signed PDF sent, issue date, answer expected by)
 //   -> issued (waiting for the vendor; overdue after the expected date)
 //   -> Procurement records the vendor's answer with its date; the vendor's file is required unless it rejects:
-//        accepted                 -> binding (next: Stage 9, handover to the Project Manager)
+//        accepted                 -> binding (all binding: Stage 9, handover to the Project Manager)
 //        accepted with deviations -> Technical first if item / model deviates, then the Project Manager:
 //                                    accepted -> binding (deviations recorded); not accepted -> as rejected
 //        rejected                 -> cancelled

@@ -166,7 +166,7 @@ Vendors are dealt with **outside the demo**: you download the PO PDF, and type i
 | F3 | Procurement | Issue CCS the same way. Then look at `PRJ-2608` (Cairo Cables, answer expected yesterday). | Issued. On `PRJ-2608`: **Overdue** on the row, in the banner, and in Your work (red). |
 | F4 | Procurement | EVG → **Record the vendor's answer** → *Accepted*, the vendor's file. | **Binding**. Banner *binding 1 / 2*. |
 | F5 | Procurement | CCS → *Accepted with deviations* without ticks; then tick *Delivery*, no comment; then with a comment. | Refused twice; then **Deviations: Project Manager decides** (no Technical: item / model not ticked). |
-| F6 | Project Manager | Dashboard → *Decide on vendor deviations* → **Accept the deviations: binding**. | Binding with the deviations recorded; all binding → step **Vendor POs binding** (Stage 9 next). |
+| F6 | Project Manager | Dashboard → *Decide on vendor deviations* → **Accept the deviations: binding**. | Binding with the deviations recorded; all binding → **Handover** in the Project Manager's work (Stage 9). |
 | F7 | Technical → Project Manager | `PRJ-2608` AquaPump (item / model deviation): Technical **Not acceptable** (comment mandatory); PM **Accept** without a comment. | PM refused ("Technical did not accept…"): a comment is required to accept anyway. |
 | F8 | Procurement | `PRJ-2608` CCS (Electrical Panels + Cables) → *Rejected*, reason *No capacity*, comment. | PO **cancelled**; Electrical Panels and Cables back in **RFQ** (Rev 1, red note "Back from the vendor PO"); Valves, Pumps, Instruments stay as they are. |
 | F9 | Procurement → Technical → PM | Re-quote both packages (same vendor or another) → TBE → approve → **Release PO →** (Rev 01) → Project Control → CPO → client not needed. | Only the new vendor PO is made: e.g. `PO-2608-VPS-ELP+CBL Rev 00`, *replaces PO-2608-CCS-ELP+CBL Rev 00*. Same vendor and packages again: `PO-2608-CCS-ELP+CBL Rev 01`. The other vendor POs are untouched. |
@@ -178,3 +178,22 @@ Vendors are dealt with **outside the demo**: you download the PO PDF, and type i
 | `PRJ-2607` Pump Station Spares PS-7 | Two vendor POs **to issue** (fresh start). |
 | `PRJ-2608` Booster Station BS-5 | Four vendor POs: EuroValve **binding**, AquaPump **deviations with Technical** (item / model + delivery), Cairo Cables (2 packages, one PO) **issued and overdue**, Precision Instruments **to issue**. |
 | `PRJ-2609` Filtration Plant FP-2 | EuroValve **rejected** its PO (no capacity) → Valves re-quoted to Steel Line Piping → PO Rev 01 → `PO-2609-SLP-VLV Rev 00` **to issue**, replacing the cancelled one; the cables PO stayed **binding**. |
+
+# Stage 9: Handover to the Project Manager
+
+## Scenario G: acknowledge the handover (`PRJ-2610`)
+
+| # | Acting as | Do | Expected |
+|---|---|---|---|
+| G1 | Project Manager | Dashboard. | `PRJ-2610` in *Your work*: **All 2 vendor POs binding: acknowledge the handover** (category *Handovers*). Nobody clicked anything to send it. |
+| G2 | Procurement, Technical | Open `PRJ-2610`. | Readable; no **Acknowledge handover** button. |
+| G3 | Project Manager | `PRJ-2610` → **Acknowledge handover**. | The dialog lists both binding vendor POs: `PO-2610-SLP-VLV` (deviations *none*) and `PO-2610-PIL-INS` (*Delivery*, accepted). |
+| G4 | Project Manager | **Acknowledge** without a note. | Done: banner *Handover acknowledged*, step **Ready for shipping (Stage 10)**; the item leaves *Your work*; Procurement and Technical are notified. |
+| G5 | Procurement | `PRJ-2610` → History. | "Project Manager acknowledged the handover of 2 binding vendor PO(s)…". Still readable. |
+| G6 | Project Manager | Finish `PRJ-2607` (Scenario F) until every vendor PO is binding. | It appears in *Your work* as a handover by itself. |
+
+## Already in the sample data
+| Project | Shows |
+|---|---|
+| `PRJ-2610` Clear Water Tank CWT-3 | Both vendor POs **binding** (one with an accepted delivery deviation): **waiting for the Project Manager**. |
+| `PRJ-2611` Sludge Pumps SP-1 | Handover **acknowledged** with a note: **Ready for shipping** (Stage 10, not built). |

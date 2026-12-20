@@ -43,7 +43,8 @@ Then open http://localhost:3100.
 | 6 | **PO approvals**: Project Control → CPO; rejections routed back to RFQ (ticked packages) or to Procurement (PO data) | **Live** |
 | 7 | **Client approval**: Project Manager decides per PO: not needed (reason) or sent to the client (PO PDF + dates), then records the client's answer; rejections routed like Project Control / CPO | **Live**. See [docs/stage-07-client.md](docs/stage-07-client.md) |
 | 8 | **PO issue & vendor acknowledgement**: one PO per vendor from the released PO → Procurement issues it (signed PDF) and records the vendor's answer → deviations to Technical / PM → binding; a rejection sends that vendor's packages back to RFQ | **Live**. See [docs/stage-08-issue.md](docs/stage-08-issue.md) |
-| 9–11 | Handover to PM, Shipping, Payment | Planned |
+| 9 | **Handover to the Project Manager**: automatic once every vendor PO is binding → the PM acknowledges in one click (note optional) → ready for shipping | **Live**. See [docs/stage-09-handover.md](docs/stage-09-handover.md) |
+| 10–11 | Shipping, Payment | Planned |
 
 ## Documents
 

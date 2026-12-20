@@ -12,8 +12,8 @@ const STAGES = [
   { code: 'approval',  no: 6,  name: 'PO approvals', note: 'Internal: PM (already approved through the packages) → Project Control → CPO', owner: 'PC', status: 'live', receives: 'projects/<PRJ>/po.json', hands_over: 'projects/<PRJ>/po.json (approved revision)' },
   { code: 'client',    no: 7,  name: 'Client approval', note: 'Project Manager decides per PO: not needed (reason) or sent to the client (PO PDF + dates), then records the answer', owner: 'PM', status: 'live', receives: 'projects/<PRJ>/po.json (approved revision)', hands_over: 'projects/<PRJ>/po.json (released revision)' },
   { code: 'issue',     no: 8,  name: 'PO issue & vendor ack.', note: 'One PO per vendor from the released project PO; Procurement issues it and records the vendor\'s answer', owner: 'PROC', status: 'live', hands_over: 'projects/<PRJ>/vendor-pos.json (binding vendor POs)', receives: 'projects/<PRJ>/po.json (released revision)' },
-  { code: 'handover',  no: 9,  name: 'Handover to PM',    owner: 'PM',   status: 'next' },
-  { code: 'shipping',  no: 10, name: 'Shipping',          owner: 'PROC', status: 'planned' },
+  { code: 'handover',  no: 9,  name: 'Handover to PM', note: 'Automatic once every vendor PO is binding; the Project Manager acknowledges in one click (note optional)', owner: 'PM', status: 'live', receives: 'projects/<PRJ>/vendor-pos.json (binding vendor POs)', hands_over: 'projects/<PRJ>/project.json (handover acknowledged)' },
+  { code: 'shipping',  no: 10, name: 'Shipping',          owner: 'PROC', status: 'next' },
   { code: 'payment',   no: 11, name: 'Payment',           owner: 'PM',   status: 'planned' },
 ];
 

@@ -587,6 +587,48 @@ async function seed(dataDir, opts = {}) {
     awardDaysAgo: 1,
   });
 
+  // ---------- 19/20. Stage 9 samples: every vendor PO binding ----------
+  const allBinding = async (daysAgo, spec, pkgs, fields, acks) => {
+    const p = await released(daysAgo, spec, pkgs, fields);
+    const f = prj.vpoFile(p.id);
+    at(0, 9);
+    for (const x of f.pos) await prj.issueVendorPo(PROC, p.id, { number: x.number, rev: x.rev, issue_date: day(-5), expected_by: day(-1), note: 'Sent by e-mail.' }, await vpoPdf(p.id, x.number, x.rev));
+    at(0, 10);
+    for (const x of f.pos) {
+      const a = acks[x.vendor_id] || {};
+      await prj.vendorAck(PROC, p.id, { number: x.number, rev: x.rev, result: a.deviations ? 'deviations' : 'accepted', date: day(-2), deviations: a.deviations, comment: a.comment || 'Signed and stamped PO returned.' }, doc(master.companyName(x.vendor_id) + ' PO acknowledgement'));
+      if (a.deviations) { at(0, 11); await prj.vendorPm(PM, p.id, { number: x.number, rev: x.rev, result: 'accepted', comment: a.pm }); }
+    }
+    return p;
+  };
+  // 19. All vendor POs binding (one with an accepted delivery deviation): waiting for the PM to acknowledge.
+  await allBinding(40, {
+    tender: { name: 'Clear Water Tank CWT-3 (fake)', client_id: 'CMP-0002', client_ref: 'RSP-CWT-03', submission_deadline: day(-32), currency: 'USD' },
+    docs: ['Invitation RSP-CWT-03'],
+    info: { consultant_id: 'CMP-0013', scope: { description: 'Inlet valves and level instruments for a clear water tank.', disciplines: ['piping', 'instrumentation'] }, dates: { expected_start: day(12), duration_months: 3 } },
+    lines: [L('1', 'Gate valve DN400 PN10', 'piping', 'nos', 4, 3100), L('2', 'Radar level transmitter', 'instrumentation', 'nos', 3, 2400)],
+    markups: { overhead_pct: 7, contingency_pct: 4, margin_pct: 11 }, awardDaysAgo: 14,
+  }, {
+    VLV: { items: { 1: ['CMP-0102', 0.98, 'USD'] }, vendors: { 'CMP-0102': vendorTerms('SLP-Q-26-0352', { delivery: { qty: 8, unit: 'weeks', from: 'po_ack' } }) } },
+    INS: { items: { 2: ['CMP-0106', 1.0, 'USD'] }, vendors: { 'CMP-0106': vendorTerms('PIL-Q-5731', { origin: 'United Kingdom', incoterm: 'CIF' }) } },
+  }, { type: 'po', site: 'SITE-CHL', care_of: 'CONSULTANT', client_contract_no: 'RSP-C-2026-140', vat: 'VAT14' }, {
+    'CMP-0106': { deviations: ['delivery'], comment: 'Delivery 10 weeks instead of 8.', pm: 'Accepted: still within the installation window.' },
+  });
+  // 20. Handover acknowledged by the PM: ready for shipping (Stage 10, not built yet).
+  {
+    const p = await allBinding(42, {
+      tender: { name: 'Sludge Pumps SP-1 (fake)', client_id: 'CMP-0003', client_ref: 'GDC-SP-01', submission_deadline: day(-34), currency: 'USD' },
+      docs: ['Invitation GDC-SP-01'],
+      info: { consultant_id: 'CMP-0012', scope: { description: 'Sludge pumps and their power cable.', disciplines: ['mechanical', 'electrical'] }, dates: { expected_start: day(8), duration_months: 3 } },
+      lines: [L('1', 'Progressive cavity sludge pump 40 m3/h', 'mechanical', 'nos', 2, 18500), L('2', 'LV power cable 4x16 mm2', 'electrical', 'm', 300, 11)],
+      markups: { overhead_pct: 7, contingency_pct: 4, margin_pct: 11 }, awardDaysAgo: 15,
+    }, {
+      PMP: { items: { 1: ['CMP-0109', 0.99, 'USD'] }, vendors: { 'CMP-0109': vendorTerms('AQ-Q-26-0431', { origin: 'Italy', incoterm: 'FCA' }) } },
+      CBL: { items: { 2: ['CMP-0104', 0.96, 'USD'] }, vendors: { 'CMP-0104': vendorTerms('CCS-26-QT-1031', { delivery: { qty: null, unit: null, from: 'ex_stock' }, payment_terms: payP('net30') }) } },
+    }, { type: 'po', site: 'SITE-BPS', care_of: 'SITE_MGR', client_contract_no: 'GDC-C-2026-212', vat: 'VAT14' }, {});
+    at(0, 12); await prj.ackHandover(PM, p.id, { note: 'All vendor POs received. Shipping to be followed with Procurement.' });
+  }
+
   // Notifications: what happened before today counts as already read, so each department
   // starts with only the newest ones unread.
   {

@@ -99,7 +99,7 @@ test('Accepted makes the vendor PO binding; when all are binding the project mov
   assert.deepEqual(c.projects.summary(c.projects.load(id)).vpo.binding, 1);
   await ack(c, id, VPS, { result: 'accepted' });
   assert.equal(c.projects.load(id).step, 'handover');
-  assert.deepEqual(c.projects.load(id).action_by, []);
+  assert.deepEqual(c.projects.load(id).action_by, ['PM']); // Stage 9: the Project Manager acknowledges
 });
 
 test('Deviations: item / model goes to Technical first, then the Project Manager decides on all', async () => {
