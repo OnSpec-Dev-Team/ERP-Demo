@@ -30,10 +30,14 @@ Each step checks **the rule**, not only that a button works:
 - **Who sees what**: the next department must see the record after hand-over and must not see it before (screen and server, `403`).
 - **Where it goes next**: step bar, status, and the record leaving or entering a department's list.
 
-Example: removing the "unit" check in `server/workflow/tender.js` makes script 01 fail at *hand-over is refused while a BOQ line has no unit*, and the steps after it are skipped (the story cannot go on).
+Examples: making item / model deviations skip Technical makes script 05 fail at *Technical first*. Removing the "unit" check in `server/workflow/tender.js` makes script 01 fail at *hand-over is refused while a BOQ line has no unit*, and the steps after it are skipped (the story cannot go on).
 
 ## Scripts
 | Script | Covers |
 |---|---|
 | `00-pages` | Welcome screen; each department's menu (docs/access.md); every page opens without errors; pages and records of other departments are closed (screen and server); role switch. |
 | `01-tender` | Stage 1, Scenario A: register (document mandatory) → Procurement can't see it → extract info + BOQ → hand-over refused for a missing unit, then BOQ locked → estimate refused with a missing price → sent to BD, leaves Procurement → submission → award → PM sees it in Ready for Award. |
+| `02-award-package` | Stages 2–3: PM opens `TND-2026-0018` as a project → nobody else sees it → release refused while an item has no package → Procurement acknowledges → one RFQ per package; Technical sees it, BD never. |
+| `03-rfq` | Stage 4 on `PRJ-2602` Pumps: CBE result (vendor, price, terms, payment) → refused without the offer file → Technical rejects (comment required) → Rev 1 back to Procurement with prices kept → accepted → PM approves; Rev 0 and 1 kept; Project Control read-only. |
+| `04-po-client` | Stages 5–7 on `PRJ-2604`: release → PO data missing refused → PC approves → CPO rejects (package must be ticked), only Dosing back to RFQ → Rev 01 keeps the PO data → client: Rev 00 file refused, Rev 01 accepted → approval needs the client's file → vendor POs made. |
+| `05-vendor-po` | Stage 8 on `PRJ-2607/2608/2609` with `test-data/vendor-answers/`: another vendor's PDF refused at issue → accepted needs the vendor's file → delivery deviation to the PM → all binding → item / model deviation to Technical first, PM needs a comment to overrule → cancelled PO sends only its packages back to RFQ → rejection without a file. |

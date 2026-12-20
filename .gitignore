@@ -4,3 +4,4 @@ data-e2e/
 test-results/
 playwright-report/
 *.tmp
+e2e/files/
