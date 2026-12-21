@@ -456,3 +456,24 @@ body.bgpat>.view{flex:1 0 auto}
 .dawn{position:absolute;right:0;bottom:0;width:72%;height:90%;z-index:-1;pointer-events:none;background:radial-gradient(ellipse 50% 62% at 66% 100%,rgba(231,165,143,.40) 0%,rgba(196,140,80,.18) 38%,rgba(15,33,62,0) 72%);animation:dawnUp 3.2s cubic-bezier(.2,.7,.2,1) .3s both}
 .epc .sun{transform-box:view-box;animation:sunRise 3.4s cubic-bezier(.2,.7,.2,1) .4s both}
 @media (prefers-reduced-motion:reduce){.bgpat{animation:none}.dawn{opacity:1}}
+
+/* ---------- Workflow page: flow map ---------- */
+.fmap{padding:16px 20px 20px}
+.fst{display:flex;align-items:center;gap:10px;margin:14px 0 6px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--navy)}
+.fst:first-of-type{margin-top:4px}
+.fsn{background:var(--ink);color:#fff;font-weight:700;font-size:11px;padding:3px 7px}
+.frow{display:grid;grid-template-columns:30px 48px minmax(200px,330px) 1fr;gap:10px;align-items:center;padding:7px 10px;border:1px solid var(--line2);border-left:3px solid var(--line);background:#fff;margin-top:-1px}
+.frow.mine{border-left-color:var(--navy);background:var(--pale2)}
+.frow.flash{animation:fmFlash 1.4s ease-out}
+@keyframes fmFlash{0%{background:#FDF0D5;box-shadow:0 0 0 2px var(--ochre,#C8912F)}100%{box-shadow:0 0 0 0 transparent}}
+.fno{font-weight:700;font-size:12px;color:var(--muted)}
+.fwho{display:inline-flex;justify-content:center;font-weight:700;font-size:11px;letter-spacing:.06em;background:var(--ink);color:#fff;padding:4px 0}
+.frow .fwhat{font-weight:500}
+.fouts{display:flex;flex-wrap:wrap;gap:6px}
+.fo{display:inline-flex;align-items:center;gap:4px;font:inherit;font-size:12px;padding:3px 8px;border:1px solid;border-radius:2px;background:#fff;cursor:pointer;white-space:nowrap}
+.fo.ok{color:#00585F;border-color:#8CCBD0;background:#DDF1F2}
+.fo.back{color:#8A3F28;border-color:#E3B4A4;background:#F8E6DF}
+.fo.end{color:var(--muted);border-color:var(--line);cursor:default}
+.fo b{font-size:11px;opacity:.8}
+span.fo{cursor:default}
+@media (max-width:800px){.frow{grid-template-columns:26px 44px 1fr}.fouts{grid-column:1/-1}}

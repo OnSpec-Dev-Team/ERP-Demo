@@ -1567,6 +1567,59 @@
   }
   // ---------- Workflow: what the code does today, stage by stage (kept short) ----------
   // steps: [department, what it does] in order · rules: what the server checks · back: where work is sent back
+  // Flow map (Workflow page): every action in order and where each result goes. [stage no, stage, [[id, who, action, [[kind, label, to]]]]]
+  // kind: ok (forward), back (sent back), end. `to` is the id of the action it goes to. Keep in step with the code.
+  const FLOW = [
+    ['01', 'Tender', [
+      ['t1', 'BD', 'Register the tender (document required)', [['ok', 'Extract', 't2']]],
+      ['t2', 'BD', 'Extract info + BOQ', [['ok', 'Hand over', 't3']]],
+      ['t3', 'BD', 'Hand over the BOQ (locked)', [['ok', 'Estimate', 't4']]],
+      ['t4', 'PROC', 'Price the estimate, send to BD', [['ok', 'Submit', 't5'], ['back', 'Return: new BOQ rev', 't2']]],
+      ['t5', 'BD', 'Submit the bid, record the result', [['ok', 'Awarded', 'a1'], ['end', 'On hold / Closed']]]]],
+    ['02–03', 'Award & package', [
+      ['a1', 'PM', 'Open the project (one click)', [['ok', 'Package', 'a2']]],
+      ['a2', 'PM', 'Package all items, release as RFQ', [['ok', 'Acknowledge', 'a3']]],
+      ['a3', 'PROC', 'Acknowledge the packages', [['ok', 'One RFQ per package', 'r1'], ['back', 'PM reopens packaging', 'a2']]]]],
+    ['04', 'RFQ & evaluation', [
+      ['r1', 'PROC', 'CBE result per package (offer file)', [['ok', 'TBE', 'r2']]],
+      ['r2', 'TECH', 'Technical review (TBE)', [['ok', 'Accepted', 'r3'], ['back', 'Rejected: next rev', 'r1']]],
+      ['r3', 'PM', 'Final approval of the package', [['ok', 'All approved', 'p1'], ['back', 'Returned: next rev', 'r1']]]]],
+    ['05–06', 'PO & approvals', [
+      ['p1', 'PM', 'Release the PO (one per project)', [['ok', 'PO data', 'p2']]],
+      ['p2', 'PROC', 'Complete the PO data, send', [['ok', 'Project Control', 'p3']]],
+      ['p3', 'PC', 'Approve the PO', [['ok', 'CPO', 'p4'], ['back', 'Package reason: RFQ', 'r1'], ['back', 'PO data reason', 'p2']]],
+      ['p4', 'CPO', 'Final PO approval', [['ok', 'Client decision', 'c1'], ['back', 'Package reason: RFQ', 'r1'], ['back', 'PO data reason', 'p2']]]]],
+    ['07', 'Client approval', [
+      ['c1', 'PM', 'Client approval needed?', [['ok', 'Not needed', 'v1'], ['ok', 'Send to client', 'c2']]],
+      ['c2', 'PM', 'Record the client answer (file if approved)', [['ok', 'Approved', 'v1'], ['back', 'Rejected: package', 'r1'], ['back', 'Rejected: PO data', 'p2']]]]],
+    ['08', 'Vendor POs', [
+      ['v1', 'PROC', 'Issue each vendor PO (signed PDF)', [['ok', 'Vendor answer', 'v2']]],
+      ['v2', 'PROC', 'Record the vendor answer', [['ok', 'Accepted: binding', 'h1'], ['ok', 'Item / model deviation', 'v3'], ['ok', 'Other deviation', 'v4'], ['back', 'Rejected: its packages to RFQ', 'r1']]],
+      ['v3', 'TECH', 'Accept the offered item or not', [['ok', 'PM decides', 'v4']]],
+      ['v4', 'PM', 'Accept the deviations or not', [['ok', 'Binding', 'h1'], ['back', 'Not accepted: packages to RFQ', 'r1']]]]],
+    ['09', 'Handover', [
+      ['h1', 'AUTO', 'Every vendor PO binding', [['ok', 'Handover', 'h2']]],
+      ['h2', 'PM', 'Acknowledge the handover', [['ok', 'Ready for shipping', 'h3']]],
+      ['h3', 'PROC', 'Shipping (Stage 10, not built yet)', [['end', 'Next to agree']]]]],
+  ];
+  function flowMap() {
+    const name = {}; FLOW.forEach(([, , acts]) => acts.forEach(([id, , what]) => (name[id] = what)));
+    const num = {}; let n = 0; FLOW.forEach(([, , acts]) => acts.forEach(([id]) => (num[id] = ++n)));
+    const chip = ([k, l, to]) => to
+      ? '<button type="button" class="fo ' + k + '" data-go="' + to + '" title="Go to: ' + esc(name[to]) + '">' + (k === 'back' ? '↩ ' : '→ ') + esc(l) + ' <b>' + pad2(num[to]) + '</b></button>'
+      : '<span class="fo end">■ ' + esc(l) + '</span>';
+    return card('Flow map', 'Each action and where it goes', '<div class="fmap">' +
+      '<p class="small muted" style="margin:0 0 10px"><span class="fo ok">→ forward</span> <span class="fo back">↩ sent back</span> Click a result to jump to the action it goes to. Your department is highlighted.</p>' +
+      FLOW.map(([no, st, acts]) => '<div class="fst"><span class="fsn">' + esc(no) + '</span><b>' + esc(st) + '</b></div>' +
+        acts.map(([id, who, what, outs]) => '<div class="frow' + (who === me().department ? ' mine' : '') + '" id="fm-' + id + '"><span class="fno">' + pad2(num[id]) + '</span><span class="fwho">' + (who === 'AUTO' ? 'Auto' : esc(ini(who))) + '</span><span class="fwhat">' + esc(what) + '</span><span class="fouts">' + outs.map(chip).join('') + '</span></div>').join('')).join('') + '</div>');
+  }
+  function wireFlowMap(root) {
+    root.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => {
+      const t = $('#fm-' + b.dataset.go); if (!t) return;
+      t.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash');
+    }));
+  }
   const STAGE_AXES = {
     tender: {
       needs: 'An invitation to tender from the client.',
@@ -1664,7 +1717,8 @@
       ['A handoff notifies the department that must act next (e.g. hand-over → Procurement, CBE sent → Technical, PO sent → Project Control).', 'A rejection or return notifies the department it goes back to.', 'Awards reach the Project Manager and Project Control.', 'Deadlines are added every day: tender deadline near or passed, client answer overdue.', 'Each department marks its own as read and picks what it wants in the app or by email (email simulated).']
         .map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>');
     const depts = '<div class="depts">' + M().departments.map((x) => '<div class="' + (x.code === me().department ? 'me' : '') + '"><span class="ini" style="display:inline-flex;width:36px;height:36px;align-items:center;justify-content:center;background:var(--ink);color:#fff;font-weight:700;font-size:13px">' + esc(ini(x.code)) + '</span><b>' + esc(x.label) + '</b><span class="small muted">' + esc(DEPT_DOES[x.code] || '') + '</span></div>').join('') + '</div>';
-    view.innerHTML = page(h, tiles + detail + '<div class="grid g2">' + statuses + notify + '</div><h2 style="margin-top:8px">Departments</h2>' + depts);
+    view.innerHTML = page(h, flowMap() + tiles + detail + '<div class="grid g2">' + statuses + notify + '</div><h2 style="margin-top:8px">Departments</h2>' + depts);
+    wireFlowMap(view);
     view.querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => {
       S.stage = b.dataset.st;
       view.querySelectorAll('[data-st]').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', on); });
