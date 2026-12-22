@@ -9,11 +9,12 @@ const NOISE = new Set(['estimate_saved', 'boq_saved', 'cbe_saved', 'offer_upload
 const DEFAULT_NOTIFY = {
   status_changed: (e) => (e.to === 'awarded' ? ['PM', 'PC'] : []),
   po_sent_to_client: () => ['PC'],
-  client_answer: (e) => (e.result === 'rejected' ? [] : ['PROC', 'PC']),
+  po_client_answer: (e) => (e.result === 'rejected' ? [] : ['PC']),
+  po_vendor_answer: (e) => (e.result === 'accepted' ? [] : ['PC', 'CPO']),
 };
 const PREFS = { reaches: { app: true, email: true }, rejected: { app: true, email: true }, deadline: { app: true, email: false }, approved: { app: true, email: true } };
-const isReject = (e) => /reject|return/.test(e.action) || (e.action === 'client_answer' && e.result === 'rejected');
-const isApproval = (e) => ['po_approved', 'po_completed', 'po_ready_for_issue', 'pm_approved', 'rfq_completed'].includes(e.action);
+const isReject = (e) => /reject|return|cancel|refuse/.test(e.action) || ['rejected', 'refused', 'not_accepted'].includes(e.result);
+const isApproval = (e) => ['po_approved_all', 'po_binding', 'pos_all_binding', 'addendum_attached', 'pm_approved', 'rfq_completed'].includes(e.action);
 
 class Feed {
   constructor(store, tenders, projects, access, now) {
@@ -73,8 +74,9 @@ class Feed {
       if (r.kind === 'tender' && withMe && (s.overdue || s.reminder)) {
         items.push({ id: 'deadline:' + r.id + ':' + s.submission_deadline, at: today + 'T06:00:00.000Z', record: r.id, kind: 'tender', record_name: r.name, category: 'deadline', pref: 'deadline', deadline: { date: s.submission_deadline, overdue: !!s.overdue, days_left: s.days_left } });
       }
-      if (r.kind === 'project' && withMe && s.po && s.po.overdue) {
-        items.push({ id: 'deadline:' + r.id + ':client:' + s.po.expected_by, at: today + 'T06:00:00.000Z', record: r.id, kind: 'project', record_name: r.name, category: 'deadline', pref: 'deadline', deadline: { date: s.po.expected_by, overdue: true, client: true, po_rev: s.po.rev } });
+      for (const o of (r.kind === 'project' && s.pos_overdue) || []) {
+        if (o.who !== d) continue;
+        items.push({ id: 'deadline:' + r.id + ':' + o.po + ':' + o.kind, at: today + 'T06:00:00.000Z', record: r.id, kind: 'project', record_name: r.name, category: 'deadline', pref: 'deadline', deadline: { date: o.date, overdue: true, po: o.po, what: o.kind } });
       }
     }
     // Awards reach the Project Manager and Project Control through the award inbox (they don't see tenders).

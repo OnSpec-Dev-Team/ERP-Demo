@@ -153,21 +153,22 @@ function createApp(opts = {}) {
     submit_cbe: (u, id, d) => projects.submitCbe(u, id, d),
     tbe: (u, id, d, f) => projects.tbe(u, id, d, f),
     pm_decision: (u, id, d) => projects.pmDecision(u, id, d),
-    // Stage 5/6: PO / Contract and PO approvals
-    release_po: (u, id) => projects.releasePo(u, id),
-    save_po: (u, id, d) => projects.savePo(u, id, d),
-    submit_po: (u, id) => projects.submitPo(u, id),
-    po_decision: (u, id, d) => projects.poDecision(u, id, d),
-    // Stage 7: Client approval
-    client_not_needed: (u, id, d) => projects.clientNotNeeded(u, id, d),
-    send_to_client: (u, id, d, f) => projects.sendToClient(u, id, d, f),
-    client_answer: (u, id, d, f) => projects.clientAnswer(u, id, d, f),
-    // Stage 8: vendor POs
-    issue_vendor_po: (u, id, d, f) => projects.issueVendorPo(u, id, d, f),
-    vendor_ack: (u, id, d, f) => projects.vendorAck(u, id, d, f),
-    vendor_tech: (u, id, d) => projects.vendorTech(u, id, d),
-    vendor_pm: (u, id, d) => projects.vendorPm(u, id, d),
-    ack_handover: (u, id, d) => projects.ackHandover(u, id, d),
+    // Stages 5–9: one PO per package and vendor (pos.js)
+    save_po_draft: (u, id, d) => projects.savePoDraft(u, id, d),
+    po_tech_check: (u, id, d) => projects.poTechCheck(u, id, d),
+    send_po: (u, id, d, f) => projects.sendPo(u, id, d, f),
+    po_vendor_answer: (u, id, d, f) => projects.poVendorAnswer(u, id, d, f),
+    po_review: (u, id, d) => projects.poReview(u, id, d),
+    po_client_not_needed: (u, id, d) => projects.poClientNotNeeded(u, id, d),
+    po_send_to_client: (u, id, d, f) => projects.poSendToClient(u, id, d, f),
+    po_client_answer: (u, id, d, f) => projects.poClientAnswer(u, id, d, f),
+    po_send_for_ack: (u, id, d, f) => projects.poSendForAck(u, id, d, f),
+    po_ack: (u, id, d, f) => projects.poAck(u, id, d, f),
+    log_rfv: (u, id, d, f) => projects.logRfv(u, id, d, f),
+    rfv_decision: (u, id, d) => projects.rfvDecision(u, id, d),
+    save_addendum: (u, id, d) => projects.saveAddendum(u, id, d),
+    submit_addendum: (u, id, d, f) => projects.submitAddendum(u, id, d, f),
+    addendum_decision: (u, id, d) => projects.addendumDecision(u, id, d),
   };
   app.post('/api/projects/:id/actions/:action', upload.single('file'), wrap(async (req, res) => {
     const fn = PROJECT_ACTIONS[req.params.action];
@@ -175,20 +176,12 @@ function createApp(opts = {}) {
     access.checkProject(who(req), req.params.id);
     res.json({ ok: true, result: await fn(who(req), req.params.id, body(req), req.file) });
   }));
-  // PO as a PDF (any revision; ?rev=n, default the current one). Plain links carry ?as=<user id>.
+  // A PO as a PDF: ?number=PO-2605-VLV-EVG&rev=0 (any revision). Plain links carry ?as=<user id>.
   app.get('/api/projects/:id/po.pdf', wrap(async (req, res) => {
     access.checkProject(master.user(req.get('X-User-Id') || req.query.as), req.params.id);
-    const po = projects.poFile(req.params.id);
-    const rev = req.query.rev === undefined ? null : Number(req.query.rev);
-    const buf = await projects.poPdf(req.params.id, rev);
-    const r = rev === null ? po.revisions[po.revisions.length - 1].rev : rev;
-    res.set('Content-Type', 'application/pdf').set('Content-Disposition', 'inline; filename="' + po.number + '_Rev_' + String(r).padStart(2, '0') + '.pdf"').send(buf);
-  }));
-  // Vendor PO as a PDF (Stage 8): ?number=PO-2605-EVG-VLV&rev=0
-  app.get('/api/projects/:id/vendor-po.pdf', wrap(async (req, res) => {
-    access.checkProject(master.user(req.get('X-User-Id') || req.query.as), req.params.id);
-    const buf = await projects.vendorPoPdf(req.params.id, String(req.query.number || ''), Number(req.query.rev || 0));
-    res.set('Content-Type', 'application/pdf').set('Content-Disposition', 'inline; filename="' + String(req.query.number).replace(/[^A-Z0-9+-]/gi, '') + '_Rev_' + String(Number(req.query.rev || 0)).padStart(2, '0') + '.pdf"').send(buf);
+    const number = String(req.query.number || ''); const rev = Number(req.query.rev || 0);
+    const buf = await projects.poPdf(req.params.id, number, rev);
+    res.set('Content-Type', 'application/pdf').set('Content-Disposition', 'inline; filename="' + number.replace(/[^A-Z0-9-]/gi, '') + '-R' + String(rev).padStart(2, '0') + '.pdf"').send(buf);
   }));
   // Project documents (vendor offers, TBE files). Plain links carry ?as=<user id>.
   app.get('/api/projects/:id/documents/:docId', wrap((req, res) => {

@@ -56,7 +56,7 @@ test('CBE result: items can be split across vendors; send needs every commercial
   assert.deepEqual(c.projects.load(id).action_by, ['TECH']);
 });
 
-test('Technical rejects → Rev 1 for Procurement (starts from Rev 0); accepts → PM; PM returns → Rev 2; PM approves → Ready for PO', async () => {
+test('Technical rejects → Rev 1 for Procurement (starts from Rev 0); accepts → PM; PM returns → Rev 2; PM approves → draft POs', async () => {
   const c = setup();
   const { id, L } = await atRfq(c);
   await fill(c, id, L);
@@ -83,8 +83,9 @@ test('Technical rejects → Rev 1 for Procurement (starts from Rev 0); accepts �
   assert.equal(q.revisions.length, 3);
   assert.deepEqual(q.revisions.map((r) => r.tbe.result + '/' + (r.pm ? r.pm.result : '-')), ['rejected/-', 'accepted/returned', 'accepted/approved']);
   const p = c.projects.load(id);
-  assert.equal(p.step, 'ready_for_po');
-  assert.deepEqual(p.action_by, ['PM']);
+  assert.equal(p.step, 'po');
+  assert.deepEqual(p.action_by, ['PROC']); // its draft PO(s) are with Procurement at once
+  assert.equal(c.projects.posFile(id).pos.length, new Set(Object.values(q.revisions[2].items).map((x) => x.vendor_id)).size); // one PO per vendor
 });
 
 test('PM can reopen packaging at RFQ only until Procurement sends its first CBE result', async () => {

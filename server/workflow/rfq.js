@@ -6,7 +6,7 @@
 // across vendors) and each vendor's commercial terms. Every submission is a revision (Rev 0, 1, 2…):
 //   Procurement submits  ->  Technical reviews (TBE: accept / reject)  ->  PM final approval (approve / return)
 // A rejection or a return opens the next revision for Procurement, starting from the last one.
-// When every package is approved, the project is Ready for PO (Stage 5).
+// Each approved package gets its draft PO(s) at once (Stage 5, pos.js).
 //
 // File: projects/<PRJ>/rfq.json  { schema, packages: { <code>: Rfq } }
 //   Rfq = { code, name, package_rev, status: cbe|tbe|pm|approved, rev, draft, revisions: [...] }
@@ -262,11 +262,12 @@ const methods = {
       if (ok) q.status = 'approved';
       else this.nextRev(q, rev);
       this.writeRfq(id, r);
-      const all = Object.values(r.packages).every((x) => x.status === 'approved');
-      if (all) { p.step = 'ready_for_po'; p.stage = 'po'; }
-      this.save(p);
       this.log(id, user, ok ? 'pm_approved' : 'pm_returned', { package: q.code, rev: rev.rev, comment: rev.pm.comment, notify: ok ? ['PROC'] : ['PROC', 'TECH'] });
-      if (all) this.log(id, user, 'rfq_completed', { from: 'rfq', to: 'ready_for_po', packages: Object.keys(r.packages).length, notify: ['PROC'] });
+      // Approved: its draft PO(s), one per vendor, go to Procurement at once (Stage 5).
+      if (ok) this.createPackagePos(user, p, q);
+      const step = this.poStep(p);
+      this.save(p);
+      if (step && step.to === 'po') this.log(id, user, 'rfq_completed', { from: 'rfq', to: 'po', packages: Object.keys(r.packages).length });
       return q;
     });
   },

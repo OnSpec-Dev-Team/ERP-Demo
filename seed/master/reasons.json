@@ -109,7 +109,7 @@
     {
       "code": "PRICE",
       "label": "Price too high / over budget",
-      "route": "rfq"
+      "route": "po"
     },
     {
       "code": "VENDOR",
@@ -119,12 +119,12 @@
     {
       "code": "PAYMENT",
       "label": "Payment terms",
-      "route": "rfq"
+      "route": "po"
     },
     {
       "code": "DELIVERY",
       "label": "Delivery time",
-      "route": "rfq"
+      "route": "po"
     },
     {
       "code": "TECHNICAL",
@@ -201,6 +201,28 @@
     {
       "code": "TERMS",
       "label": "Does not accept the PO terms (payment, guarantees)"
+    },
+    {
+      "code": "OTHER",
+      "label": "Other (see comment)"
+    }
+  ],
+  "rfv_refuse": [
+    {
+      "code": "NOT_JUSTIFIED",
+      "label": "Not justified by the vendor"
+    },
+    {
+      "code": "CONTRACT",
+      "label": "Against the PO terms already acknowledged"
+    },
+    {
+      "code": "BUDGET",
+      "label": "No budget for the change"
+    },
+    {
+      "code": "CLIENT",
+      "label": "Client does not accept the change"
     },
     {
       "code": "OTHER",

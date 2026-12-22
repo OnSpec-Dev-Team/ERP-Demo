@@ -7,22 +7,16 @@
 const { RuleError, ForbiddenError, NotFoundError } = require('./errors');
 const { projectPlacement } = require('./placement');
 const { installRfq } = require('./rfq');
-const { installPo } = require('./po');
+const { installPos } = require('./pos');
 const { installPoPdf } = require('./po-pdf');
-const { installVendorPo } = require('./vendor-po');
-const { installHandover } = require('./handover');
 
 const STEP_LABELS = {
   packaging: 'Packaging',
   procurement_ack: 'Procurement acknowledgement',
   ready_for_rfq: 'Ready for RFQ', // older records; moved to rfq at start-up
   rfq: 'RFQ & evaluation',
-  ready_for_po: 'Ready for PO: PM releases the PO',
-  po: 'PO & approvals',
-  client_approval: 'Client approval',
-  ready_for_issue: 'PO issue & vendor acknowledgement',
-  handover: 'Handover: Project Manager acknowledges the binding vendor POs',
-  shipping: 'Ready for shipping (Stage 10)',
+  po: 'Purchase orders',
+  shipping: 'Ready for shipping (all POs binding)',
 };
 const pad = (n, w) => String(n).padStart(w, '0');
 const blank = (s) => s === undefined || s === null || String(s).trim() === '';
@@ -64,14 +58,9 @@ class ProjectService {
         this.save(p);
         continue;
       }
-      // Released before Stage 8 existed: make its vendor POs now.
-      if (p.step === 'ready_for_issue' && !this.vpoFile(id)) {
-        const po = this.poFile(id);
-        this.createVendorPos({ id: 'PROC' }, p, po, po.revisions[po.revisions.length - 1]);
-        this.save(p);
-        continue;
-      }
-      const n = projectPlacement(p, this.packages(id), this.rfqActors(id), this.poActors(id), this.vpoActors(id));
+      // Records from the old project-PO flow (before one PO per package): run `npm run seed` again.
+      if (['ready_for_po', 'client_approval', 'ready_for_issue', 'handover'].includes(p.step)) console.warn(id + ': step "' + p.step + '" is from the old PO flow; run npm run seed.');
+      const n = projectPlacement(p, this.packages(id), this.rfqActors(id), this.poActors(id));
       if (JSON.stringify([p.visible_to, p.action_by]) !== JSON.stringify([n.visible_to, n.action_by])) {
         this.store.writeJson(this.f(id, 'project.json'), Object.assign(p, n));
       }
@@ -80,7 +69,7 @@ class ProjectService {
 
   save(p) {
     p.updated_at = this.stamp();
-    Object.assign(p, projectPlacement(p, this.packages(p.id), this.rfqActors(p.id), this.poActors(p.id), this.vpoActors(p.id)));
+    Object.assign(p, projectPlacement(p, this.packages(p.id), this.rfqActors(p.id), this.poActors(p.id)));
     this.store.writeJson(this.f(p.id, 'project.json'), p);
   }
   log(id, user, action, extra) { this.store.appendJsonl(this.f(id, 'history.jsonl'), { at: this.stamp(), by: user.id, action, ...extra }); }
@@ -96,11 +85,11 @@ class ProjectService {
     return {
       id: p.id, tender_id: p.tender_id, name: p.name, client: this.master.companyName(p.client_id),
       contract_value: p.contract.value, currency: p.contract.currency, award_date: p.contract.award_date,
-      visible_to: p.visible_to || projectPlacement(p, this.packages(p.id), this.rfqActors(p.id), this.poActors(p.id), this.vpoActors(p.id)).visible_to,
-      action_by: p.action_by || projectPlacement(p, this.packages(p.id), this.rfqActors(p.id), this.poActors(p.id), this.vpoActors(p.id)).action_by,
+      visible_to: p.visible_to || projectPlacement(p, this.packages(p.id), this.rfqActors(p.id), this.poActors(p.id)).visible_to,
+      action_by: p.action_by || projectPlacement(p, this.packages(p.id), this.rfqActors(p.id), this.poActors(p.id)).action_by,
       rfq: this.rfqCounts(p.id),
-      po: (() => { const c = this.poCurrent(p.id); return c ? { rev: c.rev, status: c.status, expected_by: c.client && c.client.expected_by, overdue: c.status === 'client' && c.client.expected_by < this.today() } : null; })(),
-      vpo: this.vpoCounts(p.id),
+      pos: this.poCounts(p.id),
+      pos_overdue: this.poOverdue(p.id),
       status: p.status, stage: p.stage, step: p.step, step_label: STEP_LABELS[p.step] || p.step,
       procurement_ack: p.procurement_ack ? p.procurement_ack.at.slice(0, 10) : null, updated_at: p.updated_at,
       packages: this.packageCounts(p),
@@ -142,7 +131,7 @@ class ProjectService {
 
   detail(id, user) {
     const p = this.load(id);
-    return { project: p, summary: this.summary(p), baseline: this.baseline(id), packages: this.packageView(p), rfq: this.rfqView(p), po: this.poView(p), vendor_pos: this.vpoView(p), documents: this.pdocs(id), history: this.history(id).reverse(), actions: user ? this.allowedActions(p, user) : [] };
+    return { project: p, summary: this.summary(p), baseline: this.baseline(id), packages: this.packageView(p), rfq: this.rfqView(p), pos: this.posView(p), documents: this.pdocs(id), history: this.history(id).reverse(), actions: user ? this.allowedActions(p, user) : [] };
   }
 
   allowedActions(p, user) {
@@ -153,21 +142,25 @@ class ProjectService {
     if (user.department === 'PROC' && at('cbe')) a.push('save_cbe', 'upload_offer', 'submit_cbe');
     if (user.department === 'TECH' && at('tbe')) a.push('tbe');
     if (user.department === 'PM' && at('pm')) a.push('pm_decision');
-    const po = p.status === 'active' && p.step === 'po' ? this.poCurrent(p.id) : null;
-    if (user.department === 'PROC' && po && po.status === 'proc') a.push('save_po', 'submit_po');
-    if (user.department === 'PC' && po && po.status === 'pc') a.push('po_decision');
-    if (user.department === 'CPO' && po && po.status === 'cpo') a.push('po_decision');
-    if (user.department === 'PM' && p.status === 'active' && p.step === 'ready_for_po') a.push('release_po');
-    const cl = user.department === 'PM' && p.status === 'active' && p.step === 'client_approval' ? this.poCurrent(p.id) : null;
-    if (cl && cl.status === 'approved') a.push('client_not_needed', 'send_to_client');
-    if (cl && cl.status === 'client') a.push('client_answer');
-    const vp = p.status === 'active' ? this.vpoFile(p.id) : null;
-    const vs = (s) => !!vp && vp.pos.some((x) => x.status === s);
-    if (user.department === 'PROC' && vs('to_issue')) a.push('issue_vendor_po');
-    if (user.department === 'PROC' && vs('issued')) a.push('vendor_ack');
-    if (user.department === 'TECH' && vs('tech')) a.push('vendor_tech');
-    if (user.department === 'PM' && vs('pm')) a.push('vendor_pm');
-    if (user.department === 'PM' && p.status === 'active' && p.step === 'handover') a.push('ack_handover');
+    // Purchase orders: what this department can do on at least one PO (the POs tab shows which).
+    const f = p.status === 'active' ? this.posFile(p.id) : null;
+    const live = f ? f.pos.filter((s) => s.status !== 'cancelled').map((s) => ({ s, r: s.revisions[s.revisions.length - 1] })) : [];
+    const has = (fn) => live.some(fn);
+    const d = user.department;
+    if (d === 'PROC' && has(({ r }) => r.status === 'draft')) a.push('save_po_draft', 'send_po');
+    if (d === 'TECH' && has(({ r }) => r.status === 'draft' && r.tech_check && !r.tech_check.result)) a.push('po_tech_check');
+    if (d === 'PROC' && has(({ r }) => r.status === 'review' && !r.vendor)) a.push('po_vendor_answer');
+    if (d === 'PC' && has(({ r }) => r.status === 'review' && !r.pc)) a.push('po_review');
+    if (d === 'CPO' && has(({ r }) => r.status === 'review' && !r.cpo)) a.push('po_review');
+    if (d === 'PM' && has(({ r }) => r.status === 'approved')) a.push('po_client_not_needed', 'po_send_to_client');
+    if (d === 'PM' && has(({ r }) => r.status === 'client')) a.push('po_client_answer');
+    if (d === 'PROC' && has(({ r }) => r.status === 'to_ack')) a.push('po_send_for_ack');
+    if (d === 'PROC' && has(({ r }) => r.status === 'ack')) a.push('po_ack');
+    const rfv = (st) => has(({ s }) => (s.rfv || []).some((v) => v.status === st));
+    if (d === 'PM' && has(({ s, r }) => r.status === 'binding' && !(s.rfv || []).some((v) => !['refused', 'attached'].includes(v.status)))) a.push('log_rfv');
+    if (d === 'PM' && rfv('logged')) a.push('rfv_decision');
+    if (d === 'PROC' && rfv('proc')) a.push('save_addendum', 'submit_addendum');
+    if (d === 'PM' && rfv('pm_review')) a.push('addendum_decision');
     if (user.department === 'PM') {
       if (p.status === 'active' && p.step === 'packaging') a.push('save_packages', 'release_packages');
       if (p.status === 'active' && (p.step === 'procurement_ack' || (p.step === 'rfq' && !this.rfqStarted(p.id)))) a.push('reopen_packages');
@@ -405,9 +398,7 @@ Object.assign(ProjectService.prototype, {
   },
 });
 installRfq(ProjectService);
-installPo(ProjectService);
 installPoPdf(ProjectService);
-installVendorPo(ProjectService);
-installHandover(ProjectService);
+installPos(ProjectService);
 
 module.exports = { ProjectService, STEP_LABELS };

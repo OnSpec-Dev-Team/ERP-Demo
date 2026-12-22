@@ -431,7 +431,33 @@ async function seed(dataDir, opts = {}) {
     return p;
   }
 
-  // 13. All packages approved: waiting for PM to release the PO.
+  // ---------- PO helpers (one PO per package and vendor: PO-<prj>-<pkg>-<vendor>-Rnn) ----------
+  const poNo = (p, pkg, vcode) => 'PO-' + p.id.replace('PRJ-', '') + '-' + pkg + '-' + vcode;
+  const poRev = (p, n) => prj.posFile(p.id).pos.find((x) => x.number === n).revisions.length - 1;
+  // The PDF as Procurement / the PM downloads it, signed and uploaded as sent.
+  const poPdfFile = async (p, n) => { const r = poRev(p, n); return { originalname: n + '-R' + String(r).padStart(2, '0') + '_signed.pdf', buffer: await prj.poPdf(p.id, n, r) }; };
+  const sendPo = async (p, n, fields, sent = -2, due = 2, note = 'Sent by e-mail.') => {
+    await prj.savePoDraft(PROC, p.id, { number: n, fields });
+    await prj.sendPo(PROC, p.id, { number: n, sent_date: day(sent), expected_by: day(due), note }, await poPdfFile(p, n));
+  };
+  const vendorOk = (p, n, date = -1) => prj.poVendorAnswer(PROC, p.id, { number: n, result: 'accepted', date: day(date), comment: 'Signed draft returned.' }, doc(n + ' vendor acceptance'));
+  const allApprove = async (p, n, fields) => {
+    await sendPo(p, n, fields);
+    at(1, 10); await vendorOk(p, n);
+    at(1, 12); await prj.poReview(PC, p.id, { number: n, result: 'approved' });
+    at(1, 14); await prj.poReview(CPO, p.id, { number: n, result: 'approved', comment: 'Approved.' });
+  };
+  const toAck = async (p, n, fields, why = 'PREAPPROVED') => {
+    await allApprove(p, n, fields);
+    at(1, 15); await prj.poClientNotNeeded(PM, p.id, { number: n, reason_code: why, note: 'Vendor and items on the client\'s approved list.' });
+  };
+  const bindPo = async (p, n, fields) => {
+    await toAck(p, n, fields);
+    at(1, 16); await prj.poSendForAck(PROC, p.id, { number: n, sent_date: day(-1), expected_by: day(3), note: 'Signed and stamped PO sent by e-mail.' }, await poPdfFile(p, n));
+    at(0, 9); await prj.poAck(PROC, p.id, { number: n, result: 'acknowledged', date: day(0), comment: 'Signed and stamped PO returned.' }, doc(n + ' acknowledgement'));
+  };
+
+  // 13. Every package approved: three draft POs with Procurement (none sent yet).
   await approvedProject(30, {
     tender: { name: 'Sludge Dewatering Unit SDU-1 (fake)', client_id: 'CMP-0001', client_ref: 'NWA/T/2026/061', submission_deadline: day(-22), currency: 'USD' },
     docs: ['Invitation NWA-061'],
@@ -444,7 +470,8 @@ async function seed(dataDir, opts = {}) {
     ELP: { items: { 3: ['CMP-0105', 1.02, 'USD'] }, vendors: { 'CMP-0105': vendorTerms('VPS/Q/26/1201', { origin: 'United Arab Emirates', delivery: { qty: 14, unit: 'weeks', from: 'drawings' } }) } },
   });
 
-  // 14. PO released; Rev 00 rejected by Project Control (client contract no.); Rev 01 fixed, waiting for Project Control.
+  // 14. Approval round: Valves R00 rejected by Project Control (client contract no.) -> R01 draft;
+  //     Instruments with the vendor (PC approved, CPO pending); Cable vendor answer overdue.
   {
     const p = await approvedProject(32, {
       tender: { name: 'Reservoir Inlet Works RIW-3 (fake)', client_id: 'CMP-0002', client_ref: 'RSP-RIW-03', submission_deadline: day(-24), currency: 'USD' },
@@ -457,27 +484,23 @@ async function seed(dataDir, opts = {}) {
       INS: { items: { 2: ['CMP-0106', 0.98, 'USD'] }, vendors: { 'CMP-0106': vendorTerms('PIL-Q-5521', { origin: 'United Kingdom', incoterm: 'CIF' }) } },
       CBL: { items: { 3: ['CMP-0104', 0.96, 'USD'] }, vendors: { 'CMP-0104': vendorTerms('CCS-26-QT-0901', { delivery: { qty: null, unit: null, from: 'ex_stock' }, payment_terms: payP('net30') }) } },
     });
-    at(1, 9); await prj.releasePo(PM, p.id);
-    at(1, 11);
-    await prj.savePo(PROC, p.id, { type: 'po', site: 'SITE-BPS', care_of: 'SITE_MGR', client_contract_no: 'RSP-RIW-03', vat: 'VAT14' });
-    await prj.submitPo(PROC, p.id);
-    at(0, 9); await prj.poDecision(PC, p.id, { result: 'rejected', reason_code: 'CLIENT_REF', comment: 'RSP-RIW-03 is the tender reference: use the client contract no. from the signed contract (RSP-C-2026-118).' });
-    at(0, 10); await prj.savePo(PROC, p.id, { client_contract_no: 'RSP-C-2026-118' });
-    await prj.submitPo(PROC, p.id);
+    const F = { type: 'po', site: 'SITE-BPS', care_of: 'SITE_MGR', client_contract_no: 'RSP-RIW-03', vat: 'VAT14' };
+    const VLV = poNo(p, 'VLV', 'EVG'); const INS = poNo(p, 'INS', 'PIL'); const CBL = poNo(p, 'CBL', 'CCS');
+    at(1, 9);
+    await sendPo(p, VLV, F);
+    await sendPo(p, INS, { ...F, client_contract_no: 'RSP-C-2026-118' }, -1, 3);
+    await sendPo(p, CBL, { ...F, client_contract_no: 'RSP-C-2026-118' }, -3, -1);
+    at(0, 9);
+    await prj.poReview(PC, p.id, { number: VLV, result: 'rejected', reason_code: 'CLIENT_REF', comment: 'RSP-RIW-03 is the tender reference: use the client contract no. from the signed contract (RSP-C-2026-118).' });
+    await prj.poReview(PC, p.id, { number: INS, result: 'approved' });
+    await prj.poReview(PC, p.id, { number: CBL, result: 'approved' });
+    await prj.poReview(CPO, p.id, { number: CBL, result: 'approved' });
   }
 
-  // 15/16. Stage 7 samples: PO approved by Project Control and the CPO.
-  async function cpoApproved(daysAgo, spec, pkgs, fields) {
-    const p = await approvedProject(daysAgo, spec, pkgs);
-    at(1, 9); await prj.releasePo(PM, p.id);
-    at(1, 11); await prj.savePo(PROC, p.id, fields); await prj.submitPo(PROC, p.id);
-    at(1, 14); await prj.poDecision(PC, p.id, { result: 'approved' });
-    at(1, 16); await prj.poDecision(CPO, p.id, { result: 'approved', comment: 'Approved.' });
-    return p;
-  }
-  // 15. Sent to the client; the answer was expected yesterday (overdue). PM records the answer.
+  // 15. Client step (PM): Dosing PO with the client, answer overdue; Instruments approved by all three,
+  //     waiting for the PM's client decision; MCC vendor asked for a price change -> R01 draft.
   {
-    const p = await cpoApproved(34, {
+    const p = await approvedProject(34, {
       tender: { name: 'Disinfection Building DB-4 (fake)', client_id: 'CMP-0002', client_ref: 'RSP-DB-04', submission_deadline: day(-26), currency: 'USD' },
       docs: ['Invitation RSP-DB-04'],
       info: { consultant_id: 'CMP-0013', scope: { description: 'Chlorine dosing skid, gas detectors and the MCC for a disinfection building.', disciplines: ['mechanical', 'instrumentation', 'electrical'] }, dates: { expected_start: day(10), duration_months: 4 } },
@@ -487,14 +510,21 @@ async function seed(dataDir, opts = {}) {
       DOS: { items: { 1: ['CMP-0110', 0.99, 'USD'] }, vendors: { 'CMP-0110': vendorTerms('CD-7911', { origin: 'United Arab Emirates' }) } },
       INS: { items: { 2: ['CMP-0106', 1.01, 'USD'] }, vendors: { 'CMP-0106': vendorTerms('PIL-Q-5604', { origin: 'United Kingdom', incoterm: 'CIF' }) } },
       ELP: { items: { 3: ['CMP-0105', 0.97, 'USD'] }, vendors: { 'CMP-0105': vendorTerms('VPS/Q/26/1288', { origin: 'United Arab Emirates', delivery: { qty: 12, unit: 'weeks', from: 'drawings' } }) } },
-    }, { type: 'po', site: 'SITE-CHL', care_of: 'CONSULTANT', client_contract_no: 'RSP-C-2026-131', vat: 'VAT14' });
-    at(0, 8);
-    const sentPdf = await prj.poPdf(p.id, null); // the PDF the PM downloaded, then uploaded as sent
-    await prj.sendToClient(PM, p.id, { sent_date: clockDay(-6), expected_by: clockDay(-1), note: 'Sent to the consultant for the client, by e-mail.' }, { originalname: 'PO-' + p.id + '-01_Rev_00_signed.pdf', buffer: sentPdf });
+    });
+    const F = { type: 'po', site: 'SITE-CHL', care_of: 'CONSULTANT', client_contract_no: 'RSP-C-2026-131', vat: 'VAT14' };
+    const DOS = poNo(p, 'DOS', 'CDS'); const INS = poNo(p, 'INS', 'PIL'); const ELP = poNo(p, 'ELP', 'VPS');
+    at(2, 16);
+    await allApprove(p, DOS, F);
+    at(1, 16); await prj.poSendToClient(PM, p.id, { number: DOS, sent_date: day(-1), expected_by: day(-1), note: 'Sent to the consultant for the client, by e-mail.' }, await poPdfFile(p, DOS));
+    at(2, 16); await allApprove(p, INS, F);
+    at(2, 16); await sendPo(p, ELP, F);
+    at(0, 10); await prj.poVendorAnswer(PROC, p.id, { number: ELP, result: 'comments', date: day(0), deviations: ['price', 'delivery'], comment: 'Copper surcharge +4% on the MCC; delivery 14 weeks instead of 12.' }, doc('Volt Power comments on ' + ELP));
   }
-  // 16. Client approval not needed: ready for PO issue (Stage 8).
+
+  // 16. Vendor acknowledgement (Procurement): Valves to send for acknowledgement (client not needed);
+  //     Cable binding.
   {
-    const p = await cpoApproved(35, {
+    const p = await approvedProject(35, {
       tender: { name: 'Pump Station Spares PS-7 (fake)', client_id: 'CMP-0001', client_ref: 'NWA/T/2026/070', submission_deadline: day(-27), currency: 'USD' },
       docs: ['Invitation NWA-070'],
       info: { consultant_id: 'CMP-0011', scope: { description: 'Spare valves and cable for an existing pump station.', disciplines: ['piping', 'electrical'] }, dates: { expected_start: day(5), duration_months: 2 } },
@@ -503,22 +533,16 @@ async function seed(dataDir, opts = {}) {
     }, {
       VLV: { items: { 1: ['CMP-0103', 0.98, 'USD'] }, vendors: { 'CMP-0103': vendorTerms('EV-2026-7712', { origin: 'Germany', incoterm: 'DAP' }) } },
       CBL: { items: { 2: ['CMP-0104', 0.95, 'USD'] }, vendors: { 'CMP-0104': vendorTerms('CCS-26-QT-0950', { delivery: { qty: null, unit: null, from: 'ex_stock' }, payment_terms: payP('net30') }) } },
-    }, { type: 'po', site: 'STORE-CAI', care_of: 'STORE', client_contract_no: 'NWA-C-2026-070', vat: 'VAT14' });
-    at(0, 9); await prj.clientNotNeeded(PM, p.id, { reason_code: 'NOT_IN_CONTRACT', note: 'Spares: the contract asks for client approval of main equipment only.' });
+    });
+    const F = { type: 'po', site: 'STORE-CAI', care_of: 'STORE', client_contract_no: 'NWA-C-2026-070', vat: 'VAT14' };
+    at(2, 16); await toAck(p, poNo(p, 'VLV', 'EVG'), F, 'NOT_IN_CONTRACT');
+    at(2, 16); await bindPo(p, poNo(p, 'CBL', 'CCS'), F);
   }
 
-  // ---------- 17/18. Stage 8 samples: vendor POs issued and acknowledged ----------
-  // Vendor PO as Procurement downloads it (Download PDF), signed and uploaded as sent.
-  const vpoPdf = async (id, number, rev = 0) => ({ originalname: number + '_Rev_' + String(rev).padStart(2, '0') + '_signed.pdf', buffer: await prj.vendorPoPdf(id, number, rev) });
-  const vpoNo = (id, code, pkgs) => 'PO-' + id.replace('PRJ-', '') + '-' + code + '-' + pkgs;
-  const released = async (daysAgo, spec, pkgs, fields) => {
-    const p = await cpoApproved(daysAgo, spec, pkgs, fields);
-    at(0, 8); await prj.clientNotNeeded(PM, p.id, { reason_code: 'PREAPPROVED', note: 'Vendors and items on the client\'s approved list.' });
-    return p;
-  };
-  // 17. Four vendor POs at different points: binding, issued and overdue, deviations with Technical, still to issue.
+  // 17. Every point at once: Valves binding; Cable acknowledgement overdue; Pumps model change waiting
+  //     for Technical (R01); MCC with the client approved; Instruments still a draft.
   {
-    const p = await released(36, {
+    const p = await approvedProject(36, {
       tender: { name: 'Booster Station BS-5 (fake)', client_id: 'CMP-0003', client_ref: 'GDC-BS-05', submission_deadline: day(-28), currency: 'USD' },
       docs: ['Invitation GDC-BS-05'],
       info: { consultant_id: 'CMP-0012', scope: { description: 'Valves, booster pumps, MCC and cabling for a booster station.', disciplines: ['piping', 'mechanical', 'electrical'] }, dates: { expected_start: day(15), duration_months: 6 } },
@@ -530,21 +554,26 @@ async function seed(dataDir, opts = {}) {
       CBL: { items: { 3: ['CMP-0104', 0.95, 'USD'] }, vendors: { 'CMP-0104': vendorTerms('CCS-26-QT-1004', { delivery: { qty: null, unit: null, from: 'ex_stock' }, payment_terms: payP('net30') }) } },
       ELP: { items: { 4: ['CMP-0104', 1.01, 'USD'] }, vendors: { 'CMP-0104': vendorTerms('CCS-26-QT-1005', { delivery: { qty: 12, unit: 'weeks', from: 'drawings' } }) } },
       INS: { items: { 5: ['CMP-0106', 1.0, 'USD'] }, vendors: { 'CMP-0106': vendorTerms('PIL-Q-5702', { origin: 'United Kingdom', incoterm: 'CIF' }) } },
-    }, { type: 'po', site: 'SITE-BPS', care_of: 'SITE_MGR', client_contract_no: 'GDC-C-2026-205', vat: 'VAT14' });
-    const EVG = vpoNo(p.id, 'EVG', 'VLV'); const CCS = vpoNo(p.id, 'CCS', 'ELP+CBL'); const AQP = vpoNo(p.id, 'AQP', 'PMP');
-    at(0, 9);
-    await prj.issueVendorPo(PROC, p.id, { number: EVG, rev: 0, issue_date: day(-6), expected_by: day(-2), note: 'Sent by e-mail.' }, await vpoPdf(p.id, EVG));
-    await prj.issueVendorPo(PROC, p.id, { number: CCS, rev: 0, issue_date: day(-6), expected_by: day(-1), note: 'Sent by e-mail.' }, await vpoPdf(p.id, CCS));
-    await prj.issueVendorPo(PROC, p.id, { number: AQP, rev: 0, issue_date: day(-5), expected_by: day(2), note: 'Sent by courier.' }, await vpoPdf(p.id, AQP));
-    at(0, 10);
-    await prj.vendorAck(PROC, p.id, { number: EVG, rev: 0, result: 'accepted', date: day(-3), comment: 'Signed and stamped PO returned.' }, doc('EuroValve PO acknowledgement'));
-    await prj.vendorAck(PROC, p.id, { number: AQP, rev: 0, result: 'deviations', date: day(-1), deviations: ['item', 'delivery'], comment: 'Offers model AQ-B125 instead of AQ-B120 (same duty point), delivery 18 weeks instead of 16.' }, doc('AquaPump PO acknowledgement with deviations'));
-    // Precision Instruments (INS) is still to issue.
+    });
+    const F = { type: 'po', site: 'SITE-BPS', care_of: 'SITE_MGR', client_contract_no: 'GDC-C-2026-205', vat: 'VAT14' };
+    const PMP = poNo(p, 'PMP', 'AQP'); const CBL = poNo(p, 'CBL', 'CCS'); const ELP = poNo(p, 'ELP', 'CCS');
+    at(2, 16); await bindPo(p, poNo(p, 'VLV', 'EVG'), F);
+    at(2, 16); await toAck(p, CBL, F);
+    at(1, 16); await prj.poSendForAck(PROC, p.id, { number: CBL, sent_date: day(-3), expected_by: day(-1), note: 'Sent by e-mail.' }, await poPdfFile(p, CBL));
+    at(2, 16); await allApprove(p, ELP, F);
+    at(1, 16); await prj.poSendToClient(PM, p.id, { number: ELP, sent_date: day(-1), expected_by: day(4) }, await poPdfFile(p, ELP));
+    at(0, 8); await prj.poClientAnswer(PM, p.id, { number: ELP, result: 'approved_comments', date: day(0), comment: 'Approved; send the MCC drawings with the first submittal.' }, doc('Client approval ' + ELP));
+    at(2, 16); await sendPo(p, PMP, F);
+    at(0, 9); await prj.poVendorAnswer(PROC, p.id, { number: PMP, result: 'comments', date: day(0), deviations: ['item', 'delivery'], comment: 'Offers model AQ-B125 instead of AQ-B120 (same duty point), delivery 18 weeks instead of 16.' }, doc('AquaPump comments on ' + PMP));
+    const lid = prj.load(p.id).items.find((l) => l.item_no === '2').line_id;
+    at(0, 10); await prj.savePoDraft(PROC, p.id, { number: PMP, lines: { [lid]: { model: 'AquaPump AQ-B125' } }, terms: { delivery: { qty: 18, unit: 'weeks', from: 'drawings' } } });
+    // Precision Instruments (INS) is still a draft.
   }
-  // 18. A vendor rejected its PO: Valves went back to RFQ, re-quoted to another vendor, project PO Rev 01
-  //     released; the new vendor's PO is to issue, the cable vendor's PO stayed binding.
+
+  // 18. The Valves vendor refused its PO: package back to RFQ, re-quoted to Steel Line Piping, approved
+  //     again -> its new draft PO; Cable stayed binding.
   {
-    const p = await released(38, {
+    const p = await approvedProject(38, {
       tender: { name: 'Filtration Plant FP-2 (fake)', client_id: 'CMP-0001', client_ref: 'NWA/T/2026/074', submission_deadline: day(-30), currency: 'USD' },
       docs: ['Invitation NWA-074'],
       info: { consultant_id: 'CMP-0011', scope: { description: 'Valves and cabling for the filter gallery of a filtration plant.', disciplines: ['piping', 'electrical'] }, dates: { expected_start: day(20), duration_months: 5 } },
@@ -553,28 +582,19 @@ async function seed(dataDir, opts = {}) {
     }, {
       VLV: { items: { 1: ['CMP-0103', 0.96, 'USD'] }, vendors: { 'CMP-0103': vendorTerms('EV-2026-7833', { origin: 'Germany' }) } },
       CBL: { items: { 2: ['CMP-0104', 0.97, 'USD'] }, vendors: { 'CMP-0104': vendorTerms('CCS-26-QT-1010', { delivery: { qty: null, unit: null, from: 'ex_stock' }, payment_terms: payP('net30') }) } },
-    }, { type: 'po', site: 'SITE-WTP', care_of: 'SITE_MGR', client_contract_no: 'NWA-C-2026-074', vat: 'VAT14' });
-    const EVG = vpoNo(p.id, 'EVG', 'VLV'); const CCS = vpoNo(p.id, 'CCS', 'CBL');
-    at(0, 9);
-    await prj.issueVendorPo(PROC, p.id, { number: EVG, rev: 0, issue_date: day(-6), expected_by: day(-2) }, await vpoPdf(p.id, EVG));
-    await prj.issueVendorPo(PROC, p.id, { number: CCS, rev: 0, issue_date: day(-6), expected_by: day(-2) }, await vpoPdf(p.id, CCS));
-    at(0, 10);
-    await prj.vendorAck(PROC, p.id, { number: CCS, rev: 0, result: 'accepted', date: day(-4) }, doc('CCS PO acknowledgement'));
-    await prj.vendorAck(PROC, p.id, { number: EVG, rev: 0, result: 'rejected', date: day(-3), reason_code: 'CAPACITY', comment: 'Factory fully booked until April: cannot deliver DN300 PN10 valves in time.' }, doc('EuroValve PO rejection'));
-    // Valves re-quoted to Steel Line Piping (Rev 1), accepted by Technical, approved by the PM
+    });
+    const F = { type: 'po', site: 'SITE-WTP', care_of: 'SITE_MGR', client_contract_no: 'NWA-C-2026-074', vat: 'VAT14' };
+    const EVG = poNo(p, 'VLV', 'EVG');
+    at(2, 16); await bindPo(p, poNo(p, 'CBL', 'CCS'), F);
+    at(2, 16); await sendPo(p, EVG, F);
+    at(0, 10); await prj.poVendorAnswer(PROC, p.id, { number: EVG, result: 'refused', date: day(0), reason_code: 'CAPACITY', comment: 'Factory fully booked until April: cannot deliver DN300 PN10 valves in time.' }, null);
     const lid = prj.load(p.id).items.find((l) => l.item_no === '1');
     at(0, 11);
-    await prj.saveCbe(PROC, p.id, { code: 'VLV', items: { [lid.line_id]: { vendor_id: 'CMP-0102', unit_price: Math.round(lid.est_unit_cost * 1.02), currency: 'USD' } }, vendors: { 'CMP-0102': vendorTerms('SLP-Q-26-0331', { delivery: { qty: 8, unit: 'weeks', from: 'po_ack' } }) }, fx: [], note: 'EuroValve rejected its PO (no capacity): re-quoted to Steel Line Piping.' });
+    await prj.saveCbe(PROC, p.id, { code: 'VLV', items: { [lid.line_id]: { vendor_id: 'CMP-0102', unit_price: Math.round(lid.est_unit_cost * 1.02), currency: 'USD' } }, vendors: { 'CMP-0102': vendorTerms('SLP-Q-26-0331', { delivery: { qty: 8, unit: 'weeks', from: 'po_ack' } }) }, fx: [], note: 'EuroValve refused its PO (no capacity): re-quoted to Steel Line Piping.' });
     await prj.uploadOffer(PROC, p.id, { code: 'VLV', vendor_id: 'CMP-0102' }, doc('Offer SLP-Q-26-0331'));
     await prj.submitCbe(PROC, p.id, { code: 'VLV' });
     at(0, 12); await prj.tbe(TECH, p.id, { code: 'VLV', result: 'accepted' });
     at(0, 13); await prj.pmDecision(PM, p.id, { code: 'VLV', result: 'approved', comment: 'Approved: price 2% over the first offer.' });
-    // Project PO Rev 01 through Project Control and the CPO; client approval not needed
-    at(0, 14); await prj.releasePo(PM, p.id);
-    await prj.submitPo(PROC, p.id);
-    at(0, 15); await prj.poDecision(PC, p.id, { result: 'approved' });
-    await prj.poDecision(CPO, p.id, { result: 'approved', comment: 'Approved after the vendor change.' });
-    at(0, 16); await prj.clientNotNeeded(PM, p.id, { reason_code: 'PREAPPROVED', note: 'Steel Line Piping is on the client\'s approved list.' });
   }
 
   // ---------- 11. Awarded, waiting for PM to open the project ----------
@@ -587,36 +607,28 @@ async function seed(dataDir, opts = {}) {
     awardDaysAgo: 1,
   });
 
-  // ---------- 19/20. Stage 9 samples: every vendor PO binding ----------
-  const allBinding = async (daysAgo, spec, pkgs, fields, acks) => {
-    const p = await released(daysAgo, spec, pkgs, fields);
-    const f = prj.vpoFile(p.id);
-    at(0, 9);
-    for (const x of f.pos) await prj.issueVendorPo(PROC, p.id, { number: x.number, rev: x.rev, issue_date: day(-5), expected_by: day(-1), note: 'Sent by e-mail.' }, await vpoPdf(p.id, x.number, x.rev));
-    at(0, 10);
-    for (const x of f.pos) {
-      const a = acks[x.vendor_id] || {};
-      await prj.vendorAck(PROC, p.id, { number: x.number, rev: x.rev, result: a.deviations ? 'deviations' : 'accepted', date: day(-2), deviations: a.deviations, comment: a.comment || 'Signed and stamped PO returned.' }, doc(master.companyName(x.vendor_id) + ' PO acknowledgement'));
-      if (a.deviations) { at(0, 11); await prj.vendorPm(PM, p.id, { number: x.number, rev: x.rev, result: 'accepted', comment: a.pm }); }
-    }
-    return p;
-  };
-  // 19. All vendor POs binding (one with an accepted delivery deviation): waiting for the PM to acknowledge.
-  await allBinding(40, {
-    tender: { name: 'Clear Water Tank CWT-3 (fake)', client_id: 'CMP-0002', client_ref: 'RSP-CWT-03', submission_deadline: day(-32), currency: 'USD' },
-    docs: ['Invitation RSP-CWT-03'],
-    info: { consultant_id: 'CMP-0013', scope: { description: 'Inlet valves and level instruments for a clear water tank.', disciplines: ['piping', 'instrumentation'] }, dates: { expected_start: day(12), duration_months: 3 } },
-    lines: [L('1', 'Gate valve DN400 PN10', 'piping', 'nos', 4, 3100), L('2', 'Radar level transmitter', 'instrumentation', 'nos', 3, 2400)],
-    markups: { overhead_pct: 7, contingency_pct: 4, margin_pct: 11 }, awardDaysAgo: 14,
-  }, {
-    VLV: { items: { 1: ['CMP-0102', 0.98, 'USD'] }, vendors: { 'CMP-0102': vendorTerms('SLP-Q-26-0352', { delivery: { qty: 8, unit: 'weeks', from: 'po_ack' } }) } },
-    INS: { items: { 2: ['CMP-0106', 1.0, 'USD'] }, vendors: { 'CMP-0106': vendorTerms('PIL-Q-5731', { origin: 'United Kingdom', incoterm: 'CIF' }) } },
-  }, { type: 'po', site: 'SITE-CHL', care_of: 'CONSULTANT', client_contract_no: 'RSP-C-2026-140', vat: 'VAT14' }, {
-    'CMP-0106': { deviations: ['delivery'], comment: 'Delivery 10 weeks instead of 8.', pm: 'Accepted: still within the installation window.' },
-  });
-  // 20. Handover acknowledged by the PM: ready for shipping (Stage 10, not built yet).
+  // ---------- 19/20. Every PO binding: ready for shipping; variations (RFV / addendum) ----------
+  // 19. Valves binding with an open Request for Variation logged by the PM (to decide); Instruments binding.
   {
-    const p = await allBinding(42, {
+    const p = await approvedProject(40, {
+      tender: { name: 'Clear Water Tank CWT-3 (fake)', client_id: 'CMP-0002', client_ref: 'RSP-CWT-03', submission_deadline: day(-32), currency: 'USD' },
+      docs: ['Invitation RSP-CWT-03'],
+      info: { consultant_id: 'CMP-0013', scope: { description: 'Inlet valves and level instruments for a clear water tank.', disciplines: ['piping', 'instrumentation'] }, dates: { expected_start: day(12), duration_months: 3 } },
+      lines: [L('1', 'Gate valve DN400 PN10', 'piping', 'nos', 4, 3100), L('2', 'Radar level transmitter', 'instrumentation', 'nos', 3, 2400)],
+      markups: { overhead_pct: 7, contingency_pct: 4, margin_pct: 11 }, awardDaysAgo: 14,
+    }, {
+      VLV: { items: { 1: ['CMP-0102', 0.98, 'USD'] }, vendors: { 'CMP-0102': vendorTerms('SLP-Q-26-0352', { delivery: { qty: 8, unit: 'weeks', from: 'po_ack' } }) } },
+      INS: { items: { 2: ['CMP-0106', 1.0, 'USD'] }, vendors: { 'CMP-0106': vendorTerms('PIL-Q-5731', { origin: 'United Kingdom', incoterm: 'CIF' }) } },
+    });
+    const F = { type: 'po', site: 'SITE-CHL', care_of: 'CONSULTANT', client_contract_no: 'RSP-C-2026-140', vat: 'VAT14' };
+    const VLV = poNo(p, 'VLV', 'SLP');
+    at(2, 16); await bindPo(p, VLV, F);
+    at(2, 16); await bindPo(p, poNo(p, 'INS', 'PIL'), F);
+    at(0, 11); await prj.logRfv(PM, p.id, { number: VLV, changes: ['delivery'], date: day(0), comment: 'Steel Line Piping asks for 10 weeks instead of 8: casting delay at their foundry.' }, doc('Steel Line Piping request for variation'));
+  }
+  // 20. Pumps binding with addendum A01 attached (copper price); Cable addendum drafted, waiting for the PM.
+  {
+    const p = await approvedProject(42, {
       tender: { name: 'Sludge Pumps SP-1 (fake)', client_id: 'CMP-0003', client_ref: 'GDC-SP-01', submission_deadline: day(-34), currency: 'USD' },
       docs: ['Invitation GDC-SP-01'],
       info: { consultant_id: 'CMP-0012', scope: { description: 'Sludge pumps and their power cable.', disciplines: ['mechanical', 'electrical'] }, dates: { expected_start: day(8), duration_months: 3 } },
@@ -625,8 +637,25 @@ async function seed(dataDir, opts = {}) {
     }, {
       PMP: { items: { 1: ['CMP-0109', 0.99, 'USD'] }, vendors: { 'CMP-0109': vendorTerms('AQ-Q-26-0431', { origin: 'Italy', incoterm: 'FCA' }) } },
       CBL: { items: { 2: ['CMP-0104', 0.96, 'USD'] }, vendors: { 'CMP-0104': vendorTerms('CCS-26-QT-1031', { delivery: { qty: null, unit: null, from: 'ex_stock' }, payment_terms: payP('net30') }) } },
-    }, { type: 'po', site: 'SITE-BPS', care_of: 'SITE_MGR', client_contract_no: 'GDC-C-2026-212', vat: 'VAT14' }, {});
-    at(0, 12); await prj.ackHandover(PM, p.id, { note: 'All vendor POs received. Shipping to be followed with Procurement.' });
+    });
+    const F = { type: 'po', site: 'SITE-BPS', care_of: 'SITE_MGR', client_contract_no: 'GDC-C-2026-212', vat: 'VAT14' };
+    const PMP = poNo(p, 'PMP', 'AQP'); const CBL = poNo(p, 'CBL', 'CCS');
+    at(2, 16); await bindPo(p, PMP, F);
+    at(2, 16); await bindPo(p, CBL, F);
+    const items = prj.load(p.id).items;
+    at(0, 10);
+    await prj.logRfv(PM, p.id, { number: PMP, changes: ['incoterm'], date: day(0), comment: 'AquaPump asks for FCA Genoa to become EXW: their forwarder changed.' }, doc('AquaPump request for variation'));
+    await prj.rfvDecision(PM, p.id, { number: PMP, rfv: 1, result: 'to_procurement', comment: 'Acceptable if the price is reduced by the freight.' });
+    await prj.saveAddendum(PROC, p.id, { number: PMP, rfv: 1, terms: { incoterm: 'EXW' }, note: 'EXW, freight arranged by us.' });
+    await prj.submitAddendum(PROC, p.id, { number: PMP, rfv: 1 }, doc('Addendum 01 signed by AquaPump'));
+    at(0, 11); await prj.addendumDecision(PM, p.id, { number: PMP, rfv: 1, result: 'approved', comment: 'Approved.' });
+    at(0, 12);
+    await prj.logRfv(PM, p.id, { number: CBL, changes: ['price', 'quantity'], date: day(0), comment: 'Copper surcharge and +40 m for the revised cable route.' }, doc('CCS request for variation'));
+    await prj.rfvDecision(PM, p.id, { number: CBL, rfv: 1, result: 'to_procurement' });
+    const lid = items.find((l) => l.item_no === '2');
+    const cur = prj.posFile(p.id).pos.find((x) => x.number === CBL).revisions[0].lines[0];
+    await prj.saveAddendum(PROC, p.id, { number: CBL, rfv: 1, lines: { [lid.line_id]: { unit_price: Math.round(cur.unit_price * 1.05 * 100) / 100, qty: 340 } } });
+    at(0, 13); await prj.submitAddendum(PROC, p.id, { number: CBL, rfv: 1 }, doc('Addendum 01 signed by CCS'));
   }
 
   // Notifications: what happened before today counts as already read, so each department
