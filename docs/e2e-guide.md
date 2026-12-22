@@ -30,7 +30,7 @@ Each step checks **the rule**, not only that a button works:
 - **Who sees what**: the next department must see the record after hand-over and must not see it before (screen and server, `403`).
 - **Where it goes next**: step bar, status, and the record leaving or entering a department's list.
 
-Examples: making item / model deviations skip Technical makes script 05 fail at *Technical first*. Removing the "unit" check in `server/workflow/tender.js` makes script 01 fail at *hand-over is refused while a BOQ line has no unit*, and the steps after it are skipped (the story cannot go on).
+Examples: removing the PDF reference check in `server/workflow/pos.js` makes script 04 fail at *not PO-2604-DOS-CDS-R00*. Removing the "unit" check in `server/workflow/tender.js` makes script 01 fail at *hand-over is refused while a BOQ line has no unit*, and the steps after it are skipped (the story cannot go on).
 
 ## Scripts
 | Script | Covers |
@@ -39,6 +39,6 @@ Examples: making item / model deviations skip Technical makes script 05 fail at 
 | `01-tender` | Stage 1, Scenario A: register (document mandatory) → Procurement can't see it → extract info + BOQ → hand-over refused for a missing unit, then BOQ locked → estimate refused with a missing price → sent to BD, leaves Procurement → submission → award → PM sees it in Ready for Award. |
 | `02-award-package` | Stages 2–3: PM opens `TND-2026-0018` as a project → nobody else sees it → release refused while an item has no package → Procurement acknowledges → one RFQ per package; Technical sees it, BD never. |
 | `03-rfq` | Stage 4 on `PRJ-2602` Pumps: CBE result (vendor, price, terms, payment) → refused without the offer file → Technical rejects (comment required) → Rev 1 back to Procurement with prices kept → accepted → PM approves; Rev 0 and 1 kept; Project Control read-only. |
-| `04-po-client` | Stages 5–7 on `PRJ-2604`: release → PO data missing refused → PC approves → CPO rejects (package must be ticked), only Dosing back to RFQ → Rev 01 keeps the PO data → client: Rev 00 file refused, Rev 01 accepted → approval needs the client's file → vendor POs made. |
-| `05-vendor-po` | Stage 8 on `PRJ-2607/2608/2609` with `test-data/vendor-answers/`: another vendor's PDF refused at issue → accepted needs the vendor's file → delivery deviation to the PM → all binding → item / model deviation to Technical first, PM needs a comment to overrule → cancelled PO sends only its packages back to RFQ → rejection without a file. |
-| `06-handover` | Stage 9 on `PRJ-2610/2611`: the handover reaches the PM's work by itself → Procurement and Technical can read but not acknowledge (server says 403) → the dialog lists every binding vendor PO with its deviations, note optional → a second acknowledgement is refused → ready for shipping, shown in History. |
+| `04-po-approvals` | Stages 5–6 on `PRJ-2604/2605`: draft refused with PO data missing, then with another PO's PDF → make / model change waits for Technical (comment required to refuse) → PC approves, CPO rejects for price → R01 for Procurement → vendor's letter required to accept → approved once all three did → vendor comments make R01. |
+| `05-client-ack` | Stages 7–8 on `PRJ-2606/2608/2609`: client rejects for the site → R01 → client not needed → sent for acknowledgement → signed PO required → binding → overdue acknowledgement recorded → vendor refuses: PO cancelled, Valves back to RFQ with the note. |
+| `06-variations` | Stage 9 on `PRJ-2610/2611`: PM sends the RFV to Procurement → addendum fields only for what was asked → signed file required → PM approves: `-A01` → no "item" in a request, vendor's letter required → PM returns an addendum to Procurement. |

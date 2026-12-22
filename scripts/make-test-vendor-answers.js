@@ -1,7 +1,7 @@
 'use strict';
-// Writes test-data/vendor-answers/: five fake vendor acknowledgement letters (accepted, or accepted with
-// deviations) for the vendor POs in the sample data (npm run seed), to upload with
-// "Record the vendor's answer" (Stage 8). Each letter ends with the exact values to enter.
+// Writes test-data/vendor-answers/: six fake vendor letters (answers on a PO sent, acknowledgements,
+// a Request for Variation) for the POs in the sample data (npm run seed), to upload in the POs tab.
+// Each letter ends with the exact values to enter.
 //   node scripts/make-test-vendor-answers.js
 const fs = require('fs');
 const os = require('os');
@@ -31,7 +31,7 @@ function letter(file, { vendor, address, ref, po, prj, total, result, body, ente
     doc.moveDown().font('Helvetica');
     doc.text('We acknowledge receipt of the above purchase order. Our answer:');
     doc.moveDown();
-    doc.font('Helvetica-Bold').fontSize(14).fillColor(result.startsWith('ACCEPTED WITH') ? '#b7791f' : '#2f855a').text(result);
+    doc.font('Helvetica-Bold').fontSize(14).fillColor(['ACCEPTED', 'ACKNOWLEDGED'].includes(result) ? '#2f855a' : '#b7791f').text(result);
     doc.moveDown().font('Helvetica').fontSize(10).fillColor('#000');
     for (const b of body) { doc.text(b); doc.moveDown(0.5); }
     doc.moveDown(1.5).text('Signed and stamped: ____________________     Sales Manager (fake)');
@@ -39,7 +39,7 @@ function letter(file, { vendor, address, ref, po, prj, total, result, body, ente
     doc.moveDown(2);
     const y = doc.y;
     doc.rect(56, y, 483, 18 + enter.length * 15).fill('#eef3f7');
-    doc.fillColor('#1f4e79').font('Helvetica-Bold').fontSize(9).text('ENTER IN THE DEMO (Vendor POs tab > Record the vendor\'s answer)', 64, y + 6);
+    doc.fillColor('#1f4e79').font('Helvetica-Bold').fontSize(9).text('ENTER IN THE DEMO (POs tab of the project)', 64, y + 6);
     doc.fillColor('#000').font('Helvetica').fontSize(9);
     enter.forEach(([k, v], i) => doc.text(k + ': ' + v, 64, y + 20 + i * 15, { width: 467 }));
     doc.moveDown(2).fontSize(8).fillColor('#999').text('FAKE DATA for the ERP demo. No real vendor, project or purchase order.', 56);
@@ -53,32 +53,35 @@ async function main() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'erp-va-'));
   const { prj } = await seed(dir);
   const all = {};
-  for (const p of prj.list()) for (const x of prj.vpoView(prj.load(p.id)) || []) all[x.number] = { ...x, prj: p.id + ' ' + p.name };
+  for (const p of prj.list()) for (const x of prj.posView(prj.load(p.id)) || []) all[x.label] = { ...x, prj: p.id + ' ' + p.name };
   fs.rmSync(dir, { recursive: true, force: true });
-  const get = (n) => { if (!all[n]) throw new Error('No vendor PO ' + n + ' in the sample data.'); return all[n]; };
-  const tot = (x) => Object.entries(x.totals).map(([c, n]) => money(n) + ' ' + c).join(' + ');
+  const get = (n) => { if (!all[n]) throw new Error('No PO ' + n + ' in the sample data.'); return all[n]; };
+  const tot = (x) => Object.entries(x.revisions[x.revisions.length - 1].totals.by_currency).map(([c, n]) => money(n) + ' ' + c).join(' + ');
   const v = (n) => { const x = get(n); return { po: x.label, prj: x.prj, total: tot(x) }; };
 
   const letters = [
-    ['VENDOR-01-PRJ-2607-EVG-Accepted.pdf', { vendor: 'EuroValve GmbH (fake)', address: 'Industriestrasse 1, Musterstadt, Germany', ref: 'EV-OA-26-1140', ...v('PO-2607-EVG-VLV'),
-      result: 'ACCEPTED', body: ['We accept the purchase order as issued: items, quantities, prices, delivery and payment terms.', 'Order confirmation number EV-OA-26-1140. Delivery as per the PO.'],
-      enter: [['PO', 'PO-2607-EVG-VLV Rev 00 (issue it first)'], ['Answer', 'Accepted'], ['File', 'this letter'], ['Comment', 'optional, e.g. Order confirmation EV-OA-26-1140']] }],
-    ['VENDOR-02-PRJ-2607-CCS-Deviation-delivery.pdf', { vendor: 'Cairo Cables & Switchgear (fake)', address: '10th of Ramadan City, Egypt', ref: 'CCS-OA-26-0877', ...v('PO-2607-CCS-CBL'),
-      result: 'ACCEPTED WITH DEVIATIONS', body: ['We accept the purchase order with one deviation:', '1. Delivery: the cable is no longer ex-stock. 200 m within 1 week, the remaining 200 m within 5 weeks of the PO.', 'All other terms accepted.'],
-      enter: [['PO', 'PO-2607-CCS-CBL Rev 00 (issue it first)'], ['Answer', 'Accepted with deviations'], ['Deviations', 'Delivery'], ['File', 'this letter'], ['Comment', '200 m in 1 week, 200 m in 5 weeks (not ex-stock)'], ['Next', 'Project Manager decides (no Technical: item not changed)']] }],
-    ['VENDOR-03-PRJ-2608-CCS-Deviation-price-payment.pdf', { vendor: 'Cairo Cables & Switchgear (fake)', address: '10th of Ramadan City, Egypt', ref: 'CCS-OA-26-0881', ...v('PO-2608-CCS-ELP+CBL'),
-      result: 'ACCEPTED WITH DEVIATIONS', body: ['We accept the purchase order with the following deviations:', '1. Price: +4% on the LV power cable (copper price increase since our offer).', '2. Payment terms: 40% advance instead of 30%, balance on delivery.', 'Items, quantities and delivery accepted.'],
-      enter: [['PO', 'PO-2608-CCS-ELP+CBL Rev 00 (already issued, overdue)'], ['Answer', 'Accepted with deviations'], ['Deviations', 'Price, Payment terms'], ['File', 'this letter'], ['Comment', 'Cable +4% (copper); 40% advance instead of 30%'], ['Next', 'Project Manager decides']] }],
-    ['VENDOR-04-PRJ-2608-PIL-Accepted-with-comment.pdf', { vendor: 'Precision Instruments Ltd (fake)', address: '1 Sample Road, Testford, United Kingdom', ref: 'PIL-ACK-5702', ...v('PO-2608-PIL-INS'),
-      result: 'ACCEPTED', body: ['We accept the purchase order without deviation.', 'Comment: the flow meters will be shipped with factory calibration certificates; please send the final tag numbers within 2 weeks.'],
-      enter: [['PO', 'PO-2608-PIL-INS Rev 00 (issue it first)'], ['Answer', 'Accepted'], ['File', 'this letter'], ['Comment', 'Calibration certificates included; send tag numbers within 2 weeks']] }],
-    ['VENDOR-05-PRJ-2609-SLP-Deviation-item-incoterm.pdf', { vendor: 'Steel Line Piping (fake)', address: 'Industrial Zone, 6th of October City, Egypt', ref: 'SLP-OA-26-0412', ...v('PO-2609-SLP-VLV'),
-      result: 'ACCEPTED WITH DEVIATIONS', body: ['We accept the purchase order with the following deviations:', '1. Item / model: we supply butterfly valves DN300 PN16 (model SLP-BV-16) instead of PN10, at the same price.', '2. Incoterm: EXW our works instead of DAP site.'],
-      enter: [['PO', 'PO-2609-SLP-VLV Rev 00 (issue it first)'], ['Answer', 'Accepted with deviations'], ['Deviations', 'Item / model, Incoterm'], ['File', 'this letter'], ['Comment', 'PN16 model SLP-BV-16 instead of PN10, same price; EXW instead of DAP'], ['Next', 'Technical first (item / model), then the Project Manager']] }],
+    ['VENDOR-01-PRJ-2605-PIL-Accepted.pdf', { vendor: 'Precision Instruments Ltd (fake)', address: '1 Sample Road, Testford, United Kingdom', ref: 'PIL-ACK-5521', ...v('PO-2605-INS-PIL-R00'),
+      result: 'ACCEPTED', body: ['We accept the purchase order as sent: items, quantities, prices, delivery and payment terms.', 'The flow meter ships with its factory calibration certificate.'],
+      enter: [['PO', 'PO-2605-INS-PIL-R00 (sent, waiting for the vendor)'], ['Action', 'Record the vendor\'s answer'], ['Answer', 'Accepted'], ['File', 'this letter'], ['Next', 'Approved once the CPO approves too (Project Control already did)']] }],
+    ['VENDOR-02-PRJ-2605-CCS-Comments-price-delivery.pdf', { vendor: 'Cairo Cables & Switchgear (fake)', address: '10th of Ramadan City, Egypt', ref: 'CCS-OA-26-0877', ...v('PO-2605-CBL-CCS-R00'),
+      result: 'COMMENTS', body: ['We cannot accept the purchase order as sent:', '1. Price: +4% on the LV power cable (copper price increase since our offer).', '2. Delivery: no longer ex-stock; 3 weeks from the PO.', 'Please send a revised PO.'],
+      enter: [['PO', 'PO-2605-CBL-CCS-R00 (answer overdue)'], ['Action', 'Record the vendor\'s answer'], ['Answer', 'Comments: changes asked'], ['Changes', 'Price, Delivery'], ['File', 'this letter'], ['Comment', 'Cable +4% (copper); 3 weeks, not ex-stock'], ['Next', 'R01 for Procurement, then to all three again']] }],
+    ['VENDOR-03-PRJ-2608-CCS-Acknowledged.pdf', { vendor: 'Cairo Cables & Switchgear (fake)', address: '10th of Ramadan City, Egypt', ref: 'CCS-OA-26-0881', ...v('PO-2608-CBL-CCS-R00'),
+      result: 'ACKNOWLEDGED', body: ['We return the purchase order signed and stamped as our acknowledgement.', 'Order confirmation number CCS-OA-26-0881.'],
+      enter: [['PO', 'PO-2608-CBL-CCS-R00 (acknowledgement overdue)'], ['Action', 'Record the acknowledgement'], ['Vendor', 'Acknowledged'], ['File', 'this letter'], ['Next', 'Binding']] }],
+    ['VENDOR-04-PRJ-2607-EVG-Edit-before-ack.pdf', { vendor: 'EuroValve GmbH (fake)', address: 'Industriestrasse 1, Musterstadt, Germany', ref: 'EV-OA-26-1140', ...v('PO-2607-VLV-EVG-R00'),
+      result: 'EDIT ASKED', body: ['Before signing, please correct the purchase order:', 'Payment terms: 30% advance against an advance payment guarantee, 70% on delivery.'],
+      enter: [['PO', 'PO-2607-VLV-EVG-R00 (send it for acknowledgement first)'], ['Action', 'Record the acknowledgement'], ['Vendor', 'Asks for an edit'], ['File', 'this letter'], ['Comment', '30% advance with guarantee, 70% on delivery'], ['Next', 'R01: full round again (vendor, PC, CPO, client, acknowledgement)']] }],
+    ['VENDOR-05-PRJ-2609-SLP-Refused.pdf', { vendor: 'Steel Line Piping (fake)', address: 'Industrial Zone, 6th of October City, Egypt', ref: 'SLP-REF-26-0412', ...v('PO-2609-VLV-SLP-R00'),
+      result: 'REFUSED', body: ['We regret we cannot supply the butterfly valves DN300 PN10 within the delivery time of the PO.', 'Our foundry is fully booked until the end of the second quarter.'],
+      enter: [['PO', 'PO-2609-VLV-SLP-R00 (send it first)'], ['Action', 'Record the vendor\'s answer'], ['Answer', 'Refused to supply'], ['Reason', 'No capacity / out of stock'], ['File', 'optional'], ['Comment', 'Foundry booked until Q2'], ['Next', 'PO cancelled; Valves back to RFQ']] }],
+    ['VENDOR-06-PRJ-2610-PIL-Request-for-variation.pdf', { vendor: 'Precision Instruments Ltd (fake)', address: '1 Sample Road, Testford, United Kingdom', ref: 'PIL-RFV-5731', ...v('PO-2610-INS-PIL-R00'),
+      result: 'REQUEST FOR VARIATION', body: ['Regarding our binding purchase order, we request:', '1. Quantity: 4 radar level transmitters instead of 3 (the spare asked by your site team).', '2. Delivery: 10 weeks instead of 8 for the full quantity.'],
+      enter: [['PO', 'PO-2610-INS-PIL-R00 (binding)'], ['Action', 'Project Manager: Log a Request for Variation'], ['Changes', 'Quantity, Delivery'], ['File', 'this letter'], ['Comment', '4 instead of 3; 10 weeks'], ['Next', 'PM sends it to Procurement → addendum signed by the vendor → PM approves (-A01)']] }],
   ];
   for (const [f, d] of letters) await letter(f, d);
-  fs.writeFileSync(path.join(OUT, 'README.md'), '# Fake vendor answers (Stage 8)\n\nFor the vendor POs in the sample data (`npm run seed`). Upload with **Vendor POs → Record the vendor\'s answer**. Each letter ends with the values to enter.\n\n| File | Vendor PO | Answer |\n|---|---|---|\n' +
-    letters.map(([f, d]) => '| `' + f + '` | ' + d.po + ' | ' + d.result.toLowerCase() + d.enter.filter(([k]) => k === 'Deviations').map(([, x]) => ': ' + x).join('') + ' |').join('\n') + '\n\nRemake: `node scripts/make-test-vendor-answers.js`\n');
+  fs.writeFileSync(path.join(OUT, 'README.md'), '# Fake vendor letters (POs)\n\nFor the POs in the sample data (`npm run seed`). Upload in the project\'s **POs** tab. Each letter ends with the values to enter.\n\n| File | PO | Letter |\n|---|---|---|\n' +
+    letters.map(([f, d]) => '| `' + f + '` | ' + d.po + ' | ' + d.result.toLowerCase() + d.enter.filter(([k]) => k === 'Changes').map(([, x]) => ': ' + x).join('') + ' |').join('\n') + '\n\nRemake: `node scripts/make-test-vendor-answers.js`\n');
   console.log('Written to test-data/vendor-answers:\n  ' + letters.map(([f]) => f).join('\n  '));
 }
 main().catch((e) => { console.error(e); process.exit(1); });

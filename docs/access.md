@@ -9,8 +9,8 @@ The **server enforces** these rules on every read and action (`server/workflow/a
 | **Procurement** | Tenders, Projects, Workflow | **Only while at cost estimation** (works with BD only, no technical approval) | No | **Only after PM releases all packages**; then acknowledges them |
 | **Technical** | Projects, Workflow | **None** (no part in tender to award) | No | Only after PM releases all packages (technical approval comes in Stage 4) |
 | **Project Manager** | Ready for Award, Projects, Workflow | No (only the tender documents carried into its projects) | Yes | **All** |
-| **Project Control** | Everything | All, read-only | Yes, read-only | All, read-only; **approves every PO** (Stage 6) |
-| **CPO** | Projects, Workflow | No | No | All, read-only; its **only action is approving POs** (after Project Control) |
+| **Project Control** | Everything | All, read-only | Yes, read-only | All, read-only; **approves every PO revision** (Stage 6, with the vendor and the CPO) |
+| **CPO** | Projects, Workflow | No | No | All, read-only; its **only action is approving PO revisions** (in parallel with Project Control) |
 
 - **Workflow** page (map of stages and rules, no records): everyone.
 - **Dashboard** and **Notifications**: everyone, each built only from the records the department can see (`server/workflow/feed.js`). A notification reaches a department when the event's `notify` list names it; deadlines (tender deadline near or passed, client answer overdue) are added for the department that holds the record. Read marks and preferences are kept per department in `data/notifications/<DEPT>.json`.
@@ -36,7 +36,7 @@ Every `tender.json` and `project.json` carries two fields, worked out on every s
 | Project | visible_to | action_by |
 |---|---|---|
 | packaging, not yet released | PM, PC, CPO | PM |
-| packages released (any later step) | PM, PC, CPO, PROC, TECH | procurement_ack: PROC · rfq: whoever has a package waiting (PROC CBE result, TECH TBE, PM approval) · ready_for_po: PM (release PO) · po: whoever has the PO (PROC complete, PC, CPO) · client_approval: none yet |
+| packages released (any later step) | PM, PC, CPO, PROC, TECH | procurement_ack: PROC · rfq: whoever has a package waiting (PROC CBE result, TECH TBE, PM approval) · po: whoever a PO waits on (PROC draft / vendor answer / acknowledgement / addendum, TECH make-model check, PC and CPO approvals, PM client and variations); POs run alongside RFQ · shipping: none |
 | on hold | as above | PM |
 
 ## Open points

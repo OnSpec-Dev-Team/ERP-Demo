@@ -1,13 +1,14 @@
-# Fake vendor answers (Stage 8)
+# Fake vendor letters (POs)
 
-For the vendor POs in the sample data (`npm run seed`). Upload with **Vendor POs → Record the vendor's answer**. Each letter ends with the values to enter.
+For the POs in the sample data (`npm run seed`). Upload in the project's **POs** tab. Each letter ends with the values to enter.
 
-| File | Vendor PO | Answer |
+| File | PO | Letter |
 |---|---|---|
-| `VENDOR-01-PRJ-2607-EVG-Accepted.pdf` | PO-2607-EVG-VLV Rev 00 | accepted |
-| `VENDOR-02-PRJ-2607-CCS-Deviation-delivery.pdf` | PO-2607-CCS-CBL Rev 00 | accepted with deviations: Delivery |
-| `VENDOR-03-PRJ-2608-CCS-Deviation-price-payment.pdf` | PO-2608-CCS-ELP+CBL Rev 00 | accepted with deviations: Price, Payment terms |
-| `VENDOR-04-PRJ-2608-PIL-Accepted-with-comment.pdf` | PO-2608-PIL-INS Rev 00 | accepted |
-| `VENDOR-05-PRJ-2609-SLP-Deviation-item-incoterm.pdf` | PO-2609-SLP-VLV Rev 00 | accepted with deviations: Item / model, Incoterm |
+| `VENDOR-01-PRJ-2605-PIL-Accepted.pdf` | PO-2605-INS-PIL-R00 | accepted |
+| `VENDOR-02-PRJ-2605-CCS-Comments-price-delivery.pdf` | PO-2605-CBL-CCS-R00 | comments: Price, Delivery |
+| `VENDOR-03-PRJ-2608-CCS-Acknowledged.pdf` | PO-2608-CBL-CCS-R00 | acknowledged |
+| `VENDOR-04-PRJ-2607-EVG-Edit-before-ack.pdf` | PO-2607-VLV-EVG-R00 | edit asked |
+| `VENDOR-05-PRJ-2609-SLP-Refused.pdf` | PO-2609-VLV-SLP-R00 | refused |
+| `VENDOR-06-PRJ-2610-PIL-Request-for-variation.pdf` | PO-2610-INS-PIL-R00 | request for variation: Quantity, Delivery |
 
 Remake: `node scripts/make-test-vendor-answers.js`

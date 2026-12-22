@@ -28,7 +28,7 @@ const { COUNTRIES, cleanDelivery, cleanPayment } = require('./terms');
 const PO_STATUS = {
   draft: 'Draft: Procurement', review: 'With the vendor, Project Control and the CPO', approved: 'Approved: client decision (PM)',
   client: 'With the client', to_ack: 'Approved: send for the vendor\'s acknowledgement', ack: 'Waiting for the vendor\'s acknowledgement',
-  binding: 'Binding', superseded: 'Superseded by the next revision', cancelled: 'Cancelled: package back to RFQ',
+  binding: 'Binding', superseded: 'Superseded by the next revision', rejected: 'Rejected: next revision', cancelled: 'Cancelled: package back to RFQ',
 };
 const FIELDS = ['type', 'site', 'care_of', 'client_contract_no', 'vat'];
 const FIELD_LABEL = { type: 'PO type', site: 'delivery site', care_of: 'care-of party', client_contract_no: 'client contract no.', vat: 'VAT' };
@@ -130,7 +130,7 @@ const methods = {
       const r = cur(s);
       return {
         ...s, label: this.poLabel(s), status: s.status === 'cancelled' ? 'cancelled' : r.status,
-        status_label: s.status === 'cancelled' ? PO_STATUS.cancelled : PO_STATUS[r.status],
+        status_label: s.status === 'cancelled' ? PO_STATUS.cancelled : r.status === 'draft' && r.tech_check && !r.tech_check.result ? 'Draft: Technical checks the item change' : PO_STATUS[r.status],
         overdue: (r.status === 'review' && !r.vendor && r.sent.expected_by < today) || (r.status === 'client' && r.client.expected_by < today) || (r.status === 'ack' && r.ack_sent.expected_by < today),
         revisions: s.revisions.map((x) => ({ ...x, label: this.poLabel(s, x.rev), status_label: PO_STATUS[x.status] })),
         effective: r.status === 'binding' ? this.effective(s) : null,

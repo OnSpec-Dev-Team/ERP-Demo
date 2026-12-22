@@ -10,7 +10,7 @@ Deeper rules per stage, if you need them: `docs/stage-01-tender.md` … `docs/st
 An ERP for an **EPC contractor** (Engineering, Procurement, Construction). It follows one job from the **tender** (the client invites us to bid) to **paying the vendors**:
 
 ```
-1 Tender → 2 Award → 3 Package → 4 RFQ & evaluation → 5 PO / Contract → 6 PO approvals → 7 Client approval → 8 PO issue & vendor ack. → 9 Handover to PM → 10 Shipping → 11 Payment
+1 Tender → 2 Award → 3 Package → 4 RFQ & evaluation → 5 Draft PO → 6 PO approvals (vendor · PC · CPO) → 7 Client approval → 8 Vendor acknowledgement → 9 Variations (RFV / addendum) → 10 Shipping → 11 Payment
                                                                                     built ▲ up to here          planned ▶
 ```
 
@@ -160,7 +160,7 @@ Every status change has the same pattern: **button → dialog → required input
 8. Dense tables are normal (BOQs have dozens of lines; real vendor lists are ~7,000 entries): plan for search, sticky headers and wide tables.
 
 ## 8. Not built yet (design can anticipate)
-Stage 8 PO issue & vendor acknowledgement · 9 Handover to PM (invoiced vs received, variations) · 10 Shipping (documents, customs, delivery to site) · 11 Payment (vendor payments by payment terms; warning at 90% of contract value). Real login and notifications are also out of the demo.
+10 Shipping (documents, customs, delivery to site) · 11 Payment (vendor payments by payment terms; warning at 90% of contract value). Real login and notifications are also out of the demo.
 
 ## 9. How to see it running
 Ask the team for the link on the office network, or run it locally (`npm run seed`, `npm start`, then open http://localhost:3100). Switch roles with **Acting as**. Good sample records:

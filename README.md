@@ -39,11 +39,11 @@ Then open http://localhost:3100.
 | 2 | **Award**: open project (PM, one click) | **Live** |
 | 3 | **Package**: PM groups awarded items into packages (master list) → release all → Procurement acknowledges | **Live** |
 | 4 | **RFQ & evaluation**: Procurement enters the CBE result per package (vendors handled outside the demo) → Technical (TBE) → PM final approval, with revisions | **Live**. See [docs/stage-04-rfq.md](docs/stage-04-rfq.md) |
-| 5 | **PO / Contract**: PM releases one PO per project once every package is approved → Procurement completes the PO data | **Live**. See [docs/stage-05-po.md](docs/stage-05-po.md) |
-| 6 | **PO approvals**: Project Control → CPO; rejections routed back to RFQ (ticked packages) or to Procurement (PO data) | **Live** |
-| 7 | **Client approval**: Project Manager decides per PO: not needed (reason) or sent to the client (PO PDF + dates), then records the client's answer; rejections routed like Project Control / CPO | **Live**. See [docs/stage-07-client.md](docs/stage-07-client.md) |
-| 8 | **PO issue & vendor acknowledgement**: one PO per vendor from the released PO → Procurement issues it (signed PDF) and records the vendor's answer → deviations to Technical / PM → binding; a rejection sends that vendor's packages back to RFQ | **Live**. See [docs/stage-08-issue.md](docs/stage-08-issue.md) |
-| 9 | **Handover to the Project Manager**: automatic once every vendor PO is binding → the PM acknowledges in one click (note optional) → ready for shipping | **Live**. See [docs/stage-09-handover.md](docs/stage-09-handover.md) |
+| 5 | **Draft PO**: one PO per package and vendor (`PO-2605-VLV-EVG-R00`), made when the PM approves the package; Procurement completes it | **Live**. See [docs/stage-05-po.md](docs/stage-05-po.md) |
+| 6 | **PO approvals**: vendor, Project Control and CPO in parallel; any change = new revision; vendor / technical reasons → RFQ | **Live** |
+| 7 | **Client approval**: Project Manager, per PO: not needed or sent; rejection routed by reason | **Live** |
+| 8 | **Vendor acknowledgement**: mandatory, signed PO → binding | **Live** |
+| 9 | **Variations**: Request for Variation (PM) → addendum (Procurement, vendor-signed) → PM approves (`-A01`) | **Live** |
 | 10–11 | Shipping, Payment | Planned |
 
 ## Documents
@@ -58,9 +58,8 @@ Then open http://localhost:3100.
 | [docs/reference-flow.md](docs/reference-flow.md) | Summary of the shared flow artifact (v3, award to payment), mapped to the demo's stages, with each stage's open questions |
 | [docs/data-model.md](docs/data-model.md) | Folder layout and the shape of every JSON file, including the handoff contract |
 | [docs/ui-design-brief.md](docs/ui-design-brief.md) | For the UI/UX designer: roles, screens, actions, statuses and design principles, without code |
-| [docs/stage-05-po.md](docs/stage-05-po.md) | Stages 5–6: PO, approvals and rejection routes |
-| [docs/stage-07-client.md](docs/stage-07-client.md) | Stage 7: client approval, PO PDF |
-| [docs/next-stage.md](docs/next-stage.md) | Stages 5 and 7: user input and decisions |
+| [docs/stage-05-po.md](docs/stage-05-po.md) | Stages 5–9: POs per package and vendor, approvals, client, acknowledgement, variations |
+| [docs/next-stage.md](docs/next-stage.md) | Stages 5 and 7: first decisions (project-level PO, replaced by docs/stage-05-po.md) |
 
 ## Project layout
 

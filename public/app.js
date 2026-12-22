@@ -262,6 +262,7 @@
       else if ((m = h.match(/^\/t\/(TND-\d{4}-\d{4})(?:\/(\w+))?$/))) await viewTender(view, m[1], m[2]);
       else view.innerHTML = page(hero({ title: 'Page not found', short: true }), card('', '', '<div class="empty"><a href="' + home() + '">Go to your dashboard</a></div>'));
     } catch (e) {
+      console.error(e);
       view.innerHTML = page(hero({ title: 'Something went wrong', short: true }), '<div class="err">' + esc(e.message) + '</div>');
     }
   }
@@ -287,7 +288,6 @@
   }
   function projectWork(list, d) {
     const out = [];
-    const rv = (p) => 'PO Rev ' + pad2(p.po.rev);
     const add = (p, o) => out.push({ id: p.id, href: '#/p/' + p.id + (o.tab ? '/' + o.tab : ''), sub: nm(p.name) + ' · ' + nm(p.client), tone: 'navy', rank: 3, kind: 'project', ...o });
     for (const p of list) {
       if (p.status === 'on_hold' && d === 'PM') { add(p, { todo: 'On hold: resume or close', cta: 'Resume', tag: 'On hold', tone: 'ochre', rank: 2, cat: 'hold' }); continue; }
@@ -295,24 +295,25 @@
       if (d === 'PROC') {
         if (p.step === 'procurement_ack') add(p, { todo: 'Acknowledge ' + p.packages.packages + ' released package(s)', cta: 'Acknowledge', tag: 'Released', cat: 'ack' });
         if (p.rfq && p.rfq.cbe) add(p, { todo: 'Enter the CBE result for ' + p.rfq.cbe + ' package(s)', cta: 'CBE result', tab: 'rfq', tag: 'RFQ', cat: 'cbe' });
-        if (p.step === 'po' && p.po && p.po.status === 'proc') add(p, { todo: 'Complete ' + rv(p) + ' and send it to Project Control', cta: 'Complete PO', tab: 'po', tag: rv(p), cat: 'po', rank: 2 });
-        if (p.vpo && p.vpo.to_issue) add(p, { todo: 'Issue ' + p.vpo.to_issue + ' vendor PO(s): upload the signed PDF sent', cta: 'Issue', tab: 'vpo', tag: 'To issue', tone: 'ochre', cat: 'vpo', rank: 2 });
-        if (p.vpo && p.vpo.overdue) add(p, { todo: 'Vendor answer overdue on ' + p.vpo.overdue + ' PO(s): record it or chase the vendor', cta: 'Record answer', tab: 'vpo', tag: 'Overdue', tone: 'rust', cat: 'vpo', rank: 0 });
-        if (p.vpo && p.vpo.issued - p.vpo.overdue > 0) add(p, { todo: 'Record the vendor answer on ' + (p.vpo.issued - p.vpo.overdue) + ' issued PO(s)', cta: 'Record answer', tab: 'vpo', tag: 'Issued', cat: 'vpo', rank: 3 });
+        const o = p.pos;
+        if (o && o.draft) add(p, { todo: 'Complete and send ' + o.draft + ' draft PO(s) to the vendor, Project Control and the CPO', cta: 'Draft PO', tab: 'pos', tag: 'Draft', cat: 'po', rank: 2 });
+        if (o && o.review_overdue) add(p, { todo: 'Vendor answer overdue on ' + o.review_overdue + ' PO(s): record it or chase the vendor', cta: 'Record answer', tab: 'pos', tag: 'Overdue', tone: 'rust', cat: 'vpo', rank: 0 });
+        if (o && o.vendor - o.review_overdue > 0) add(p, { todo: 'Record the vendor\'s answer on ' + (o.vendor - o.review_overdue) + ' PO(s) sent', cta: 'Record answer', tab: 'pos', tag: 'Sent', cat: 'vpo', rank: 3 });
+        if (o && o.to_ack) add(p, { todo: 'Send ' + o.to_ack + ' approved PO(s) for the vendor\'s acknowledgement', cta: 'Send', tab: 'pos', tag: 'Approved', tone: 'ochre', cat: 'vpo', rank: 2 });
+        if (o && o.ack) add(p, o.ack_overdue ? { todo: 'Acknowledgement overdue on ' + o.ack_overdue + ' PO(s): record it or chase the vendor', cta: 'Record', tab: 'pos', tag: 'Overdue', tone: 'rust', cat: 'vpo', rank: 0 } : { todo: 'Record the vendor\'s acknowledgement on ' + o.ack + ' PO(s)', cta: 'Record', tab: 'pos', tag: 'For ack.', cat: 'vpo', rank: 3 });
+        if (o && o.rfv_proc) add(p, { todo: 'Draft the addendum for ' + o.rfv_proc + ' Request(s) for Variation', cta: 'Addendum', tab: 'pos', tag: 'Variation', tone: 'ochre', cat: 'rfv', rank: 2 });
       }
-      if (d === 'TECH' && p.vpo && p.vpo.tech) add(p, { todo: 'Vendor offers another item / model on ' + p.vpo.tech + ' PO(s): accept or not', cta: 'Review', tab: 'vpo', tag: 'Deviation', tone: 'ochre', cat: 'vpo', rank: 1 });
-      if (d === 'PM' && p.vpo && p.vpo.pm) add(p, { todo: 'Decide on vendor deviations (' + p.vpo.pm + ' PO(s))', cta: 'Decide', tab: 'vpo', tag: 'Deviation', tone: 'ochre', cat: 'vpo', rank: 1 });
-      if ((d === 'PC' || d === 'CPO') && p.step === 'po' && p.po && p.po.status === d.toLowerCase()) add(p, { todo: 'Approve ' + rv(p) + (d === 'CPO' ? ' (final)' : ''), cta: 'Approve', tab: 'po', tag: 'Waiting', cat: 'approve', rank: 2 });
+      if (d === 'TECH' && p.pos && p.pos.tech) add(p, { todo: 'Make / model changed on ' + p.pos.tech + ' draft PO(s): acceptable or not', cta: 'Review', tab: 'pos', tag: 'Item change', tone: 'ochre', cat: 'vpo', rank: 1 });
+      if ((d === 'PC' || d === 'CPO') && p.pos && p.pos[d.toLowerCase()]) add(p, { todo: 'Approve ' + p.pos[d.toLowerCase()] + ' PO(s) (with the vendor and ' + (d === 'PC' ? 'the CPO' : 'Project Control') + ' in parallel)', cta: 'Approve', tab: 'pos', tag: 'Waiting', cat: 'approve', rank: 2 });
       if (d === 'TECH' && p.rfq && p.rfq.tbe) add(p, { todo: 'Technical review (TBE) of ' + p.rfq.tbe + ' package(s)', cta: 'Review', tab: 'rfq', tag: 'CBE received', cat: 'tbe', rank: 2 });
       if (d === 'PM') {
         if (p.step === 'packaging') add(p, { todo: 'Group the items into packages and release them as RFQ' + (p.packages.unassigned ? ' (' + p.packages.unassigned + ' item(s) left)' : ''), cta: 'Release', tab: 'packages', tag: p.packages.unassigned ? 'Packaging' : 'Drafted', cat: 'release' });
         if (p.rfq && p.rfq.pm) add(p, { todo: 'Final approval of ' + p.rfq.pm + ' package(s)', cta: 'Approve', tab: 'rfq', tag: 'Technically accepted', cat: 'final', rank: 2 });
-        if (p.step === 'handover') add(p, { todo: 'All ' + ((p.vpo && p.vpo.binding) || '') + ' vendor POs binding: acknowledge the handover', cta: 'Acknowledge', tag: 'Handover', tone: 'ochre', cat: 'handover', rank: 1 });
-        if (p.step === 'ready_for_po') add(p, { todo: 'All packages approved: release the PO', cta: 'Release PO', tag: 'Ready', cat: 'release', rank: 2 });
-        if (p.step === 'client_approval' && p.po) {
-          if (p.po.status === 'client') add(p, p.po.overdue ? { todo: 'Client answer overdue: record it or chase the consultant', cta: 'Record answer', tab: 'po', tag: daysBetween(p.po.expected_by, today()) + ' d overdue', tone: 'rust', rank: 0, cat: 'client' } : { todo: rv(p) + ' with the client: answer expected by ' + p.po.expected_by, cta: 'Record answer', tab: 'po', tag: 'With the client', cat: 'client', rank: 3 });
-          else add(p, { todo: rv(p) + ' approved: send it to the client or mark not needed', cta: 'Send to client', tab: 'po', tag: 'Approved', cat: 'client', rank: 2 });
-        }
+        const o = p.pos;
+        if (o && o.client_overdue) add(p, { todo: 'Client answer overdue on ' + o.client_overdue + ' PO(s): record it or chase the consultant', cta: 'Record answer', tab: 'pos', tag: 'Overdue', tone: 'rust', rank: 0, cat: 'client' });
+        if (o && o.client - o.client_overdue > 0) add(p, { todo: (o.client - o.client_overdue) + ' PO(s) with the client', cta: 'Record answer', tab: 'pos', tag: 'With the client', cat: 'client', rank: 3 });
+        if (o && o.approved) add(p, { todo: o.approved + ' PO(s) approved: send to the client or mark not needed', cta: 'Client', tab: 'pos', tag: 'Approved', cat: 'client', rank: 2 });
+        if (o && o.rfv_pm) add(p, { todo: 'Decide on ' + o.rfv_pm + ' variation(s): request or addendum', cta: 'Decide', tab: 'pos', tag: 'Variation', tone: 'ochre', cat: 'rfv', rank: 1 });
       }
     }
     return out;
@@ -340,14 +341,15 @@
     boq_rev_created: 'New BOQ revision', deadline_changed: 'Deadline changed', tender_created: 'Tender registered', project_opened: 'Project opened',
     packages_released: 'Packages released', packages_reopened: 'Packaging reopened', procurement_acknowledged: 'Packages acknowledged',
     cbe_submitted: 'CBE result received', tbe_accepted: 'Technically accepted', tbe_rejected: 'Rejected by Technical', pm_approved: 'Package approved', pm_returned: 'Returned by the Project Manager',
-    rfq_completed: 'All packages approved', po_released: 'PO released', po_submitted: 'PO sent for approval', po_approved: 'PO approved', po_completed: 'PO approved (final)', po_rejected: 'PO rejected',
-    client_not_needed: 'Client approval not needed', po_sent_to_client: 'PO sent to the client', client_answer: (e) => 'Client answer: ' + (CLIENT_RESULT[e.result] || e.result), po_ready_for_issue: 'Ready for PO issue',
-    handover_acknowledged: 'Handover acknowledged', vendor_pos_all_binding: 'Vendor POs binding: handover', vendor_pos_created: 'Vendor POs created', vendor_po_issued: 'Vendor PO issued', vendor_ack: (e) => 'Vendor answer: ' + (VPO_ACK[e.result] || e.result), vendor_tech: 'Technical on vendor deviations', vendor_pm: (e) => 'Deviations ' + (e.result === 'accepted' ? 'accepted' : 'not accepted'), vendor_po_binding: 'Vendor PO binding', vendor_pos_all_binding: 'All vendor POs binding', vendor_po_cancelled: 'Vendor PO cancelled',
+    rfq_completed: 'All packages approved', po_drafts_created: 'Draft PO(s) made', po_tech_requested: 'Item change: Technical', po_tech_checked: (e) => 'Item change ' + (e.result === 'accepted' ? 'acceptable' : 'not acceptable'),
+    po_sent: 'PO sent for approval', po_vendor_answer: (e) => 'Vendor answer: ' + (PO_ANS[e.result] || e.result).split(' (')[0], po_review: (e) => 'PO ' + e.result + ' by ' + (e.role === 'PC' ? 'Project Control' : 'the CPO'), po_approved_all: 'PO approved by all three', po_new_rev: 'New PO revision', po_cancelled: 'PO cancelled: back to RFQ',
+    po_client_not_needed: 'Client approval not needed', po_sent_to_client: 'PO sent to the client', po_client_answer: (e) => 'Client answer: ' + (CLIENT_RESULT[e.result] || e.result), po_to_ack: 'PO ready for acknowledgement', po_sent_for_ack: 'PO sent for acknowledgement', po_binding: 'PO binding', pos_all_binding: 'All POs binding',
+    rfv_logged: 'Request for Variation', rfv_refused: 'Variation refused', rfv_to_procurement: 'Variation: addendum to draft', addendum_submitted: 'Addendum submitted', addendum_returned: 'Addendum returned', addendum_attached: 'Addendum attached',
   };
   const noteTitle = (e) => { const t = NOTE_TITLE[e.action]; return typeof t === 'function' ? t(e) : t || e.action.replace(/_/g, ' '); };
   const eventText = (x) => (x.kind === 'tender' || x.kind === 'handoff' ? describe(x.event || x) : describeProject(x.event || x));
-  const eventTab = (e) => (/^vendor_/.test(e.action) ? 'vpo' : /^(cbe|tbe|pm_|offer|rfq)/.test(e.action) ? 'rfq' : /^(po_|client)/.test(e.action) ? 'po' : /^packages/.test(e.action) ? 'packages' : '');
-  const recordHref = (x) => (x.kind === 'handoff' ? (x.project_id && can('projects') ? '#/p/' + x.project_id : '#/handoffs') : x.kind === 'tender' ? '#/t/' + x.record : '#/p/' + x.record + (x.event && eventTab(x.event) ? '/' + eventTab(x.event) : x.deadline ? '/po' : ''));
+  const eventTab = (e) => (/^(po_|pos_|rfv_|addendum_)/.test(e.action) ? 'pos' : /^(cbe|tbe|pm_|offer|rfq)/.test(e.action) ? 'rfq' : /^packages/.test(e.action) ? 'packages' : '');
+  const recordHref = (x) => (x.kind === 'handoff' ? (x.project_id && can('projects') ? '#/p/' + x.project_id : '#/handoffs') : x.kind === 'tender' ? '#/t/' + x.record : '#/p/' + x.record + (x.event && eventTab(x.event) ? '/' + eventTab(x.event) : x.deadline ? '/pos' : ''));
 
   // ---------- welcome (demo role picker; no sign-in) ----------
   async function viewWelcome(view) {
@@ -359,7 +361,7 @@
     const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     view.innerHTML = '<div class="welcome"><section class="hero">' + heroBg() +
       '<div class="brand" style="color:#fff"><span class="logo"><img src="/brand/onspec-light.png" alt="OnSpec"></span><span class="sep"></span><span class="app">EPC ERP · Workflow simulation</span></div>' +
-      '<div class="mid"><div class="flow">TENDER → AWARD → PACKAGE → RFQ → PO → APPROVALS → CLIENT → ISSUE</div>' +
+      '<div class="mid"><div class="flow">TENDER → AWARD → PACKAGE → RFQ → PO → APPROVALS → CLIENT → ACK → VARIATIONS</div>' +
       '<h1>Engineered to specification. Delivered on schedule.</h1><p>One workflow from tender to payment. Every department sees only its own work, and every decision is kept.</p></div>' +
       statsDl([['Workflow stages', M().stages.length + '', live + ' live'], ['Active projects', ov.projects.active + '', mUSD(ov.projects.value) + ' M ' + esc(ov.projects.currency || 'USD')], ['Waiting today', ov.waiting + '', 'across all roles']]) + '</section>' +
       '<section class="pick bgpat"><span class="caps muted">' + esc(date) + '</span><h1>Welcome back</h1><p class="muted" style="margin:0;font-size:17px">Choose the department you act as. You can switch at any time from the top bar.</p>' +
@@ -369,15 +371,15 @@
   }
 
   // ---------- dashboard ----------
-  const P_ORDER = ['open', 'packaging', 'procurement_ack', 'rfq', 'ready_for_po', 'po', 'client_approval', 'ready_for_issue'];
-  const pStepNo = (p) => (p.step === 'shipping' ? 10 : p.step === 'handover' ? 9 : p.step === 'ready_for_issue' ? 8 : Math.max(1, P_ORDER.indexOf(p.step === 'ready_for_rfq' ? 'rfq' : p.step) + 1));
+  const P_ORDER = ['open', 'packaging', 'procurement_ack', 'rfq', 'po'];
+  const pStepNo = (p) => (p.step === 'shipping' ? 10 : Math.max(1, P_ORDER.indexOf(p.step === 'ready_for_rfq' ? 'rfq' : p.step) + 1));
   const T_ORDER = ['received', 'extract', 'estimation', 'submission'];
   const tStepNo = (t) => (['awarded', 'closed'].includes(t.status) ? 5 : t.status === 'submitted' ? 5 : T_ORDER.indexOf(t.step) + 1);
   const DASH_CATS = {
     BD: [['overdue', 'Overdue', 'rust'], ['extract', 'To extract', 'navy'], ['submit', 'To submit', 'navy'], ['decide', 'Client decisions', 'ochre']],
-    PROC: [['estimate', 'Cost estimates', 'navy'], ['ack', 'To acknowledge', 'ochre'], ['cbe', 'CBE results', 'navy'], ['po', 'PO data', 'navy'], ['vpo', 'Vendor POs', 'ochre']],
-    TECH: [['tbe', 'Technical reviews', 'navy'], ['vpo', 'Vendor deviations', 'ochre']],
-    PM: [['client', 'Client answers', 'rust'], ['open', 'To open', 'ochre'], ['final', 'Final approvals', 'navy'], ['release', 'To release', 'navy'], ['vpo', 'Vendor deviations', 'ochre'], ['handover', 'Handovers', 'ochre']],
+    PROC: [['estimate', 'Cost estimates', 'navy'], ['ack', 'To acknowledge', 'ochre'], ['cbe', 'CBE results', 'navy'], ['po', 'Draft POs', 'navy'], ['vpo', 'Vendor answers', 'ochre'], ['rfv', 'Addenda', 'navy']],
+    TECH: [['tbe', 'Technical reviews', 'navy'], ['vpo', 'PO item changes', 'ochre']],
+    PM: [['client', 'Client decisions', 'rust'], ['open', 'To open', 'ochre'], ['final', 'Final approvals', 'navy'], ['release', 'To release', 'navy'], ['rfv', 'Variations', 'ochre']],
     PC: [['approve', 'PO approvals', 'navy']], CPO: [['approve', 'Final PO approvals', 'navy']],
   };
   async function viewDashboard(view) {
@@ -952,36 +954,16 @@
     rfq: {
       needs: ['Packages released by the Project Manager and acknowledged by Procurement: one RFQ per package.'],
       rules: ['Vendor communication (RFQs, offers, negotiation) happens outside the demo.', 'Procurement enters the CBE result per package: a vendor, unit price and currency per item (items can be split across vendors) and, per vendor, offer ref, date and file, delivery, payment terms, incoterm, origin, validity; an exchange rate per foreign currency.', 'Technical reviews each revision (TBE): accept, or reject with comments.', 'Project Manager gives the final approval, or returns it with a comment.', 'A rejection or a return opens the next revision (Rev 1, 2…) from the last one; all revisions are kept.', 'PM can reopen packaging only until Procurement sends its first CBE result.'],
-      next: ['When every package is approved: Ready for PO (Stage 5, Procurement).'],
-    },
-    ready_for_po: {
-      needs: ['Every package approved by the Project Manager (TBE accepted by Technical).'],
-      rules: ['Project Manager only: Release PO.', 'One PO for the whole project, generated from the approved revision of every package (vendor, price, currency, offered item per item; each vendor\'s terms). Nothing is re-entered.', 'Numbered PO-<project>-01 Rev 00; a new revision after every rejection.'],
-      next: ['Procurement completes the PO data (Stage 5).'],
+      next: ['Each package the Project Manager approves gets its draft PO(s) at once: one per vendor (Stage 5, Procurement).'],
     },
     po: {
-      needs: ['The PO generated from the approved packages, released by the Project Manager.'],
-      rules: ['Procurement completes the PO data from lists: PO or Contract, delivery site, care-of, VAT; and the client contract no.', 'Then Project Control approves, then the CPO (the Project Manager already approved through the packages).', 'Approve: optional note. Reject: reason from the list + comment.', 'Reason about packages / items (price, vendor, payment, delivery, technical): the approver ticks the packages; only those go back to Procurement → Technical → PM; then PM releases the next PO revision.', 'Reason about the PO data (site, care-of, client contract no., VAT, type, other): Procurement edits the next PO revision, which goes to Project Control again.', 'Every PO revision keeps its lines, terms, data and decisions.'],
-      next: ['Approved by the CPO: the Project Manager decides on client approval (Stage 7).'],
-    },
-    client_approval: {
-      needs: ['The PO approved by Project Control and the CPO.'],
-      rules: ['Project Manager only, per PO: client approval not needed (reason from the list), or sent to the client.', 'Sending: sent date (not in the future) and the date the answer is expected by. The PO PDF of that revision is generated and kept as the document sent. Overdue once the expected date passes.', 'The Project Manager records the client\'s answer with its date and the client\'s file: approved, approved with comments (comment required) or rejected (reason + comment).', 'Rejected: same routes as Project Control / CPO. Package / item reasons (incl. vendor not on the client\'s list) → ticked packages back to RFQ; PO data reasons → Procurement edits the next revision. The new revision goes through Project Control and the CPO again.'],
-      next: ['Ready for PO issue & vendor acknowledgement (Stage 8).'],
-    },
-    ready_for_issue: {
-      needs: ['The released project PO revision (approved internally, and by the client when needed).'],
-      rules: ['One PO per vendor, made from the released revision: only that vendor\'s items, prices and terms. Number PO-<project no.>-<vendor code>-<packages>.', 'Procurement issues each one: download its PDF, sign / stamp it, upload the file sent with the issue date and the answer expected by. Another PO\'s file is refused. Overdue after the expected date.', 'Procurement records the vendor\'s answer (file required unless it rejects): accepted (binding), accepted with deviations, or rejected (reason).', 'Deviations: item / model to Technical first; then the Project Manager decides on all. Not accepted = rejected.', 'Rejected: that vendor PO is cancelled, its packages go back to RFQ, then a new PO revision through Project Control, the CPO and the client; only the new vendor PO is issued. The others stay as they are.'],
-      next: ['When every vendor PO is binding: handover to the Project Manager (Stage 9).'],
-    },
-    handover: {
-      needs: ['Every vendor PO of the project binding (Stage 8). Made automatically: nothing for Procurement to click.'],
-      rules: ['Project Manager only: one click confirms receipt of every binding vendor PO, with its deviations. Date and time recorded; note optional.', 'Acknowledge only: nothing goes back to Procurement at this stage.'],
-      next: ['Ready for shipping (Stage 10, built later). Procurement and Technical keep read access.'],
+      needs: ['A package approved by the Project Manager in RFQ: its draft PO(s) are made at once, one per vendor of the package.'],
+      rules: ['One PO per package and vendor: PO-<project no.>-<package>-<vendor code>-R<rev>, e.g. PO-2605-VLV-EVG-R00.', 'Procurement completes the PO data and may change unit prices and terms; items and quantities come from RFQ. A make / model change needs Technical first.', 'Each revision is sent (its own PDF, reference checked) to the vendor, Project Control and the CPO at once; approved only when all three approve it.', 'Any change before the vendor acknowledges = a new revision for all three again; the open one is closed as superseded.', 'Vendor refuses, or a vendor / technical reason (incl. the client\'s vendor list): the PO is cancelled and its package goes back to RFQ.', 'Client approval (Project Manager, per PO): not needed (reason) or sent; a rejection is the PM\'s request to Procurement, routed by reason.', 'Vendor acknowledgement is mandatory: the signed PO makes it binding.', 'After that, changes only as a Request for Variation: PM logs it → Procurement drafts the addendum with the vendor\'s signed file → PM approves (-A01, -A02…). No item changes.'],
+      next: ['When every PO of every package is binding: ready for shipping (Stage 10).'],
     },
     shipping: {
-      needs: ['The handover acknowledged by the Project Manager (Stage 9).'],
-      rules: ['Stage 10 (Shipping) is not built yet: nothing waits on anyone.'],
+      needs: ['Every PO of the project binding (vendor acknowledgement recorded).'],
+      rules: ['Stage 10 (Shipping) is not built yet. Variations (RFV / addendum) stay open on binding POs.'],
       next: ['Shipping (Stage 10).'],
     },
   };
@@ -992,8 +974,8 @@
     const p = D.project;
     const B = D.baseline;
     tab = tab || 'overview';
-    const order = [['open', 'Open project', 'Project Manager'], ['packaging', 'Packaging', 'Project Manager'], ['procurement_ack', 'Procurement ack.', 'Procurement'], ['rfq', 'RFQ & evaluation', 'Procurement → Technical → PM'], ['ready_for_po', 'Release PO', 'Project Manager'], ['po', 'PO & approvals', 'Procurement → PC → CPO'], ['client_approval', 'Client approval', 'Project Manager'], ['ready_for_issue', 'Vendor POs', 'Procurement → vendor'], ['handover', 'Handover', 'Project Manager']];
-    const idx = { packaging: 1, procurement_ack: 2, ready_for_rfq: 3, rfq: 3, ready_for_po: 4, po: 5, client_approval: 6, ready_for_issue: 7, handover: 8, shipping: 9 }[p.step];
+    const order = [['open', 'Open project', 'Project Manager'], ['packaging', 'Packaging', 'Project Manager'], ['procurement_ack', 'Procurement ack.', 'Procurement'], ['rfq', 'RFQ & evaluation', 'Procurement → Technical → PM'], ['po', 'Purchase orders', 'Procurement · vendor · PC · CPO · PM'], ['shipping', 'Shipping', 'Stage 10']];
+    const idx = { packaging: 1, procurement_ack: 2, ready_for_rfq: 3, rfq: 3, po: 4, shipping: 5 }[p.step];
     const PK = D.packages;
     const banners = [];
     if (p.status === 'on_hold') banners.push(banner('hold', 'On hold since ' + esc(p.hold.since), esc(reasonLabel('project_hold', p.hold.reason_code)) + ': ' + esc(p.hold.note)));
@@ -1001,29 +983,21 @@
     if (p.step === 'procurement_ack' && p.status === 'active') banners.push(banner('reminder', 'Waiting for Procurement', PK.current.length + ' package(s) released on ' + esc(PK.released_at.slice(0, 10)) + ' (release ' + PK.release_no + '). <b>Procurement</b> acknowledges them before the RFQ.'));
     if (p.step === 'packaging' && p.status === 'active') banners.push(banner('reminder', 'Packaging · Project Manager', PK.current.length + ' package(s), <b>' + PK.unassigned.length + '</b> item(s) without a package.' + (PK.reopen ? ' Reopened: ' + esc(reasonLabel('package_reopen', PK.reopen.reason_code)) + ': ' + esc(PK.reopen.note) : '')));
     if (p.step === 'rfq' && p.status === 'active' && D.rfq) { const c = D.summary.rfq; banners.push(banner('info', 'RFQ & evaluation · ' + D.rfq.length + ' package(s)', 'With Procurement (CBE result): <b>' + c.cbe + '</b> · Technical (TBE): <b>' + c.tbe + '</b> · PM approval: <b>' + c.pm + '</b> · approved: <b>' + c.approved + '</b>.', tab !== 'rfq' ? '<a class="caps" style="align-self:center;text-decoration:none" href="#/p/' + p.id + '/rfq">Open RFQ →</a>' : '')); }
-    if (p.step === 'ready_for_po' && p.status === 'active') banners.push(banner('awarded', 'All ' + D.rfq.length + ' package(s) approved', 'Waiting for the <b>Project Manager</b> to <b>release the PO</b>' + (D.po ? ' (next: ' + esc(D.po.number) + ' Rev ' + pad2(D.po.revisions.length) + ')' : '') + '.'));
-    if (p.step === 'po' && p.status === 'active' && D.po) banners.push(banner('info', esc(D.po.current.label), esc(D.po.current.status_label) + '. With <b>' + esc(PO_WHO[D.po.current.with]) + '</b>.', tab !== 'po' ? '<a class="caps" style="align-self:center;text-decoration:none" href="#/p/' + p.id + '/po">Open PO →</a>' : ''));
-    if (p.step === 'client_approval' && D.po) { const c = D.po.current; const late = c.status === 'client' && c.client.expected_by < today(); banners.push(c.status === 'client'
-      ? banner(late ? 'hold' : 'reminder', late ? 'Client answer overdue · ' + esc(c.label) : 'With the client · ' + esc(c.label), 'Sent to the client on <b>' + esc(c.client.sent_date) + '</b>, answer expected by <b>' + esc(c.client.expected_by) + '</b>' + (late ? ' <span class="badge a-overdue">Overdue</span>' : '') + '. The <b>Project Manager</b> records the answer.', late ? '<span class="big">+' + daysBetween(c.client.expected_by, today()) + ' d</span>' : '')
-      : banner('reminder', esc(c.label) + ' approved internally', 'Approved by Project Control and the CPO. The <b>Project Manager</b> decides: send it to the client for approval, or not needed.')); }
-    if (D.vendor_pos && p.status === 'active') { const c = D.summary.vpo; const gone = D.vendor_pos.filter((x) => x.status === 'cancelled' && !x.replaced_by);
-      gone.forEach((x) => banners.push(banner('hold', esc(x.label) + ' cancelled', esc(nm(company(x.vendor_id)))+ ' ' + (x.cancel.why === 'rejected' ? 'rejected it (' + esc(reasonLabel('vendor_reject', x.cancel.reason_code)) + ')' : 'sent deviations the Project Manager did not accept') + ': “' + esc(x.cancel.comment) + '” ' + x.packages.map((k) => esc(pkgName(k))).join(', ') + ' went back to RFQ; the next PO revision issues only the new vendor PO.', tab !== 'vpo' ? '<a class="caps" style="align-self:center;text-decoration:none" href="#/p/' + p.id + '/vpo">Vendor POs →</a>' : '')));
-      banners.push(banner(c.binding === c.total ? 'awarded' : c.overdue ? 'hold' : 'info', 'Vendor POs · binding ' + c.binding + ' / ' + c.total, (c.to_issue ? '<b>' + c.to_issue + '</b> to issue · ' : '') + (c.issued ? '<b>' + c.issued + '</b> waiting for the vendor' + (c.overdue ? ' (<b>' + c.overdue + ' overdue</b>)' : '') + ' · ' : '') + (c.deviations ? '<b>' + c.deviations + '</b> with deviations · ' : '') + (c.binding === c.total ? 'All binding: handed over to the Project Manager (Stage 9).' : 'The project waits until every vendor PO is binding, then goes to the Project Manager.'), tab !== 'vpo' ? '<a class="caps" style="align-self:center;text-decoration:none" href="#/p/' + p.id + '/vpo">Vendor POs →</a>' : '')); }
-    if (p.step === 'handover' && p.status === 'active') banners.push(banner('reminder', 'Handover · Project Manager', 'Every vendor PO is binding. The <b>Project Manager</b> acknowledges the handover (one click, note optional). Nothing goes back to Procurement from here.'));
-    if (p.handover) banners.push(banner('awarded', 'Handover acknowledged · ' + esc(fmtTime(p.handover.at)), p.handover.vendor_pos.length + ' binding vendor PO(s) received by the Project Manager' + (p.handover.note ? ': ' + esc(p.handover.note) : '') + '. Next: <b>Ready for shipping</b> (Stage 10, not built yet).'));
-    if (p.step === 'rfq' && p.status === 'active' && D.po) { const last = D.po.current; const d = lastReject(last); if (d && d.route === 'rfq') banners.push(banner('hold', esc(last.label) + ' rejected by ' + esc(PO_WHO[d.by]), esc(reasonLabel('po_reject', d.reason_code)) + ': “' + esc(d.comment) + '” Back in RFQ: ' + d.packages.map((c) => esc(pkgName(c))).join(', ') + '.')); }
+    if (D.pos && p.status === 'active') { const c = D.summary.pos; const W2 = (n, t) => (n ? '<b>' + n + '</b> ' + t + ' · ' : '');
+      D.pos.filter((x) => x.status === 'cancelled' && x.cancel.why !== 'package_back_to_rfq' && (D.rfq.find((q) => q.code === x.package) || {}).status !== 'approved').forEach((x) => banners.push(banner('hold', esc(x.label) + ' cancelled', esc(nm(company(x.vendor_id))) + ': ' + esc(CANCEL_BY[x.cancel.by] || x.cancel.by) + (x.cancel.comment ? ' (“' + esc(x.cancel.comment) + '”)' : '') + '. ' + esc(x.package_name) + ' is back in RFQ (Procurement → Technical → PM); approved again, it gets its PO again.')));
+      if (c.total) banners.push(banner(p.step === 'shipping' ? 'awarded' : c.review_overdue || c.client_overdue || c.ack_overdue ? 'hold' : 'info', 'Purchase orders · binding ' + c.binding + ' / ' + c.total, W2(c.draft + c.tech, 'draft') + W2(c.review, 'with vendor / PC / CPO') + W2(c.approved + c.client, 'at client step') + W2(c.to_ack + c.ack, 'for acknowledgement') + W2(c.rfv_pm + c.rfv_proc, 'variation(s) open') + (p.step === 'shipping' ? 'All binding: ready for shipping (Stage 10, not built yet).' : 'The project is ready for shipping when every PO is binding.'), tab !== 'pos' ? '<a class="caps" style="align-self:center;text-decoration:none" href="#/p/' + p.id + '/pos">Open POs →</a>' : '')); }
 
-    const tabs = [['overview', 'Overview', ''], ['items', 'Items', p.items.length]].concat(PK ? [['packages', 'Packages', PK.current.length]] : []).concat(D.rfq ? [['rfq', 'RFQ & evaluation', D.rfq.length]] : []).concat(D.po ? [['po', 'PO', 'Rev ' + pad2(D.po.current.rev)]] : []).concat(D.vendor_pos ? [['vpo', 'Vendor POs', D.summary.vpo.binding + '/' + D.summary.vpo.total]] : []).concat([['documents', 'Documents', B.documents.length + D.documents.length], ['history', 'History', D.history.length]]);
-    const stage = { packaging: '03 · Package', procurement_ack: '03 · Package', ready_for_rfq: '04 · RFQ & evaluation', rfq: '04 · RFQ & evaluation', ready_for_po: '05 · PO / Contract', po: '05–06 · PO & approvals', client_approval: '07 · Client approval', ready_for_issue: '08 · PO issue & vendor ack.', handover: '09 · Handover to PM', shipping: '10 · Ready for shipping' }[p.step] || '02 · Award';
+    const tabs = [['overview', 'Overview', ''], ['items', 'Items', p.items.length]].concat(PK ? [['packages', 'Packages', PK.current.length]] : []).concat(D.rfq ? [['rfq', 'RFQ & evaluation', D.rfq.length]] : []).concat(D.pos ? [['pos', 'POs', D.summary.pos.binding + '/' + D.summary.pos.total]] : []).concat([['documents', 'Documents', B.documents.length + D.documents.length], ['history', 'History', D.history.length]]);
+    const stage = { packaging: '03 · Package', procurement_ack: '03 · Package', ready_for_rfq: '04 · RFQ & evaluation', rfq: '04 · RFQ & evaluation', po: '05–09 · Purchase orders', shipping: '10 · Ready for shipping' }[p.step] || '02 · Award';
     const steps = order.map(([k, l, who], i) => ({ label: l, who, state: i < idx ? 'done' : i === idx && p.status === 'active' ? 'on' : '' }));
     const tabName = (tabs.find((x) => x[0] === tab) || [])[1];
     const h = hero({ short: true, crumbs: [['Projects', '#/projects'], [p.id, tab !== 'overview' ? '#/p/' + p.id : null]].concat(tab !== 'overview' && tabName ? [[tabName]] : []), eyebrow: 'Stage ' + esc(stage) });
     view.innerHTML = page(h,
       '<div>' + recHeader({ meta: p.id + ' · from ' + (can('tenders') ? '<a href="#/t/' + p.tender_id + '">' + p.tender_id + '</a>' : p.tender_id), status: pBadge(p.status), title: esc(p.name.replace(/ \(fake\)$/, '')),
         lead: esc(company(p.client_id).replace(/ \(fake\)$/, '')) + ' · contract ' + money(p.contract.value, p.contract.currency) + ' · awarded ' + esc(p.contract.award_date) + ' · estimated cost ' + money(p.estimate_totals.cost),
-        money: [['Contract value', moneyBig(p.contract.value, p.contract.currency), true]].concat(D.po ? [['PO value', moneyBig(D.po.current.totals.cost, p.currency)]] : []), steps }) +
+        money: [['Contract value', moneyBig(p.contract.value, p.contract.currency), true]].concat(D.pos && D.pos.some((x) => x.status !== 'cancelled') ? [['POs value', moneyBig(D.pos.filter((x) => x.status !== 'cancelled').reduce((a, x) => a + (x.effective ? x.effective.totals : poCur(x).totals).cost, 0), p.currency)]] : []), steps }) +
       banners.join('') + '<div class="actbar"><span class="lbl">Actions</span><div class="actions" id="acts"></div></div></div>' +
-      '<div><div class="tabs">' + tabs.map(([k, l, n]) => '<button class="tab' + (k === tab ? ' on' : '') + '" data-tab="' + k + '">' + esc(l) + (n !== '' ? '<span class="n">' + esc(n) + '</span>' : '') + '</button>').join('') + '</div><div class="' + (tab === 'po' || tab === 'vpo' ? '' : 'panel') + '" id="tabbody"></div></div>', true);
+      '<div><div class="tabs">' + tabs.map(([k, l, n]) => '<button class="tab' + (k === tab ? ' on' : '') + '" data-tab="' + k + '">' + esc(l) + (n !== '' ? '<span class="n">' + esc(n) + '</span>' : '') + '</button>').join('') + '</div><div class="' + (tab === 'pos' ? '' : 'panel') + '" id="tabbody"></div></div>', true);
     view.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => (location.hash = '#/p/' + id + '/' + b.dataset.tab)));
 
     // actions
@@ -1031,21 +1005,14 @@
     const defs = [
       ['acknowledge', 'Acknowledge packages', true, () => confirmRun('Acknowledge the released packages?', 'Procurement confirms it received the ' + PK.current.length + ' package(s) of <b>' + esc(p.name) + '</b> (release ' + PK.release_no + '). The project becomes Ready for RFQ.', () => pact('acknowledge'), 'Acknowledged.')],
       ['release_packages', 'Release packages as RFQ →', true, () => confirmRun('Release the packages as RFQ?', PK.current.length + ' package(s): ' + PK.current.map((c) => esc(c.name)).join(', ') + '.<br>This is the RFQ hand-over: packages are locked, <b>Procurement and Technical</b> get access, and once Procurement acknowledges, each package becomes one RFQ. ' + (PK.release_no ? 'Packages whose items changed get the next revision.' : 'First release: Rev 0.'), () => pact('release_packages'), 'Packages released as RFQ. Procurement and Technical notified.')],
-      ['release_po', 'Release PO →', true, () => confirmRun('Release the PO?', 'All ' + D.rfq.length + ' package(s) of <b>' + esc(p.name) + '</b> are approved. One PO is generated for the whole project from the approved revisions' + (D.po ? ' (' + esc(D.po.number) + ' Rev ' + String(D.po.revisions.length).padStart(2, '0') + ')' : '') + '. <b>Procurement</b> completes it, then Project Control and the CPO approve.', () => pact('release_po'), 'PO released to Procurement.')],
       ['reopen_packages', 'Reopen packaging', false, () => dlgSimple('Reopen packaging', 'Packages become editable again. Procurement and Technical are notified. Reason and note are mandatory.', [{ name: 'reason_code', label: 'Reason', type: 'select', required: true, options: M().reasons.package_reopen.map((r) => [r.code, r.label]) }, { name: 'note', label: 'Note', type: 'textarea', required: true }], (v) => pact('reopen_packages', v), 'Packaging reopened.')],
-      ['ack_handover', 'Acknowledge handover', true, () => { const live = (D.vendor_pos || []).filter((x) => x.status === 'binding');
-        dlgSimple('Acknowledge the handover', 'You confirm you received every binding vendor PO of <b>' + esc(p.name) + '</b>. Acknowledge only: nothing goes back to Procurement.' +
-          '<div class="tbl-wrap" style="margin-top:10px"><table id="ho-list"><thead><tr><th>Vendor PO</th><th>Vendor</th><th>Deviations accepted</th></tr></thead><tbody>' +
-          live.map((x) => '<tr><td class="mono">' + esc(x.label) + '</td><td>' + esc(nm(company(x.vendor_id))) + '</td><td>' + (x.ack && x.ack.deviations && x.ack.deviations.length ? esc(x.ack.deviations.map(devName).join(', ')) : '<span class="muted">none</span>') + '</td></tr>').join('') + '</tbody></table></div>',
-          [{ name: 'note', label: 'Note (optional)', type: 'textarea' }], (v) => pact('ack_handover', { note: v.note }), 'Handover acknowledged.', 'Acknowledge'); }],
       ['resume', 'Resume', true, () => dlgSimple('Resume project', 'On hold because: <b>' + esc(reasonLabel('project_hold', p.hold.reason_code)) + '</b>. The project returns to where it was.', [{ name: 'note', label: 'Resume note', type: 'textarea', required: true }], (v) => pact('resume', v), 'Project resumed.')],
       ['hold', 'Put on hold', false, () => dlgSimple('Put project on hold', 'Reason and note are mandatory.', [{ name: 'reason_code', label: 'Reason', type: 'select', required: true, options: M().reasons.project_hold.map((r) => [r.code, r.label]) }, { name: 'note', label: 'Note', type: 'textarea', required: true }], (v) => pact('hold', v), 'Project on hold.')],
       ['close', 'Close project', false, () => dlgSimple('Close project', '<b>Closed is final.</b> Reason and note are mandatory.', [{ name: 'reason_code', label: 'Reason', type: 'select', required: true, options: M().reasons.project_close.map((r) => [r.code, r.label]) }, { name: 'note', label: 'Note', type: 'textarea', required: true }], (v) => pact('close', v), 'Project closed.')],
     ].filter(([k]) => D.actions.includes(k));
     const box = $('#acts');
     if (D.actions.includes('save_packages') && tab !== 'packages') defs.unshift(['save_packages', 'Group items into packages', true, () => (location.hash = '#/p/' + id + '/packages')]);
-    if (['save_po', 'po_decision', 'client_not_needed', 'send_to_client', 'client_answer'].some((k) => D.actions.includes(k)) && tab !== 'po') defs.unshift(['po', 'Your work is in the PO →', true, () => (location.hash = '#/p/' + id + '/po')]);
-    if (['issue_vendor_po', 'vendor_ack', 'vendor_tech', 'vendor_pm'].some((k) => D.actions.includes(k)) && tab !== 'vpo') defs.unshift(['vpo', 'Your work is in Vendor POs →', true, () => (location.hash = '#/p/' + id + '/vpo')]);
+    if (['save_po_draft', 'po_tech_check', 'po_vendor_answer', 'po_review', 'po_client_not_needed', 'po_send_to_client', 'po_client_answer', 'po_send_for_ack', 'po_ack', 'log_rfv', 'rfv_decision', 'save_addendum', 'addendum_decision'].some((k) => D.actions.includes(k)) && tab !== 'pos') defs.unshift(['pos', 'Your work is in POs →', true, () => (location.hash = '#/p/' + id + '/pos')]);
     if (['save_cbe', 'tbe', 'pm_decision'].some((k) => D.actions.includes(k)) && tab !== 'rfq') defs.unshift(['rfq', 'Your work is in RFQ & evaluation →', true, () => (location.hash = '#/p/' + id + '/rfq')]);
     box.innerHTML = defs.length ? defs.map(([k, l, pr], i) => '<button class="btn' + (pr ? ' primary' : '') + (k === 'close' ? ' danger' : '') + '" data-i="' + i + '">' + esc(l) + '</button>').join('') : (D.actions.length ? '<span class="muted">Your work is in this tab, below.</span>' : '<span class="muted">None for ' + esc(me().name) + ' on this project now.</span>');
     box.querySelectorAll('[data-i]').forEach((b) => (b.onclick = defs[b.dataset.i][3]));
@@ -1056,17 +1023,15 @@
       el.innerHTML = '<p class="small muted" style="margin-top:0">Awarded BOQ Rev ' + p.contract.boq_rev + ' with the estimated cost from the tender. Budget: to be decided with Project Control.</p><div class="tbl-wrap"><table><thead><tr><th>Item</th><th>Description</th><th>Discipline</th><th class="num">Qty</th><th>Unit</th><th class="num">Est. unit cost</th><th class="num">Est. total</th></tr></thead><tbody>' +
         p.items.map((l) => '<tr><td class="mono">' + esc(l.item_no) + '</td><td>' + esc(l.description) + '</td><td>' + esc(label('disciplines', l.discipline)) + '</td><td class="num">' + qtyFmt(l.qty) + '</td><td>' + esc(l.unit) + '</td><td class="num">' + money(l.est_unit_cost) + '</td><td class="num">' + money(l.est_total_cost) + '</td></tr>').join('') +
         '</tbody><tfoot><tr><td colspan="6">Items</td><td class="num">' + money(p.estimate_totals.items_cost) + '</td></tr>' + (p.design ? '<tr><td colspan="6">Engineering design (' + p.design.lines.length + ' line(s))</td><td class="num">' + money(p.design.total) + '</td></tr>' : '') + '<tr><td colspan="6">Estimated cost</td><td class="num">' + money(p.estimate_totals.cost, p.currency) + '</td></tr></tfoot></table></div>';
-    } else if (tab === 'po' && D.po) {
-      poTab(el, p, D, pact);
-    } else if (tab === 'vpo' && D.vendor_pos) {
-      vendorPoTab(el, p, D, pact);
+    } else if (tab === 'pos' && D.pos) {
+      posTab(el, p, D, pact);
     } else if (tab === 'rfq' && D.rfq) {
       rfqTab(el, p, D, pact);
     } else if (tab === 'packages' && PK) {
       packagesTab(el, p, PK, D.actions.includes('save_packages'), pact);
     } else if (tab === 'documents') {
       el.innerHTML = '<h2>Project documents</h2>' + (D.documents.length ? '<div class="tbl-wrap"><table style="margin-top:8px"><thead><tr><th>Doc</th><th>Type</th><th>Name</th><th>For</th><th>Uploaded by</th><th>When</th></tr></thead><tbody>' +
-        D.documents.map((d) => '<tr><td class="mono">' + d.id + '</td><td>' + esc({ vendor_offer: 'Vendor offer', tbe: 'TBE', po_pdf: 'PO sent to client', client_answer: 'Client answer', vendor_po: 'PO sent to vendor', vendor_ack: 'Vendor answer' }[d.type] || d.type) + '</td><td><a href="/api/projects/' + p.id + '/documents/' + d.id + '?as=' + S.user + '">' + esc(d.name) + '</a></td><td class="small">' + (d.package ? esc(pkgName(d.package)) + ' · Rev ' + d.rev + (d.vendor_id ? ' · ' + esc(company(d.vendor_id)) : '') : d.po_rev !== undefined ? (D.po ? esc(D.po.number) + ' ' : 'PO ') + 'Rev ' + String(d.po_rev).padStart(2, '0') + (d.ref_check === 'matched' ? ' · reference ✓' : d.ref_check === 'not_found' ? ' · reference not found' : '') : '<span class="muted">–</span>') + '</td><td>' + esc(userName(d.uploaded_by)) + '</td><td class="nowrap">' + esc(fmtTime(d.uploaded_at)) + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="muted small">None yet (vendor offers and TBE files are added in RFQ & evaluation).</p>') +
+        D.documents.map((d) => '<tr><td class="mono">' + d.id + '</td><td>' + esc({ vendor_offer: 'Vendor offer', tbe: 'TBE', po_sent: 'PO sent (vendor, PC, CPO)', po_vendor_answer: 'Vendor answer', po_client: 'PO sent to client', client_answer: 'Client answer', po_for_ack: 'PO sent for acknowledgement', po_ack: 'Vendor acknowledgement', rfv: 'Request for Variation', addendum: 'Signed addendum' }[d.type] || d.type) + '</td><td><a href="/api/projects/' + p.id + '/documents/' + d.id + '?as=' + S.user + '">' + esc(d.name) + '</a></td><td class="small">' + (d.package ? esc(pkgName(d.package)) + ' · Rev ' + d.rev + (d.vendor_id ? ' · ' + esc(company(d.vendor_id)) : '') : d.po_rev !== undefined ? (D.po ? esc(D.po.number) + ' ' : 'PO ') + 'Rev ' + String(d.po_rev).padStart(2, '0') + (d.ref_check === 'matched' ? ' · reference ✓' : d.ref_check === 'not_found' ? ' · reference not found' : '') : '<span class="muted">–</span>') + '</td><td>' + esc(userName(d.uploaded_by)) + '</td><td class="nowrap">' + esc(fmtTime(d.uploaded_at)) + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="muted small">None yet (vendor offers and TBE files are added in RFQ & evaluation).</p>') +
         '<h2 style="margin-top:18px">From the tender (read-only)</h2><div class="tbl-wrap"><table style="margin-top:8px"><thead><tr><th>Doc</th><th>Type</th><th>Name</th></tr></thead><tbody>' +
         B.documents.map((d) => '<tr><td class="mono">' + d.id + '</td><td>' + esc(d.type) + '</td><td><a href="/api/tenders/' + p.tender_id + '/documents/' + d.id + '?as=' + S.user + '">' + esc(d.name) + '</a></td></tr>').join('') + '</tbody></table></div>';
     } else if (tab === 'history') {
@@ -1095,251 +1060,267 @@
         tbe_rejected: 'Technical rejected ' + pkgName(e.package) + ' Rev ' + e.rev + ': ' + e.comment + '. Back to Procurement.',
         pm_approved: 'Project Manager approved ' + pkgName(e.package) + ' Rev ' + e.rev + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + '.',
         pm_returned: 'Project Manager returned ' + pkgName(e.package) + ' Rev ' + e.rev + ' to Procurement: ' + e.comment,
-        rfq_completed: 'All ' + e.packages + ' package(s) approved. Ready for PO: Project Manager releases it.',
-        po_released: e.po + ' Rev ' + String(e.rev).padStart(2, '0') + ' released to Procurement: ' + Object.entries(e.packages || {}).map(([k, v]) => pkgName(k) + ' Rev ' + v).join(', ') + ', value ' + money(e.cost, e.currency) + '.',
-        po_submitted: e.po + ' Rev ' + String(e.rev).padStart(2, '0') + ' completed and sent to Project Control (' + money(e.cost, e.currency) + ').',
-        po_approved: e.po + ' Rev ' + String(e.rev).padStart(2, '0') + ' approved by ' + PO_WHO[e.role] + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + (e.role === 'PC' ? '. Sent to the CPO.' : '.'),
-        po_completed: e.po + ' Rev ' + String(e.rev).padStart(2, '0') + ' approved by Project Control and the CPO. The Project Manager decides on client approval.',
-        client_not_needed: e.po + ' Rev ' + String(e.rev).padStart(2, '0') + ': client approval not needed: ' + reasonLabel('client_not_needed', e.reason_code) + (e.note ? ': ' + e.note.replace(/\.$/, '') : '') + '.',
-        po_sent_to_client: e.po + ' Rev ' + String(e.rev).padStart(2, '0') + ' sent to the client on ' + e.sent_date + ' (PO PDF ' + e.doc_id + (e.ref_check === 'matched' ? ', reference checked' : e.ref_check === 'not_found' ? ', reference not found in the file' : '') + '), answer expected by ' + e.expected_by + (e.note ? ': ' + e.note.replace(/\.$/, '') : '') + '.',
-        client_answer: 'Client answer on ' + e.po + ' Rev ' + String(e.rev).padStart(2, '0') + ' (' + e.date + (e.doc_id ? ', ' + e.doc_id : ', no file') + '): ' + CLIENT_RESULT[e.result] + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + '.',
-        po_ready_for_issue: e.po + ' Rev ' + String(e.rev).padStart(2, '0') + ' released for PO issue (Stage 8).',
-        vendor_pos_created: 'Vendor POs made from ' + e.po + ' Rev ' + String(e.rev).padStart(2, '0') + ': ' + (Array.isArray(e.vendor_pos) ? e.vendor_pos : []).map((x) => x.label + ' (' + nm(company(x.vendor_id)) + ')').join(', ') + '.',
-        vendor_po_issued: e.vendor_po + ' issued to ' + nm(company(e.vendor_id)) + ' on ' + e.date + ' (' + e.doc_id + (e.ref_check === 'matched' ? ', reference checked' : ', reference not found in the file') + '), answer expected by ' + e.expected_by + '.',
-        vendor_ack: 'Vendor answer on ' + e.vendor_po + ' (' + e.date + (e.doc_id ? ', ' + e.doc_id : ', no file') + '): ' + (VPO_ACK[e.result] || e.result) + (Array.isArray(e.deviations) ? ' (' + e.deviations.map(devName).join(', ') + ')' : '') + (e.reason_code ? ': ' + reasonLabel('vendor_reject', e.reason_code) : '') + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + '.',
-        vendor_tech: 'Technical on the item / model deviation of ' + e.vendor_po + ': ' + (e.result === 'accepted' ? 'acceptable' : 'not acceptable') + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + '. Project Manager decides.',
-        vendor_pm: 'Project Manager ' + (e.result === 'accepted' ? 'accepted' : 'did not accept') + ' the deviations on ' + e.vendor_po + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + '.',
-        vendor_po_binding: e.vendor_po + ' is binding' + (e.deviations ? ' with deviations (' + e.deviations.map(devName).join(', ') + ')' : '') + '.',
-        vendor_pos_all_binding: 'All ' + e.count + ' vendor POs are binding: handover to the Project Manager.',
-        handover_acknowledged: 'Project Manager acknowledged the handover of ' + e.count + ' binding vendor PO(s)' + (Array.isArray(e.vendor_pos) ? ': ' + e.vendor_pos.join(', ') : '') + (e.note ? '. Note: ' + e.note : '') + '. Next: ready for shipping (Stage 10).',
-        vendor_po_cancelled: e.vendor_po + ' cancelled (' + (e.why === 'rejected' ? 'vendor rejected it' : 'deviations not accepted') + '). Back to RFQ: ' + (Array.isArray(e.packages) ? e.packages : []).map(pkgName).join(', ') + (e.withdrawn_po_rev !== null && e.withdrawn_po_rev !== undefined ? '. PO Rev ' + String(e.withdrawn_po_rev).padStart(2, '0') + ' in progress withdrawn' : '') + '.',
-        po_rejected: e.po + ' Rev ' + String(e.rev).padStart(2, '0') + ' rejected by ' + PO_WHO[e.role] + ': ' + reasonLabel('po_reject', e.reason_code) + ': ' + e.comment + (e.route === 'rfq' ? '. Back to RFQ: ' + (e.packages || []).map((c) => pkgName(c)).join(', ') + ' (Procurement → Technical → PM).' : '. Procurement edits Rev ' + String(e.next_rev).padStart(2, '0') + '.'),
+        rfq_completed: 'All ' + e.packages + ' package(s) approved: every package has its PO(s).',
+        po_drafts_created: 'Draft PO(s) for ' + pkgName(e.package) + ' to Procurement: ' + (Array.isArray(e.pos) ? e.pos : []).map((x) => x.label + ' (' + nm(company(x.vendor_id)) + ')').join(', ') + '.',
+        po_tech_requested: e.po + ': make / model changed (' + (Array.isArray(e.items) ? e.items : []).map((x) => 'item ' + x.item_no + ' → ' + x.model).join(', ') + '). Technical checks it before sending.',
+        po_tech_checked: 'Technical on the make / model change of ' + e.po + ': ' + (e.result === 'accepted' ? 'acceptable' : 'not acceptable') + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + '.',
+        po_sent: e.po + ' sent on ' + e.sent_date + ' to ' + nm(company(e.vendor_id)) + ', Project Control and the CPO (' + e.doc_id + '), vendor answer expected by ' + e.expected_by + '.',
+        po_vendor_answer: 'Vendor answer on ' + e.po + ' (' + e.date + (e.doc_id ? ', ' + e.doc_id : ', no file') + '): ' + (PO_ANS[e.result] || e.result) + (Array.isArray(e.deviations) ? ' [' + e.deviations.map(devName).join(', ') + ']' : '') + (e.reason_code ? ': ' + reasonLabel('vendor_reject', e.reason_code) : '') + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + '.',
+        po_review: e.po + ' ' + e.result + ' by ' + PO_WHO[e.role] + (e.reason_code ? ': ' + reasonLabel('po_reject', e.reason_code) : '') + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + (e.next ? '. Next revision ' + e.next + ' for Procurement' : '') + '.',
+        po_approved_all: e.po + ' approved by the vendor, Project Control and the CPO. The Project Manager decides on client approval.',
+        po_new_rev: e.po + ' closed; ' + e.next + ' for Procurement (' + (PO_WHY[e.why] || e.why) + (e.reason_code ? ': ' + reasonLabel('po_reject', e.reason_code) : '') + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + '). It goes to all three again.',
+        po_cancelled: e.po + ' cancelled: ' + (CANCEL_BY[e.by] || e.by) + (e.reason_code ? ' (' + reasonLabel(e.by === 'VENDOR' ? 'vendor_reject' : 'po_reject', e.reason_code) + ')' : '') + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + '. ' + pkgName(e.package) + ' back to RFQ' + (Array.isArray(e.pos) && e.pos.length > 1 ? '; also cancelled: ' + e.pos.filter((x) => x !== e.po).join(', ') : '') + '.',
+        po_client_not_needed: e.po + ': client approval not needed: ' + reasonLabel('client_not_needed', e.reason_code) + (e.note ? ': ' + e.note.replace(/\.$/, '') : '') + '. To Procurement for the vendor\'s acknowledgement.',
+        po_sent_to_client: e.po + ' sent to the client on ' + e.sent_date + ' (' + e.doc_id + '), answer expected by ' + e.expected_by + '.',
+        po_client_answer: 'Client answer on ' + e.po + ' (' + e.date + (e.doc_id ? ', ' + e.doc_id : ', no file') + '): ' + CLIENT_RESULT[e.result] + (e.reason_code ? ': ' + reasonLabel('po_reject', e.reason_code) : '') + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + '.',
+        po_to_ack: e.po + ' approved: Procurement sends it for the vendor\'s acknowledgement.',
+        po_sent_for_ack: e.po + ' sent to ' + nm(company(e.vendor_id)) + ' for acknowledgement on ' + e.sent_date + ' (' + e.doc_id + '), expected by ' + e.expected_by + '.',
+        po_binding: e.po + ' acknowledged by ' + nm(company(e.vendor_id)) + ' on ' + e.date + ' (' + e.doc_id + '): binding.',
+        pos_all_binding: 'Every PO is binding: ready for shipping (Stage 10).',
+        rfv_logged: 'Request for Variation RFV-' + pad2(e.rfv) + ' on ' + e.po + ' (' + (e.changes || []).map(devName).join(', ') + '): ' + e.comment,
+        rfv_refused: 'RFV-' + pad2(e.rfv) + ' on ' + e.po + ' refused: ' + reasonLabel('rfv_refuse', e.reason_code) + ': ' + e.comment,
+        rfv_to_procurement: 'RFV-' + pad2(e.rfv) + ' on ' + e.po + ' sent to Procurement for an addendum' + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + '.',
+        addendum_submitted: 'Addendum for RFV-' + pad2(e.rfv) + ' on ' + e.po + ' submitted with the vendor\'s signed file (' + e.doc_id + ').',
+        addendum_returned: 'Addendum for RFV-' + pad2(e.rfv) + ' on ' + e.po + ' returned to Procurement: ' + e.comment,
+        addendum_attached: e.addendum + ' attached (RFV-' + pad2(e.rfv) + '): ' + Object.entries(e.value_before || {}).map(([c2, n]) => money(n, c2)).join(' + ') + ' → ' + Object.entries(e.value_after || {}).map(([c2, n]) => money(n, c2)).join(' + ') + (e.comment ? '. ' + e.comment : '') + '.',
         packages_saved: Array.isArray(e.changes) && 'Packages updated: ' + e.changes.map((c) => 'item ' + c.item_no + ' ' + (c.from ? pkgName(c.from) : '(none)') + ' → ' + (c.to ? pkgName(c.to) : '(none)')).join('; ') + '.',
         packages_released: Array.isArray(e.packages) && 'Release ' + e.release_no + ': ' + e.packages.map((x) => pkgName(x.code) + (x.change === 'cancelled' ? ' cancelled' : ' Rev ' + x.rev + ' (' + x.change + ', ' + x.items + ' item(s))')).join('; ') + '. Procurement and Technical notified.',
         packages_reopened: 'Packaging reopened: ' + reasonLabel('package_reopen', e.reason_code) + ': ' + e.note + '. Procurement and Technical notified.',
       }[e.action] || (e.action === 'status_changed' ? (e.to === 'on_hold' ? 'On hold: ' + reasonLabel('project_hold', e.reason_code) + ': ' + e.note : e.to === 'closed' ? 'Closed: ' + reasonLabel('project_close', e.reason_code) + ': ' + e.note : 'Resumed after ' + e.hold_days + ' day(s): ' + e.note) : e.action));
   }
 
-  // ---------- Stage 5/6: PO / Contract and PO approvals ----------
-  function poTab(el, p, D, pact) {
-    const PO = D.po; const cur = PO.current;
-    if (!S.poRev || S.poRev.id !== p.id) S.poRev = { id: p.id, rev: null };
-    const v = (S.poRev.rev === null ? cur : PO.revisions.find((r) => r.rev === S.poRev.rev)) || cur;
-    const isCur = v === cur;
-    const editable = isCur && v.status === 'proc' && D.actions.includes('save_po');
-    const canDecide = isCur && ['pc', 'cpo'].includes(v.status) && D.actions.includes('po_decision');
-    const pad = (n) => String(n).padStart(2, '0');
-    const ok = (r) => r === 'approved';
-    const dec = (o, waiting) => (o ? '<b style="color:' + (ok(o.result) ? 'var(--ok)' : 'var(--warn)') + '">' + esc(o.result) + '</b> ' + esc(fmtTime(o.at)) + (o.reason_code ? '<div><b>' + esc(reasonLabel('po_reject', o.reason_code)) + '</b>: ' + esc(o.comment) + '</div>' + (o.route === 'rfq' ? '<div class="muted">Back to RFQ: ' + o.packages.map((c) => esc(pkgName(c))).join(', ') + '</div>' : '<div class="muted">Procurement edits the next revision</div>') : (o.comment ? '<div>' + esc(o.comment) + '</div>' : '')) : '<span class="muted">' + waiting + '</span>');
-    const pdfUrl = (r) => '/api/projects/' + p.id + '/po.pdf?rev=' + r.rev + '&as=' + S.user;
-    const docUrl = (docId) => '/api/projects/' + p.id + '/documents/' + docId + '?as=' + S.user;
-    const refTxt = (c) => (c.ref_check === 'matched' ? ' <span class="badge s-awarded" title="The uploaded PDF carries the reference of this revision">✓ ' + esc(c.ref || '') + '</span>' : c.ref_check === 'not_found' ? ' <span class="badge a-overdue" title="No PO reference found in the file (e.g. a scanned copy): check it by eye">reference not found</span>' : '');
-    const overdue = (c) => c && c.needed && !c.answer && c.expected_by < today();
-    const clientCell = (r) => { const c = r.client;
-      if (!c) return '<span class="muted">' + (r.status === 'approved' ? 'PM to decide' : '–') + '</span>';
-      if (!c.needed) return 'Not needed<div class="muted">' + esc(reasonLabel('client_not_needed', c.reason_code)) + '</div>';
-      const a = c.answer;
-      return 'Sent ' + esc(c.sent_date) + ' · PO PDF <a href="' + docUrl(c.doc_id) + '">' + c.doc_id + '</a>' + refTxt(c) + '<div class="muted">expected by ' + esc(c.expected_by) + (overdue(c) ? ' <span class="badge a-overdue">Overdue</span>' : '') + '</div>' +
-        (a ? '<div><b style="color:' + (a.result === 'rejected' ? 'var(--warn)' : 'var(--ok)') + '">' + esc(CLIENT_RESULT[a.result]) + '</b> ' + esc(a.date) + (a.doc_id ? ' · answer <a href="' + docUrl(a.doc_id) + '">' + a.doc_id + '</a>' : ' · <span class="muted">no file</span>') + '</div>' + (a.reason_code ? '<div><b>' + esc(reasonLabel('po_reject', a.reason_code)) + '</b>: ' + esc(a.comment) + '</div>' + (a.route === 'rfq' ? '<div class="muted">Back to RFQ: ' + a.packages.map((c2) => esc(pkgName(c2))).join(', ') + '</div>' : '<div class="muted">Procurement edits the next revision</div>') : (a.comment ? '<div>' + esc(a.comment) + '</div>' : '')) : '<div class="muted">waiting for the answer</div>'); };
-    const badge = (r) => '<span class="badge ' + (['approved', 'released'].includes(r.status) ? 's-awarded' : r.status === 'rejected' ? 's-closed' : 's-tendering') + '">' + esc(r.status_label) + '</span>';
-    const revTable = '<section class="card reg"><div class="card-h"><h2>Revisions <span class="n2">· ' + PO.revisions.length + '</span></h2><span class="r">Click a revision to see it</span></div><div class="tbl-wrap"><table id="po-revs"><thead><tr><th>Rev</th><th>Made</th><th>Sent by Procurement</th><th class="num">Value (' + esc(p.currency) + ')</th><th>Project Control</th><th>CPO</th><th>Client</th><th>Status</th><th></th></tr></thead><tbody>' +
-      PO.revisions.slice().reverse().map((r) => { const shown = r === v; return '<tr class="click" data-rev="' + r.rev + '"' + (shown ? ' class="click sel"' : '') + '><td class="mono nowrap">Rev ' + pad(r.rev) + '</td><td class="small">' + esc(fmtTime(r.created_at)) + '<div class="muted">' + (r.edit_of !== undefined ? 'Edit of Rev ' + pad(r.edit_of) + ' (PO data)' : 'Released by ' + esc(userName(r.created_by)) + ': ' + Object.entries(r.source).map(([k, x]) => esc(x.name) + ' Rev ' + x.cbe_rev).join(', ')) + '</div></td><td class="small">' + (r.submitted_at ? esc(fmtTime(r.submitted_at)) : '<span class="muted">–</span>') + '</td><td class="num">' + money(r.totals.cost) + '</td><td class="small">' + dec(r.pc, r.status === 'proc' ? '–' : 'waiting') + '</td><td class="small">' + dec(r.cpo, r.status === 'cpo' ? 'waiting' : '–') + '</td><td class="small">' + clientCell(r) + '</td><td>' + badge(r) + '</td><td class="small nowrap"><a href="' + pdfUrl(r) + '" target="_blank" data-pdf="1">PDF</a> · ' + (shown ? '<b>shown</b>' : 'view →') + '</td></tr>'; }).join('') + '</tbody></table></div></section>';
-
-    const F = v.fields;
-    const fsel = (name, list, val) => '<select name="' + name + '"><option value="">– select –</option>' + M()[list].map((x) => '<option value="' + x.code + '"' + (x.code === val ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('') + '</select>';
-    const fieldRows = [
-      ['PO type', editable ? fsel('type', 'po_types', F.type) : esc(F.type ? label('po_types', F.type) : '–')],
-      ['Delivery site', editable ? fsel('site', 'delivery_sites', F.site) : esc(F.site ? label('delivery_sites', F.site) : '–')],
-      ['Care of', editable ? fsel('care_of', 'care_of', F.care_of) : esc(F.care_of ? label('care_of', F.care_of) : '–')],
-      ['Client contract / order no.', editable ? '<input name="client_contract_no" maxlength="60" placeholder="the client\'s own reference, e.g. NWA-C-2026-045" value="' + esc(F.client_contract_no || '') + '">' : esc(F.client_contract_no || '–')],
-      ['VAT', editable ? fsel('vat', 'vat', F.vat) : esc(F.vat ? label('vat', F.vat) : '–')],
-    ];
-    const prevRev = PO.revisions.find((r) => r.rev === v.edit_of);
-    const changed = (k) => prevRev && (prevRev.fields || {})[k] !== F[k] && v.edit_of !== undefined;
-    const FKEY = ['type', 'site', 'care_of', 'client_contract_no', 'vat'];
-    const fieldsBox = '<section class="card reg"><div class="card-h"><h2>PO data</h2>' + (editable ? '<span class="r">You complete these</span>' : '') + '</div><div class="card-b" id="po-fields">' + (editable
-      ? '<div style="display:flex;flex-direction:column;gap:12px">' + fieldRows.map(([l, h]) => '<label class="field"><span>' + l + '</span>' + h + '</label>').join('') + '</div>'
-      : '<dl class="stack">' + fieldRows.map(([l, h], i) => '<div' + (changed(FKEY[i]) ? ' class="chg"' : '') + '><dt>' + l + (changed(FKEY[i]) ? ' · changed in Rev ' + pad(v.rev) : '') + '</dt><dd>' + (changed(FKEY[i]) ? '<b>' + h + '</b> <s class="muted">' + esc(FKEY[i] === 'client_contract_no' ? prevRev.fields[FKEY[i]] || '' : prevRev.fields[FKEY[i]] ? label({ type: 'po_types', site: 'delivery_sites', care_of: 'care_of', vat: 'vat' }[FKEY[i]], prevRev.fields[FKEY[i]]) : '–') + '</s>' : h) + '</dd></div>').join('') + '</dl>') + '</div></section>';
-
-    const T = v.totals;
-    const diff = (a, b) => '<span style="color:' + (a > b ? 'var(--warn)' : 'var(--ok)') + '">' + (a > b ? '+' : '') + money(a - b) + (b ? ' (' + (a > b ? '+' : '') + Math.round(((a - b) / b) * 1000) / 10 + '%)' : '') + '</span>';
-    const dv = T.cost - T.est_cost;
-    const kpis = '<div class="grid g4">' +
-      '<div class="kpi static dark"><span class="l">PO value</span><span class="n" style="font-size:34px">' + money(T.cost) + '<small>' + esc(p.currency) + '</small></span></div>' +
-      '<div class="kpi static"><span class="l">vs tender estimate</span><span class="n" style="font-size:34px;color:' + (dv > 0 ? 'var(--rust-d)' : 'var(--teal)') + '">' + (dv > 0 ? '+' : '−') + money(Math.abs(dv)) + '<small>' + esc(p.currency) + '</small></span><span class="s">Estimate ' + money(T.est_cost, p.currency) + (T.est_cost ? ' · ' + (dv > 0 ? '+' : '') + Math.round((dv / T.est_cost) * 1000) / 10 + '%' : '') + '</span></div>' +
-      '<div class="kpi static"><span class="l">Contract value</span><span class="n" style="font-size:34px">' + kfmt(T.contract_value) + '<small>' + esc(p.currency) + '</small></span></div>' +
-      '<div class="kpi static"><span class="l">Left from contract value</span><span class="n" style="font-size:34px">' + money(T.contract_value - T.cost) + '<small>' + esc(p.currency) + '</small></span><span class="bar"><i style="width:' + Math.max(0, Math.min(100, Math.round(((T.contract_value - T.cost) / (T.contract_value || 1)) * 100))) + '%"></i></span></div></div>';
-
-    const pkgs = Object.keys(v.source);
-    const lines = '<section class="card reg"><div class="card-h"><h2>Items by package</h2><span class="r">Each from its approved CBE revision</span></div><div class="tbl-wrap"><table id="po-lines"><thead><tr><th>Item</th><th>Description</th><th class="num">Qty</th><th>Unit</th><th>Vendor</th><th class="num">Unit price</th><th>Cur.</th><th class="num">Total</th><th class="num">Cost (' + esc(p.currency) + ')</th></tr></thead><tbody>' +
-      pkgs.map((code) => '<tr style="background:var(--tint)"><td colspan="8"><b style="color:var(--navy)">' + esc(v.source[code].name) + '</b> <span class="small muted">' + esc(p.id + '-' + code) + ' · approved CBE Rev ' + v.source[code].cbe_rev + '</span></td><td class="num"><b>' + money(T.by_package[code]) + '</b></td></tr>' +
-        v.lines.filter((l) => l.package === code).map((l) => { const o = l.offered; const alt = o && o.as === 'alternative'; return '<tr' + (alt ? ' style="background:var(--ochre-bg)"' : '') + '><td class="mono">' + esc(l.item_no) + '</td><td>' + esc(l.description) + (o ? '<div class="small" style="' + (alt ? 'color:var(--warn)' : '') + '">' + (alt ? '<b>Alternative:</b> ' + esc(o.description) + '<br>' : '') + (o.make_model ? 'Make / model: <b>' + esc(o.make_model) + '</b>' : '') + '</div>' : '') + '</td><td class="num">' + qtyFmt(l.qty) + '</td><td>' + esc(l.unit) + '</td><td>' + esc(company(l.vendor_id)) + '</td><td class="num">' + money(l.unit_price) + '</td><td>' + esc(l.currency) + (l.currency !== p.currency ? '<div class="small muted">@ ' + l.rate + '</div>' : '') + '</td><td class="num">' + money(l.total) + '</td><td class="num">' + money(l.cost) + '</td></tr>'; }).join('')).join('') +
-      '</tbody><tfoot><tr><td colspan="8">PO value</td><td class="num">' + money(T.cost) + '</td></tr></tfoot></table></div></section>';
-    const vendors = '<section class="card reg"><div class="card-h"><h2>Vendor terms</h2><span class="r">From the approved CBE result</span></div><div class="vcards" id="po-vendors" style="border:0">' +
-      v.vendors.map((x) => '<div><h4>' + esc(x.package) + ' · ' + esc(company(x.vendor_id)) + '</h4><p><b>Delivery</b> ' + esc(deliveryText(x.delivery) || '–') + '</p><p><b>Payment</b> ' + esc(paymentText(x.payment_terms) || '–') + '</p><p><b>Incoterm</b> ' + esc(x.incoterm || '–') + ' · origin ' + esc(x.origin || '–') + '</p><p><b>Valid</b> until ' + esc(x.validity || '–') + '</p><p><b>Value</b> ' + money(v.lines.filter((l) => l.package === x.package && l.vendor_id === x.vendor_id).reduce((a, l) => a + l.cost, 0), p.currency) + '</p><p>' + (x.offer_doc_id ? '<a href="/api/projects/' + p.id + '/documents/' + x.offer_doc_id + '?as=' + S.user + '">Offer ' + esc(x.offer_ref || x.offer_doc_id) + '</a>' : 'Offer ' + esc(x.offer_ref || '–')) + ' · ' + esc(x.offer_date || '') + '</p></div>').join('') + '</div></section>';
-      v.vendors.map((x) => '<tr><td>' + esc(pkgName(x.package)) + '</td><td><b>' + esc(company(x.vendor_id)) + '</b></td><td class="small">' + esc(x.offer_ref || '') + ' · ' + esc(x.offer_date || '') + (x.offer_doc_id ? '<br><a href="/api/projects/' + p.id + '/documents/' + x.offer_doc_id + '?as=' + S.user + '">' + x.offer_doc_id + '</a>' : '') + '</td><td class="small">' + esc(deliveryText(x.delivery)) + '</td><td class="small">' + esc(paymentText(x.payment_terms)) + '</td><td>' + esc(x.incoterm || '') + '</td><td>' + esc(x.origin || '') + '</td><td class="nowrap">' + esc(x.validity || '') + '</td><td class="num">' + money(v.lines.filter((l) => l.package === x.package && l.vendor_id === x.vendor_id).reduce((a, l) => a + l.cost, 0)) + '</td></tr>').join('') + '</tbody></table></div>';
-
-    const btns = [];
-    if (editable) btns.push('<button class="btn primary block" id="po-submit">Send to Project Control →</button>', '<button class="btn block" id="po-save">Save</button>');
-    const canNotNeeded = isCur && v.status === 'approved' && D.actions.includes('client_not_needed');
-    const canSend = isCur && v.status === 'approved' && D.actions.includes('send_to_client');
-    const canAnswer = isCur && v.status === 'client' && D.actions.includes('client_answer');
-    if (canSend) btns.push('<button class="btn primary block" id="cl-send">Send to the client for approval →</button>');
-    if (canNotNeeded) btns.push('<button class="btn block" id="cl-skip">Client approval not needed</button>');
-    if (canAnswer) btns.push('<button class="btn primary block" id="cl-answer">Record the client\'s answer</button>');
-    if (canDecide) btns.push('<button class="btn primary block" id="po-ok">Approve' + (v.status === 'pc' ? ': send to the CPO →' : ' (final)') + '</button>', '<button class="btn block" id="po-no">Reject</button>');
-    const last = PO.revisions[PO.revisions.length - 2];
-    const prevNote = isCur && v.status === 'proc' && v.edit_of !== undefined && last ? (() => { const d = lastReject(last); return d ? '<div class="alert reminder"><b>Rev ' + pad(last.rev) + ' rejected by ' + esc(PO_WHO[d.by]) + '</b>: ' + esc(reasonLabel('po_reject', d.reason_code)) + ': ' + esc(d.comment) + '. Fix the PO data and send it again.</div>' : ''; })() : '';
-
-    // Between a package rejection and the next release, the next revision doesn't exist yet: say where it is.
-    const nextNote = cur.status === 'rejected' && cur.route !== 'po' ? (() => { const d = lastReject(cur); const nx = 'Rev ' + pad(cur.rev + 1);
-      if (p.step === 'ready_for_po') return '<div class="alert reminder" id="po-next"><b>Next: ' + esc(PO.number) + ' ' + nx + '.</b> The packages sent back are approved again. Waiting for the <b>Project Manager</b> to <b>Release PO →</b> (button above); then Procurement → Project Control → CPO' + (d && d.by === 'CLIENT' ? ' → Project Manager sends it to the client again' : '') + '.</div>';
-      if (p.step === 'rfq' && d) return '<div class="alert hold" id="po-next"><b>' + nx + ' not made yet.</b> Rev ' + pad(cur.rev) + ' was rejected by ' + esc(PO_WHO[d.by]) + '; ' + d.packages.map((c) => esc(pkgName(c))).join(', ') + ' went back to RFQ & evaluation (Procurement → Technical → Project Manager). Once approved, the Project Manager releases ' + nx + '.</div>';
-      return ''; })() : '';
-    // Flow of this revision: Procurement → Project Control → CPO → Client → Approved
-    const rej = lastReject(v);
-    const FLOW = [['proc', 'Procurement'], ['pc', 'Project Control'], ['cpo', 'CPO'], ['client', 'Client'], ['released', 'Ready for issue']];
-    const at = { proc: 0, pc: 1, cpo: 2, approved: 3, client: 3, released: 4, withdrawn: -1 }[v.status];
-    const rejAt = rej ? { PC: 1, CPO: 2, CLIENT: 3 }[rej.by] : -1;
-    const flow = '<div class="steps" style="margin-top:0;min-width:min(100%,560px)">' + FLOW.map(([k, l], i) => { const st = v.status === 'rejected' ? (i < rejAt ? 'done' : i === rejAt ? 'rej' : '') : i < at || v.status === 'released' ? 'done' : i === at ? 'on' : '';
-      const cl = k === 'client' && v.client && !v.client.needed ? 'Not needed' : k === 'client' && v.status === 'approved' ? 'PM decides' : '';
-      return '<div class="step ' + (st === 'rej' ? '' : st) + '"' + (st === 'rej' ? ' style="border-top-color:var(--rust);background:var(--rust-bg)"' : '') + '><span class="k"' + (st === 'rej' ? ' style="color:var(--rust-d)"' : '') + '>' + (st === 'done' ? 'Done' : st === 'on' ? 'Now' : st === 'rej' ? 'Rejected' : 'Next') + '</span><b>' + l + '</b>' + (cl ? '<span class="who">' + cl + '</span>' : '') + '</div>'; }).join('') + '</div>';
-    const head = '<section class="rec reg"><div class="rec-top"><div style="flex:1 1 420px;min-width:0"><div class="meta">' + esc(p.id) + ' · ' + esc(p.name.replace(/ \(fake\)$/, '')) + ' · ' + esc(company(p.client_id).replace(/ \(fake\)$/, '')) + ' ' + badge(v) + '</div><h1>' + esc(PO.number) + ' <span class="acc">Rev ' + pad(v.rev) + '</span></h1><div class="lead">One PO per project, generated from the approved packages ' + pkgs.join(', ') + '. <a class="btn sm" id="po-pdf" target="_blank" href="' + pdfUrl(v) + '">Download PDF</a></div></div>' + flow + '</div></section>';
-    const rejNote = rej && isCur && v.status !== 'proc' && !nextNote ? banner('hold', 'Rev ' + pad(v.rev) + ' rejected · by ' + esc(PO_WHO[rej.by]), esc(reasonLabel('po_reject', rej.reason_code)) + ': “' + esc(rej.comment) + '”') : '';
-    const whoAmI = me().name;
-    const actionBox = btns.length ? '<section class="actionbox"><span class="ah">Your action · ' + esc(whoAmI) + '</span><p>' + esc(editable ? (v.edit_of !== undefined ? 'Fix the PO data flagged in Rev ' + pad(v.edit_of) + ', then send it to Project Control.' : 'Complete the PO data, then send the PO to Project Control.') : canDecide ? 'Review the PO and its PDF, then approve or reject.' : canAnswer ? 'Record the client\'s answer when it arrives, with its file.' : 'Approved internally. Send it to the client for approval, or mark it not needed.') + '</p>' + btns.join('') + '</section>'
-      : '<section class="actionbox"><span class="ah">Status</span><p>' + esc(v.status_label) + (v.with ? ' · with <b>' + esc(PO_WHO[v.with] || v.with) + '</b>' : '') + '.</p></section>';
-    const clientBox = v.client ? '<section class="card reg' + (overdue(v.client) ? ' rule" style="border-top-color:var(--rust)' : '') + '"><div class="card-h"><h2>' + (v.client.needed ? 'Sent to the client' : 'Client approval') + '</h2>' + (overdue(v.client) ? '<span class="chip c-rust-s">+' + daysBetween(v.client.expected_by, today()) + ' d overdue</span>' : '') + '</div><div class="card-b" id="po-client">' + clientCell(v) + (v.client.note ? '<div class="muted">Note: ' + esc(v.client.note) + '</div>' : '') + '</div></section>' : '';
-    const wdNote = v.status === 'withdrawn' ? banner('hold', 'Rev ' + pad(v.rev) + ' withdrawn', 'A vendor PO was cancelled (' + esc(v.withdrawn.by_vendor_po) + ') while this revision was in progress: its packages went back to RFQ. The Project Manager releases the next revision once they are approved again.') : '';
-    el.innerHTML = '<div style="display:flex;flex-direction:column;gap:20px">' + head + nextNote + prevNote + rejNote + wdNote +
-      (!isCur ? banner('reminder', 'History', '<b>' + esc(v.label) + '</b> (read-only). <a href="#" id="po-cur">Back to the current one</a>') : '') +
-      kpis + '<div class="cols"><div>' + revTable + lines + vendors + '</div><div>' + actionBox + clientBox + fieldsBox + '</div></div></div>';
-
-    el.querySelectorAll('#po-revs a[data-pdf]').forEach((a) => (a.onclick = (e) => e.stopPropagation()));
-    el.querySelectorAll('#po-revs tr[data-rev]').forEach((tr) => (tr.onclick = () => { const r = Number(tr.dataset.rev); S.poRev.rev = r === cur.rev ? null : r; reload(); }));
-    const back = $('#po-cur', el); if (back) back.onclick = (e) => { e.preventDefault(); S.poRev.rev = null; reload(); };
-    if (editable) {
-      const collect = () => Object.fromEntries([...el.querySelectorAll('#po-fields [name]')].map((x) => [x.name, x.value]));
-      $('#po-save', el).onclick = () => run(pact('save_po', collect()), 'Saved.');
-      $('#po-submit', el).onclick = async () => {
-        try { await pact('save_po', collect()); } catch (e) { return toast(e.message, true); }
-        confirmRun('Send ' + v.label + ' to Project Control?', 'PO value <b>' + money(T.cost, p.currency) + '</b> (' + pkgs.length + ' package(s), ' + new Set(v.lines.map((l) => l.vendor_id)).size + ' vendor(s)). Project Control approves, then the CPO.', () => pact('submit_po'), 'Sent to Project Control.');
-      };
-    }
-    if (canDecide) {
-      const who = v.status === 'pc' ? 'Project Control' : 'CPO';
-      $('#po-ok', el).onclick = () => dlgSimple('Approve ' + v.label, 'Review <a target="_blank" href="' + pdfUrl(v) + '">the PDF of ' + esc(v.label) + '</a>. ' + (who === 'Project Control' ? 'It then goes to the <b>CPO</b> for the final approval.' : 'Final internal approval. The <b>Project Manager</b> then decides on client approval.'), [{ name: 'comment', label: 'Note (optional)', type: 'textarea' }], (x) => pact('po_decision', { result: 'approved', comment: x.comment }), 'Approved.');
-      $('#po-no', el).onclick = () => {
-        const R = M().reasons.po_reject.filter((r) => !r.client_only);
-        openForm({ title: 'Reject ' + v.label, intro: 'The reason decides where the PO goes back:<br>• <b>Package / item reasons</b>: tick the package(s); only those go back to Procurement → Technical → PM, then PM releases the next PO revision.<br>• <b>PO data reasons</b>: Procurement edits the next PO revision and sends it to Project Control again.', submitLabel: 'Reject',
-          fields: [
-            { name: 'reason_code', label: 'Reason', type: 'select', required: true, options: R.map((r) => [r.code, r.label + (r.route === 'rfq' ? '  (package / item → back to RFQ)' : '  (PO data → Procurement edits)')]) },
-            { name: 'packages', label: 'Packages concerned (package / item reasons only)', type: 'checks', options: pkgs.map((c) => [c, v.source[c].name + ' (' + money(T.by_package[c]) + ')']) },
-            { name: 'comment', label: 'Comment', type: 'textarea', required: true },
-          ],
-          onSubmit: async (x) => { await pact('po_decision', { result: 'rejected', reason_code: x.reason_code, packages: x.packages, comment: x.comment }); reload(); return 'PO rejected.'; } });
-      };
-    }
-    if (canNotNeeded) $('#cl-skip', el).onclick = () => dlgSimple('Client approval not needed for ' + v.label, 'The PO goes straight to <b>Ready for PO issue</b> (Stage 8). Pick why.', [{ name: 'reason_code', label: 'Reason', type: 'select', required: true, options: M().reasons.client_not_needed.map((r) => [r.code, r.label]) }, { name: 'note', label: 'Note (optional)', type: 'textarea' }], (x) => pact('client_not_needed', x), 'Ready for PO issue.');
-    if (canSend) $('#cl-send', el).onclick = () => openForm({ title: 'Send ' + v.label + ' to the client', submitLabel: 'Record as sent',
-      intro: '1. <a target="_blank" href="' + pdfUrl(v) + '"><b>Download the PDF of ' + esc(v.label) + '</b></a> (sign / stamp it if needed) and send it to the client outside the demo.<br>2. Upload the file you sent, with the dates. Its printed reference (<b>' + esc(v.label) + '</b>, on every page) is checked: the PDF of another revision is refused.',
-      fields: [{ name: 'file', label: 'PO PDF sent to the client', type: 'file', required: true, accept: 'application/pdf,.pdf' }, { name: 'sent_date', label: 'Sent on', type: 'date', required: true, value: today() }, { name: 'expected_by', label: 'Answer expected by', type: 'date', required: true }, { name: 'note', label: 'Note (optional)', type: 'textarea' }],
-      onSubmit: async (x) => { const { file, ...data } = x; await api('POST', '/api/projects/' + p.id + '/actions/send_to_client', data, file); reload(); return 'Sent to the client.'; } });
-    if (canAnswer) $('#cl-answer', el).onclick = () => {
-      const R = M().reasons.po_reject;
-      openForm({ title: 'Client answer on ' + v.label, intro: 'Answer to <b>' + esc(v.label) + '</b>, sent as <a target="_blank" href="' + docUrl(v.client.doc_id) + '">' + v.client.doc_id + '</a> on <b>' + esc(v.client.sent_date) + '</b>, expected by <b>' + esc(v.client.expected_by) + '</b>. The client\'s answer should quote ' + esc(v.label) + '.<br>• <b>Approved</b> / <b>Approved with comments</b>: ready for PO issue.<br>• <b>Rejected</b>: the reason decides the route, as for Project Control / CPO (package / item → ticked packages back to RFQ; PO data → Procurement edits the next revision).', submitLabel: 'Record answer',
-        fields: [
-          { name: 'result', label: 'Client answer', type: 'select', required: true, options: Object.entries(CLIENT_RESULT) },
-          { name: 'date', label: 'Answer date', type: 'date', required: true, value: today() },
-          { name: 'file', label: 'Client\'s answer (file) · required unless rejected', type: 'file' },
-          { name: 'reason_code', label: 'Reason (rejected only)', type: 'select', options: R.map((r) => [r.code, r.label + (r.route === 'rfq' ? '  (package / item → back to RFQ)' : '  (PO data → Procurement edits)')]) },
-          { name: 'packages', label: 'Packages concerned (package / item reasons only)', type: 'checks', options: pkgs.map((c) => [c, v.source[c].name + ' (' + money(T.by_package[c]) + ')']) },
-          { name: 'comment', label: 'Client comments (required unless approved)', type: 'textarea' },
-        ],
-        onSubmit: async (x) => { const { file, ...data } = x; await api('POST', '/api/projects/' + p.id + '/actions/client_answer', data, file); reload(); return 'Client answer recorded.'; } });
-    };
-  }
-
-  function pkgName(code) { return label('package_categories', code); }
-
-  // ---------- Stage 8: PO issue & vendor acknowledgement ----------
-  // One PO per vendor, made when the project PO revision is released. Procurement issues it and records
-  // the vendor's answer; deviations go to Technical (item / model) and the Project Manager.
-  const VPO_ACK = { accepted: 'Accepted', deviations: 'Accepted with deviations', rejected: 'Rejected' };
-  const DEVS = [['delivery', 'Delivery'], ['price', 'Price'], ['payment', 'Payment terms'], ['quantity', 'Quantity'], ['item', 'Item / model'], ['incoterm', 'Incoterm'], ['other', 'Other']];
+  // ---------- Stages 5–9: purchase orders, one per package and vendor (server/workflow/pos.js) ----------
+  // Draft (Procurement) → vendor + Project Control + CPO in parallel → client (PM, optional) →
+  // vendor acknowledgement (mandatory) → binding → Request for Variation → addendum (PM approves).
+  const PO_ANS = { accepted: 'Accepted', comments: 'Comments: changes asked (new revision)', refused: 'Refused to supply (package back to RFQ)' };
+  const DEVS = [['price', 'Price'], ['quantity', 'Quantity'], ['delivery', 'Delivery'], ['payment', 'Payment terms'], ['incoterm', 'Incoterm'], ['item', 'Item / model'], ['data', 'PO data'], ['other', 'Other']];
+  const RFV_CH = DEVS.filter((x) => ['price', 'quantity', 'delivery', 'payment', 'incoterm'].includes(x[0]));
   const devName = (c) => (DEVS.find((x) => x[0] === c) || [c, c])[1];
-  function vendorPoTab(el, p, D, pact) {
-    const all = D.vendor_pos;
-    const key = (x) => x.number + '/' + x.rev;
-    const mine = (x) => x.with === me().department;
-    if (!S.vpo || S.vpo.id !== p.id || !all.some((x) => key(x) === S.vpo.key)) S.vpo = { id: p.id, key: key(all.find(mine) || all.find((x) => x.status !== 'cancelled') || all[0]) };
-    const v = all.find((x) => key(x) === S.vpo.key);
-    const c = D.summary.vpo;
-    const pdfUrl = (x) => '/api/projects/' + p.id + '/vendor-po.pdf?number=' + encodeURIComponent(x.number) + '&rev=' + x.rev + '&as=' + S.user;
+  const PO_WHY = { approved: 'made when the PM approved the package', re_approved: 'package approved again in RFQ', vendor_comments: 'vendor comments', pc_rejected: 'rejected by Project Control', cpo_rejected: 'rejected by the CPO', client_rejected: 'rejected by the client', ack_edit: 'vendor asked for an edit before acknowledging' };
+  const RFV_ST = { logged: 'Logged: PM decides', proc: 'Procurement drafts the addendum', pm_review: 'Addendum: PM approves', refused: 'Refused', attached: 'Addendum attached' };
+  const CANCEL_BY = { VENDOR: 'the vendor refused it', PC: 'Project Control rejected it', CPO: 'the CPO rejected it', CLIENT: 'the client rejected it' };
+  function pkgName(code) { return label('package_categories', code); }
+  const poCur = (s) => s.revisions[s.revisions.length - 1];
+  const openRfv = (s) => (s.rfv || []).find((v) => !['refused', 'attached'].includes(v.status));
+  // Departments a PO waits on now.
+  function poWaits(s) {
+    if (s.status === 'cancelled') return [];
+    const r = poCur(s);
+    if (r.status === 'draft') return [r.tech_check && !r.tech_check.result ? 'TECH' : 'PROC'];
+    if (r.status === 'review') return [!r.vendor && 'PROC', !r.pc && 'PC', !r.cpo && 'CPO'].filter(Boolean);
+    if (['approved', 'client'].includes(r.status)) return ['PM'];
+    if (['to_ack', 'ack'].includes(r.status)) return ['PROC'];
+    const v = openRfv(s);
+    return v ? [v.status === 'proc' ? 'PROC' : 'PM'] : [];
+  }
+  const routeTxt = (x) => x.label + (x.route === 'rfq' ? '  → package back to RFQ' : '  → new revision');
+
+  function posTab(el, p, D, pact) {
+    const all = D.pos;
+    const d = me().department;
+    if (!S.po || S.po.id !== p.id || !all.some((x) => x.number === S.po.number)) S.po = { id: p.id, number: (all.find((x) => poWaits(x).includes(d)) || all.find((x) => x.status !== 'cancelled') || all[0]).number, rev: null };
+    const s = all.find((x) => x.number === S.po.number);
+    const R = poCur(s);
+    const v = (S.po.rev === null ? R : s.revisions.find((r) => r.rev === S.po.rev)) || R;
+    const isCur = v === R && s.status !== 'cancelled';
+    const prev = v.from_rev !== undefined ? s.revisions.find((r) => r.rev === v.from_rev) : null;
+    const lab = (r) => s.number + '-R' + pad2(r.rev);
+    const pdfUrl = (rev) => '/api/projects/' + p.id + '/po.pdf?number=' + encodeURIComponent(s.number) + '&rev=' + rev + '&as=' + S.user;
     const docUrl = (id) => '/api/projects/' + p.id + '/documents/' + id + '?as=' + S.user;
-    const tot = (x) => Object.entries(x.totals).map(([cur, n]) => money(n, cur)).join(' + ');
-    const chip = (x) => '<span class="chip ' + ({ binding: 'c-teal', cancelled: 'c-rust-s', to_issue: 'c-ochre', issued: x.overdue ? 'c-rust-s' : 'c-blue', tech: 'c-ochre', pm: 'c-ochre' }[x.status] || 'c-line') + '">' + esc(x.overdue ? 'Overdue' : x.status_label) + '</span>';
+    const docA = (id) => (id ? '<a href="' + docUrl(id) + '">' + id + '</a>' : '<span class="muted">no file</span>');
+    const tot = (t) => Object.entries(t.by_currency).map(([c2, n]) => money(n, c2)).join(' + ');
+    const chip = (x) => '<span class="chip ' + ({ binding: 'c-teal', cancelled: 'c-rust-s', draft: 'c-ochre', review: 'c-blue', approved: 'c-navy2', client: 'c-blue', to_ack: 'c-ochre', ack: 'c-blue' }[x.status] || 'c-line') + '">' + esc((x.overdue ? 'Overdue · ' : '') + x.status_label) + '</span>';
+    const who = (codes) => codes.map((c2) => (c2 === 'PROC' && poCur(s).status === 'review' ? 'Vendor (Procurement records)' : DEPT_NAME[c2])).join(', ');
+    const c = D.summary.pos;
+    const mineN = all.filter((x) => poWaits(x).includes(d)).length;
 
-    const head = '<section class="rec reg"><div class="rec-top"><div style="flex:1 1 420px;min-width:0"><div class="meta">' + esc(p.id) + ' · Stage 08 · PO issue & vendor acknowledgement</div><h1>Vendor POs</h1><div class="lead">One PO per vendor, made from the released project PO. Each one is issued, acknowledged and becomes binding on its own.</div></div>' +
-      '<div class="money2"><div><div class="l">Binding</div><div class="v acc">' + c.binding + '<small>/ ' + c.total + '</small></div></div><div><div class="l">Waiting for vendors</div><div class="v">' + c.issued + (c.overdue ? '<small style="color:var(--rust-d)">' + c.overdue + ' overdue</small>' : '') + '</div></div></div></div></section>';
+    const head = '<section class="rec reg"><div class="rec-top"><div style="flex:1 1 420px;min-width:0"><div class="meta">' + esc(p.id) + ' · Stages 05–09 · Purchase orders</div><h1>Purchase orders</h1><div class="lead">One PO per package and vendor: <span class="mono">PO-&lt;project&gt;-&lt;package&gt;-&lt;vendor&gt;-R&lt;rev&gt;</span>. Any change before the vendor acknowledges is a new revision; after it, only a Request for Variation (addendum).</div></div>' +
+      '<div class="money2"><div><div class="l">Binding</div><div class="v acc">' + c.binding + '<small>/ ' + c.total + '</small></div></div><div><div class="l">Waiting on you</div><div class="v">' + mineN + '</div></div></div></div></section>';
 
-    const list = '<section class="card reg"><div class="card-h"><h2>All vendor POs <span class="n2">· ' + all.length + '</span></h2><span class="r">Click one to see it</span></div><div class="tbl-wrap"><table id="vpo-list"><thead><tr><th>PO</th><th>Vendor</th><th>Packages</th><th class="num">Value</th><th>Issued</th><th>Vendor answer</th><th>Status</th></tr></thead><tbody>' +
-      all.map((x) => '<tr class="click' + (x === v ? ' sel' : '') + '" data-k="' + esc(key(x)) + '"' + (x === v ? ' style="background:var(--pale2)"' : '') + (x.status === 'cancelled' ? ' style="opacity:.65"' : '') + '><td class="mono nowrap"><b>' + esc(x.number) + '</b> Rev ' + pad2(x.rev) + '<span class="sub">from ' + esc(x.from_po.number) + ' Rev ' + pad2(x.from_po.rev) + '</span></td><td>' + esc(nm(company(x.vendor_id))) + '</td><td>' + x.packages.map((k) => esc(pkgName(k))).join(', ') + '</td><td class="num nowrap">' + tot(x) + '</td>' +
-        '<td class="nowrap small">' + (x.issue ? esc(x.issue.date) + '<span class="sub">answer by ' + esc(x.issue.expected_by) + '</span>' : '–') + '</td><td class="small">' + (x.ack ? esc(VPO_ACK[x.ack.result]) + '<span class="sub">' + esc(x.ack.date) + '</span>' : '–') + '</td><td>' + chip(x) + (x.replaced_by ? '<span class="sub">→ ' + x.replaced_by.map(esc).join(', ') + '</span>' : '') + '</td></tr>').join('') + '</tbody></table></div></section>';
+    const list = '<section class="card reg"><div class="card-h"><h2>All POs <span class="n2">· ' + all.length + '</span></h2><span class="r">Click one to see it</span></div><div class="tbl-wrap"><table id="po-list"><thead><tr><th>PO</th><th>Package</th><th>Vendor</th><th class="num">Value</th><th>Waiting on</th><th>Status</th></tr></thead><tbody>' +
+      all.map((x) => '<tr class="click' + (x === s ? ' sel' : '') + '" data-n="' + esc(x.number) + '"' + (x === s ? ' style="background:var(--pale2)"' : x.status === 'cancelled' ? ' style="opacity:.65"' : '') + '><td class="mono nowrap"><b>' + esc(x.label) + '</b>' + (x.addenda.length ? '<span class="sub">+ ' + x.addenda.length + ' addendum</span>' : '') + '</td><td>' + esc(x.package_name) + '</td><td>' + esc(nm(company(x.vendor_id))) + '</td><td class="num nowrap">' + tot(x.effective ? x.effective.totals : poCur(x).totals) + '</td><td class="small">' + esc(poWaits(x).map((c2) => DEPT_NAME[c2]).join(', ') || '–') + '</td><td>' + chip(x) + '</td></tr>').join('') + '</tbody></table></div></section>';
 
-    // Flow of the selected vendor PO
-    const devs = v.ack && v.ack.deviations;
-    const FLOW = [['to_issue', 'Issue', 'Procurement'], ['issued', 'Vendor answer', 'Procurement records']].concat(devs && devs.includes('item') ? [['tech', 'Item / model', 'Technical']] : []).concat(devs || v.status === 'pm' ? [['pm', 'Deviations', 'Project Manager']] : []).concat([['binding', 'Binding', 'Stage 9 next']]);
-    const pos = FLOW.findIndex((f) => f[0] === v.status);
-    const cancelAt = v.status === 'cancelled' ? (v.cancel.why === 'rejected' ? 1 : FLOW.length - 2) : -1;
-    const flow = '<div class="steps" style="margin-top:0">' + FLOW.map(([k, l, who], i) => { const st = v.status === 'cancelled' ? (i < cancelAt ? 'done' : i === cancelAt ? 'rej' : '') : v.status === 'binding' || i < pos ? 'done' : i === pos ? 'on' : '';
-      return '<div class="step ' + (st === 'rej' ? '' : st) + '"' + (st === 'rej' ? ' style="border-top-color:var(--rust);background:var(--rust-bg)"' : '') + '><span class="k">' + pad2(i + 1) + ' · ' + (st === 'done' ? 'Done' : st === 'on' ? 'Now' : st === 'rej' ? 'Cancelled' : 'To come') + '</span><b>' + l + '</b><span class="who">' + who + '</span></div>'; }).join('') + '</div>';
-    const detailHead = '<section class="rec reg"><div class="rec-top"><div style="flex:1 1 420px;min-width:0"><div class="meta">' + esc(nm(company(v.vendor_id))) + ' · ' + chip(v) + '</div><h1 class="mono" style="font-size:26px">' + esc(v.label) + '</h1><div class="lead">' + v.packages.map((k) => esc(pkgName(k)) + ' (CBE Rev ' + v.source[k].cbe_rev + ')').join(', ') + ' · from ' + esc(v.from_po.number) + ' Rev ' + pad2(v.from_po.rev) + (v.replaces && v.replaces.length ? ' · replaces ' + v.replaces.map(esc).join(', ') : '') + ' · <a target="_blank" id="vpo-pdf" href="' + pdfUrl(v) + '">PDF</a></div></div>' +
-      '<div class="money2"><div><div class="l">PO value</div><div class="v acc" style="font-size:24px">' + tot(v) + '</div></div></div></div>' + flow + '</section>';
+    // Flow of the selected PO (current revision).
+    const FLOW = [['draft', 'Draft', 'Procurement'], ['review', 'Vendor · PC · CPO', 'in parallel'], ['client', 'Client', 'Project Manager'], ['ack', 'Acknowledgement', 'Procurement ↔ vendor'], ['binding', 'Binding', 'variations: RFV → addendum']];
+    const at = { draft: 0, review: 1, approved: 2, client: 2, to_ack: 3, ack: 3, binding: 4 }[R.status];
+    const cancelAt = s.status === 'cancelled' ? ({ VENDOR: 1, PC: 1, CPO: 1, CLIENT: 2 }[s.cancel.by] ?? 1) : -1;
+    const flow = '<div class="steps" style="margin-top:0" id="po-flow">' + FLOW.map(([, l, w], i) => { const st = s.status === 'cancelled' ? (i < cancelAt ? 'done' : i === cancelAt ? 'rej' : '') : i < at || R.status === 'binding' ? 'done' : i === at ? 'on' : '';
+      return '<div class="step ' + (st === 'rej' ? '' : st) + '"' + (st === 'rej' ? ' style="border-top-color:var(--rust);background:var(--rust-bg)"' : '') + '><span class="k">' + pad2(i + 1) + ' · ' + (st === 'done' ? 'Done' : st === 'on' ? 'Now' : st === 'rej' ? 'Cancelled' : 'To come') + '</span><b>' + l + '</b><span class="who">' + w + '</span></div>'; }).join('') + '</div>';
+    const revChips = '<div class="row" id="po-revs" style="gap:6px;flex-wrap:wrap;margin:10px 0 0">' + s.revisions.map((r) => '<button class="btn sm' + (r === v ? ' primary' : '') + '" data-rev="' + r.rev + '">R' + pad2(r.rev) + ' · ' + esc(r.status_label.split(':')[0]) + '</button>').join('') + '</div>';
+    const detailHead = '<section class="rec reg"><div class="rec-top"><div style="flex:1 1 420px;min-width:0"><div class="meta">' + esc(nm(company(s.vendor_id))) + ' · ' + esc(s.package_name) + ' · ' + chip(s) + '</div><h1 class="mono" style="font-size:26px" id="po-label">' + esc(lab(v)) + '</h1><div class="lead">' + (v === R ? '' : '<b>Older revision (read-only).</b> ') + 'Made ' + esc(fmtTime(v.created_at)) + ': ' + esc(PO_WHY[v.why] || v.why) + (prev ? ' (from R' + pad2(prev.rev) + ')' : '') + ' · CBE Rev ' + v.cbe_rev + ' · <a target="_blank" id="po-pdf" href="' + pdfUrl(v.rev) + '">PDF</a></div></div>' +
+      '<div class="money2"><div><div class="l">PO value</div><div class="v acc" style="font-size:24px">' + tot(v.totals) + '</div></div>' + (s.effective && s.addenda.length && v === R ? '<div><div class="l">With addenda</div><div class="v" style="font-size:24px">' + tot(s.effective.totals) + '</div></div>' : '') + '</div></div>' + flow + revChips + '</section>';
 
-    const lines = '<section class="card reg"><div class="card-h"><h2>Items</h2><span class="r">This vendor only</span></div><div class="tbl-wrap"><table id="vpo-lines"><thead><tr><th>Item</th><th>Description</th><th>Package</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Total</th></tr></thead><tbody>' +
-      v.lines.map((l) => '<tr><td class="mono">' + esc(l.item_no) + '</td><td>' + esc(l.description) + (l.offered && l.offered.as === 'alternative' ? '<div class="small" style="color:var(--ochre-d)">Alternative: ' + esc(l.offered.description) + '</div>' : '') + '</td><td>' + esc(pkgName(l.package)) + '</td><td class="num">' + qtyFmt(l.qty) + ' ' + esc(l.unit) + '</td><td class="num">' + money(l.unit_price, l.currency) + '</td><td class="num">' + money(l.total, l.currency) + '</td></tr>').join('') + '</tbody></table></div></section>';
-    const terms = '<section class="card reg"><div class="card-h"><h2>Terms</h2><span class="r">From the approved CBE result</span></div><div class="vcards" style="border:0">' +
-      v.terms.map((x) => '<div><h4>' + esc(pkgName(x.package)) + '</h4><p><b>Offer</b> ' + esc(x.offer_ref || '–') + ' · ' + esc(x.offer_date || '') + '</p><p><b>Delivery</b> ' + esc(deliveryText(x.delivery) || '–') + '</p><p><b>Payment</b> ' + esc(paymentText(x.payment_terms) || '–') + '</p><p><b>Incoterm</b> ' + esc(x.incoterm || '–') + ' · <b>Origin</b> ' + esc(x.origin || '–') + '</p></div>').join('') + '</div></section>';
+    const canEdit = isCur && v.status === 'draft' && D.actions.includes('save_po_draft');
+    // Unchanged / changed against the revision it came from.
+    const was = (now, old) => (prev && String(now ?? '') !== String(old ?? '') ? ' <s class="muted">' + esc(old ?? '–') + '</s>' : '');
+    const pl = (lid) => prev && prev.lines.find((x) => x.line_id === lid);
+    const lines = '<section class="card reg"><div class="card-h"><h2>Items</h2><span class="r">' + (canEdit ? 'You can change unit prices and the make / model' : 'From the approved CBE result') + '</span></div><div class="tbl-wrap"><table id="po-lines"><thead><tr><th>Item</th><th>Description · make / model</th><th class="num">Qty</th><th class="num">Unit price</th><th>Cur.</th><th class="num">Total</th></tr></thead><tbody>' +
+      v.lines.map((l) => { const o = pl(l.line_id) || {};
+        return '<tr><td class="mono">' + esc(l.item_no) + '</td><td>' + esc(l.description) + (l.offered && l.offered.as === 'alternative' ? '<div class="small" style="color:var(--ochre-d)">Alternative: ' + esc(l.offered.description) + '</div>' : '') +
+          '<div class="small">' + (canEdit ? 'Make / model <input data-md="' + l.line_id + '" style="width:220px" value="' + esc(l.model || '') + '">' : (l.model ? 'Make / model: <b>' + esc(l.model) + '</b>' : '') + was(l.model || '', o.model || '')) + '</div></td>' +
+          '<td class="num nowrap">' + qtyFmt(l.qty) + ' ' + esc(l.unit) + '</td><td class="num">' + (canEdit ? '<input data-up="' + l.line_id + '" type="number" min="0" step="0.01" style="width:110px;text-align:right" value="' + l.unit_price + '">' : money(l.unit_price) + was(money(l.unit_price), o.unit_price !== undefined ? money(o.unit_price) : undefined)) + '</td><td>' + esc(l.currency) + '</td><td class="num">' + money(l.total) + '</td></tr>'; }).join('') +
+      '</tbody><tfoot><tr><td colspan="5">PO value</td><td class="num">' + tot(v.totals) + '</td></tr></tfoot></table></div>' +
+      (v.tech_check ? '<div class="alert ' + (v.tech_check.result === 'accepted' ? 'awarded' : v.tech_check.result ? 'hold' : 'reminder') + '" id="po-tech" style="margin:12px">' + '<b>Item / model change · Technical: ' + (v.tech_check.result === 'accepted' ? 'acceptable' : v.tech_check.result ? 'not acceptable' : 'waiting') + '</b>' + v.tech_check.items.map((x) => '<div>Item ' + esc(x.item_no) + ': ' + esc(x.was || '(as approved)') + ' → <b>' + esc(x.model || '(as approved)') + '</b></div>').join('') + (v.tech_check.comment ? '<div class="muted">“' + esc(v.tech_check.comment) + '”</div>' : '') + '</div>' : '') + '</section>';
+
+    const T = v.terms; const PT = prev ? prev.terms : {};
+    const dl = T.delivery || {};
+    const terms = '<section class="card reg"><div class="card-h"><h2>Terms</h2><span class="r">' + esc(T.offer_ref || '') + ' · ' + esc(T.offer_date || '') + '</span></div><div class="card-b"><dl class="stack" id="po-terms">' + (canEdit
+      ? '<div><dt>Delivery</dt><dd><input name="dqty" type="number" min="1" max="104" step="1" style="width:62px" value="' + esc(dl.from === 'ex_stock' ? '' : dl.qty ?? '') + '"> <select name="dunit" style="width:92px">' + M().terms.delivery_units.map((x) => '<option value="' + x.code + '"' + (x.code === (dl.unit || 'weeks') ? ' selected' : '') + '>' + x.label + '</option>').join('') + '</select> <select name="dfrom" style="width:170px">' + M().terms.delivery_from.map((x) => '<option value="' + x.code + '"' + (x.code === dl.from ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('') + '</select></dd></div>' +
+        '<div><dt>Payment</dt><dd>' + esc(paymentText(T.payment_terms) || '–') + ' <button type="button" class="btn sm" id="po-pay">Change</button></dd></div>' +
+        '<div><dt>Incoterm</dt><dd><select name="incoterm">' + M().incoterms.map((x) => '<option value="' + x.code + '"' + (x.code === T.incoterm ? ' selected' : '') + '>' + x.code + ' – ' + esc(x.label) + '</option>').join('') + '</select></dd></div>' +
+        '<div><dt>Origin</dt><dd><select name="origin">' + M().terms.countries.map((x) => '<option' + (x === T.origin ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></dd></div>' +
+        '<div><dt>Valid until</dt><dd><input type="date" name="validity" value="' + esc(T.validity || '') + '"></dd></div>'
+      : [['Delivery', deliveryText(T.delivery), deliveryText(PT.delivery)], ['Payment', paymentText(T.payment_terms), paymentText(PT.payment_terms)], ['Incoterm', T.incoterm, PT.incoterm], ['Origin', T.origin, PT.origin], ['Valid until', T.validity, PT.validity]]
+        .map(([k, a, b]) => '<div' + (prev && String(a || '') !== String(b || '') ? ' class="chg"' : '') + '><dt>' + k + '</dt><dd>' + esc(a || '–') + (prev ? was(a || '', b || '') : '') + '</dd></div>').join('')) + '</dl></div></section>';
+
+    const F = v.fields; const PF = prev ? prev.fields : {};
+    const fsel = (name, list, val) => '<select data-f="' + name + '"><option value="">– select –</option>' + M()[list].map((x) => '<option value="' + x.code + '"' + (x.code === val ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('') + '</select>';
+    const FROWS = [['type', 'PO type', 'po_types'], ['site', 'Delivery site', 'delivery_sites'], ['care_of', 'Care of', 'care_of'], ['client_contract_no', 'Client contract / order no.', null], ['vat', 'VAT', 'vat']];
+    const fv = (k, list, val) => (list ? (val ? label(list, val) : '–') : val || '–');
+    const fields = '<section class="card reg"><div class="card-h"><h2>PO data</h2>' + (canEdit ? '<span class="r">You complete these</span>' : '') + '</div><div class="card-b" id="po-fields">' + (canEdit
+      ? '<div style="display:flex;flex-direction:column;gap:12px">' + FROWS.map(([k, l, list]) => '<label class="field"><span>' + l + '</span>' + (list ? fsel(k, list, F[k]) : '<input data-f="' + k + '" maxlength="60" placeholder="the client\'s own reference, e.g. NWA-C-2026-045" value="' + esc(F[k] || '') + '">') + '</label>').join('') + '</div>'
+      : '<dl class="stack">' + FROWS.map(([k, l, list]) => '<div' + (prev && F[k] !== PF[k] ? ' class="chg"' : '') + '><dt>' + l + '</dt><dd>' + esc(fv(k, list, F[k])) + (prev && F[k] !== PF[k] ? ' <s class="muted">' + esc(fv(k, list, PF[k])) + '</s>' : '') + '</dd></div>').join('') + '</dl>') + '</div></section>';
+
+    // Approvals of the revision sent: three answers, in parallel.
+    const dec = (o, waiting, list = 'po_reject') => (o ? '<b style="color:' + (['approved', 'accepted'].includes(o.result) ? 'var(--ok)' : 'var(--warn)') + '">' + esc(o.result === 'comments' ? 'Comments' : o.result) + '</b> ' + esc(o.date || fmtTime(o.at)) + (o.doc_id !== undefined ? ' · ' + docA(o.doc_id) : '') + (o.deviations ? '<div>' + o.deviations.map((x) => '<span class="chip c-ochre">' + esc(devName(x)) + '</span>').join(' ') + '</div>' : '') + (o.reason_code ? '<div><b>' + esc(reasonLabel(list, o.reason_code)) + '</b></div>' : '') + (o.comment ? '<div class="muted">“' + esc(o.comment) + '”</div>' : '') : '<span class="muted">' + waiting + '</span>');
+    const late = v.status === 'review' && !v.vendor && v.sent.expected_by < today();
+    const approvals = v.sent ? '<section class="card reg"><div class="card-h"><h2>Approvals of R' + pad2(v.rev) + '</h2><span class="r">All three must approve the same revision</span></div><div class="vcards" id="po-approvals" style="border:0">' +
+      '<div><h4>Vendor</h4>' + dec(v.vendor, 'waiting · answer by ' + esc(v.sent.expected_by) + (late ? ' <span class="badge a-overdue">Overdue</span>' : ''), 'vendor_reject') + '</div>' +
+      '<div><h4>Project Control</h4>' + dec(v.pc, 'waiting') + '</div><div><h4>CPO</h4>' + dec(v.cpo, 'waiting') + '</div></div></section>' : '';
 
     const rows = [];
-    if (v.issue) rows.push(['Issued', esc(v.issue.date) + ' · file <a href="' + docUrl(v.issue.doc_id) + '">' + v.issue.doc_id + '</a>' + (v.issue.ref_check === 'matched' ? ' <span class="badge s-awarded">✓ reference</span>' : ' <span class="badge a-overdue">reference not found</span>') + '<div class="muted">answer expected by ' + esc(v.issue.expected_by) + (v.overdue ? ' <span class="badge a-overdue">Overdue</span>' : '') + '</div>' + (v.issue.note ? '<div class="muted">' + esc(v.issue.note) + '</div>' : '')]);
-    if (v.ack) rows.push(['Vendor answer', '<b style="color:' + (v.ack.result === 'accepted' ? 'var(--ok)' : 'var(--warn)') + '">' + esc(VPO_ACK[v.ack.result]) + '</b> ' + esc(v.ack.date) + (v.ack.doc_id ? ' · <a href="' + docUrl(v.ack.doc_id) + '">' + v.ack.doc_id + '</a>' : ' · <span class="muted">no file</span>') + (devs ? '<div>' + devs.map((d) => '<span class="chip c-ochre">' + esc(devName(d)) + '</span>').join(' ') + '</div>' : '') + (v.ack.reason_code ? '<div><b>' + esc(reasonLabel('vendor_reject', v.ack.reason_code)) + '</b></div>' : '') + (v.ack.comment ? '<div class="muted">“' + esc(v.ack.comment) + '”</div>' : '')]);
-    const dec = (o) => '<b style="color:' + (o.result === 'accepted' ? 'var(--ok)' : 'var(--warn)') + '">' + (o.result === 'accepted' ? 'Accepted' : 'Not accepted') + '</b> ' + esc(fmtTime(o.at)) + (o.comment ? '<div class="muted">“' + esc(o.comment) + '”</div>' : '');
-    if (v.tech) rows.push(['Technical (item / model)', dec(v.tech)]);
-    if (v.pm) rows.push(['Project Manager', dec(v.pm)]);
-    if (v.cancel) rows.push(['Cancelled', esc(fmtTime(v.cancel.at)) + '<div class="muted">' + v.packages.map((k) => esc(pkgName(k))).join(', ') + ' back to RFQ' + (v.replaced_by ? '; replaced by ' + v.replaced_by.map(esc).join(', ') : '') + '</div>']);
-    const record = '<section class="card reg"><div class="card-h"><h2>Record</h2></div><div class="card-b"><dl class="stack" id="vpo-record">' + (rows.length ? rows.map(([k, h]) => '<div><dt>' + k + '</dt><dd>' + h + '</dd></div>').join('') : '<div><dt>Not issued yet</dt><dd class="muted">Made ' + esc(fmtTime(v.created_at)) + '</dd></div>') + '</dl></div></section>';
+    if (v.sent) rows.push(['Sent', esc(v.sent.date) + ' · ' + docA(v.sent.doc_id) + (v.sent.ref_check === 'matched' ? ' <span class="badge s-awarded">✓ reference</span>' : ' <span class="badge a-overdue">reference not found</span>') + '<div class="muted">to the vendor, Project Control and the CPO' + (v.sent.note ? ' · ' + esc(v.sent.note) : '') + '</div>']);
+    if (v.client) { const k = v.client; const a = k.answer;
+      rows.push(['Client', !k.needed ? 'Not needed: ' + esc(reasonLabel('client_not_needed', k.reason_code)) + (k.note ? '<div class="muted">' + esc(k.note) + '</div>' : '')
+        : 'Sent ' + esc(k.sent_date) + ' · ' + docA(k.doc_id) + '<div class="muted">answer expected by ' + esc(k.expected_by) + (!a && k.expected_by < today() ? ' <span class="badge a-overdue">Overdue</span>' : '') + '</div>' + (a ? '<div><b style="color:' + (a.result === 'rejected' ? 'var(--warn)' : 'var(--ok)') + '">' + esc(CLIENT_RESULT[a.result]) + '</b> ' + esc(a.date) + ' · ' + docA(a.doc_id) + (a.reason_code ? ' · <b>' + esc(reasonLabel('po_reject', a.reason_code)) + '</b>' : '') + (a.comment ? '<div class="muted">“' + esc(a.comment) + '”</div>' : '') + '</div>' : '')]); }
+    if (v.ack_sent) rows.push(['Sent for acknowledgement', esc(v.ack_sent.date) + ' · ' + docA(v.ack_sent.doc_id) + '<div class="muted">expected by ' + esc(v.ack_sent.expected_by) + (v.status === 'ack' && v.ack_sent.expected_by < today() ? ' <span class="badge a-overdue">Overdue</span>' : '') + '</div>']);
+    if (v.ack) rows.push(['Vendor acknowledgement', '<b style="color:' + (v.ack.result === 'acknowledged' ? 'var(--ok)' : 'var(--warn)') + '">' + (v.ack.result === 'acknowledged' ? 'Acknowledged: binding' : 'Edit asked: new revision') + '</b> ' + esc(v.ack.date) + ' · ' + docA(v.ack.doc_id) + (v.ack.comment ? '<div class="muted">“' + esc(v.ack.comment) + '”</div>' : '')]);
+    if (v.closed_at) rows.push(['Closed', esc(v.status_label) + ' · ' + esc(fmtTime(v.closed_at))]);
+    if (s.cancel && v === R) rows.push(['Cancelled', esc(fmtTime(s.cancel.at)) + ': ' + esc(s.cancel.why === 'package_back_to_rfq' ? 'its package went back to RFQ with ' + s.cancel.by_po : CANCEL_BY[s.cancel.by] || s.cancel.by) + (s.cancel.reason_code ? ' (' + esc(reasonLabel(s.cancel.by === 'VENDOR' ? 'vendor_reject' : 'po_reject', s.cancel.reason_code)) + ')' : '') + (s.cancel.comment ? '<div class="muted">“' + esc(s.cancel.comment) + '”</div>' : '') + '<div class="muted">' + esc(s.package_name) + ' back to RFQ (Procurement → Technical → PM). Approved again, this vendor\'s PO continues with its next revision.</div>']);
+    const record = '<section class="card reg"><div class="card-h"><h2>Record</h2></div><div class="card-b"><dl class="stack" id="po-record">' + (rows.length ? rows.map(([k, h]) => '<div><dt>' + k + '</dt><dd>' + h + '</dd></div>').join('') : '<div><dt>Not sent yet</dt><dd class="muted">Draft with Procurement</dd></div>') + '</dl></div></section>';
 
-    const can = (a, st) => v.status === st && D.actions.includes(a);
-    const btns = [];
-    if (can('issue_vendor_po', 'to_issue')) btns.push('<button class="btn primary block" id="vpo-issue">Issue to the vendor →</button>');
-    if (can('vendor_ack', 'issued')) btns.push('<button class="btn primary block" id="vpo-ack">Record the vendor\'s answer</button>');
-    if (can('vendor_tech', 'tech')) btns.push('<button class="btn primary block" id="vpo-tok">Offered item acceptable →</button>', '<button class="btn block" id="vpo-tno">Not acceptable</button>');
-    if (can('vendor_pm', 'pm')) btns.push('<button class="btn primary block" id="vpo-pok">Accept the deviations: binding</button>', '<button class="btn block danger" id="vpo-pno">Do not accept: back to RFQ</button>');
-    const msg = { to_issue: 'Download the PDF, sign / stamp it, send it to the vendor, then upload the file you sent.', issued: 'Record the vendor\'s answer (its file is required unless it rejects): accepted, accepted with deviations, or rejected.', tech: 'The vendor offers another item / model. Say if it is technically acceptable; the Project Manager decides after you.', pm: 'Accept the deviations (the PO becomes binding with them recorded) or not (the PO is cancelled and its packages go back to RFQ).' }[v.status];
+    // Variations: after the acknowledgement only.
+    const rv = openRfv(s);
+    const canAdd = isCur && rv && rv.status === 'proc' && D.actions.includes('save_addendum');
+    const E = s.effective;
+    const chTxt = (ch) => Object.entries(ch.lines || {}).map(([lid, x]) => { const l = R.lines.find((y) => y.line_id === lid) || {}; return 'Item ' + l.item_no + ': ' + (x.unit_price !== undefined ? 'unit price ' + money(x.unit_price) : '') + (x.unit_price !== undefined && x.qty !== undefined ? ', ' : '') + (x.qty !== undefined ? 'qty ' + qtyFmt(x.qty) : ''); })
+      .concat(Object.entries(ch.terms || {}).map(([k, x]) => ({ delivery: 'Delivery ' + deliveryText(x), payment_terms: 'Payment ' + paymentText(x), incoterm: 'Incoterm ' + x }[k]))).join('; ') || '–';
+    let addForm = '';
+    if (canAdd) {
+      const DR = rv.draft;
+      addForm = '<div id="add-form" style="margin-top:10px"><h3>Addendum draft · RFV-' + pad2(rv.no) + '</h3>' + (rv.returns.length ? '<div class="alert reminder"><b>Returned by the PM:</b> “' + esc(rv.returns[rv.returns.length - 1].comment) + '”</div>' : '') +
+        '<div class="tbl-wrap"><table><thead><tr><th>Item</th><th class="num">Now</th>' + (rv.changes.includes('price') ? '<th class="num">New unit price</th>' : '') + (rv.changes.includes('quantity') ? '<th class="num">New qty</th>' : '') + '</tr></thead><tbody>' +
+        E.lines.map((l) => { const x = DR.lines[l.line_id] || {}; return '<tr><td class="mono">' + esc(l.item_no) + ' <span class="small">' + esc(l.description) + '</span></td><td class="num nowrap">' + qtyFmt(l.qty) + ' × ' + money(l.unit_price, l.currency) + '</td>' + (rv.changes.includes('price') ? '<td class="num"><input data-ap="' + l.line_id + '" type="number" min="0" step="0.01" style="width:110px;text-align:right" value="' + (x.unit_price ?? '') + '" placeholder="' + l.unit_price + '"></td>' : '') + (rv.changes.includes('quantity') ? '<td class="num"><input data-aq="' + l.line_id + '" type="number" min="0" step="any" style="width:90px;text-align:right" value="' + (x.qty ?? '') + '" placeholder="' + l.qty + '"></td>' : '') + '</tr>'; }).join('') + '</tbody></table></div>' +
+        (rv.changes.includes('incoterm') ? '<label class="field"><span>New incoterm (now ' + esc(E.terms.incoterm) + ')</span><select name="aincoterm"><option value="">– no change –</option>' + M().incoterms.map((x) => '<option value="' + x.code + '"' + (x.code === (DR.terms.incoterm) ? ' selected' : '') + '>' + x.code + ' – ' + esc(x.label) + '</option>').join('') + '</select></label>' : '') +
+        (rv.changes.includes('delivery') ? '<label class="field"><span>New delivery (now ' + esc(deliveryText(E.terms.delivery)) + ')</span><span><input name="adqty" type="number" min="1" max="104" step="1" style="width:62px" value="' + esc((DR.terms.delivery || {}).qty ?? '') + '"> <select name="adunit" style="width:92px">' + M().terms.delivery_units.map((x) => '<option value="' + x.code + '"' + (x.code === ((DR.terms.delivery || {}).unit || 'weeks') ? ' selected' : '') + '>' + x.label + '</option>').join('') + '</select> <select name="adfrom" style="width:170px"><option value="">– no change –</option>' + M().terms.delivery_from.map((x) => '<option value="' + x.code + '"' + (x.code === (DR.terms.delivery || {}).from ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('') + '</select></span></label>' : '') +
+        (rv.changes.includes('payment') ? '<div class="field"><span>New payment terms (now ' + esc(paymentText(E.terms.payment_terms)) + ')</span><span>' + esc(DR.terms.payment_terms ? paymentText(DR.terms.payment_terms) : 'no change yet') + ' <button type="button" class="btn sm" id="add-pay">Set</button></span></div>' : '') +
+        '<label class="field"><span>Note</span><input name="anote" value="' + esc(DR.note || '') + '"></label></div>';
+    }
+    const variations = R.status === 'binding' ? '<section class="card reg"><div class="card-h"><h2>Variations <span class="n2">· ' + (s.rfv || []).length + '</span></h2><span class="r">Request for Variation → addendum (PM approves)</span></div><div class="card-b" id="po-rfv">' +
+      ((s.rfv || []).length ? '<div class="tbl-wrap"><table><thead><tr><th>RFV</th><th>Asked</th><th>Vendor request</th><th>Status</th><th>Addendum</th></tr></thead><tbody>' + s.rfv.map((x) => '<tr><td class="mono">RFV-' + pad2(x.no) + '</td><td class="small nowrap">' + esc(x.date) + '<br>' + docA(x.doc_id) + '</td><td class="small">' + x.changes.map((k) => '<span class="chip c-ochre">' + esc(devName(k)) + '</span>').join(' ') + '<div>' + esc(x.comment) + '</div>' + (x.decision && x.decision.result === 'refused' ? '<div style="color:var(--warn)">Refused: ' + esc(reasonLabel('rfv_refuse', x.decision.reason_code)) + ': ' + esc(x.decision.comment) + '</div>' : '') + '</td><td class="small">' + esc(RFV_ST[x.status]) + '</td><td class="small">' + (x.status === 'attached' ? '<b class="mono">' + esc(x.addendum) + '</b><div>' + esc(chTxt(s.addenda.find((a) => a.rfv === x.no).changes)) + '</div>' : x.draft && (x.status === 'pm_review' || x.status === 'proc') ? esc(chTxt(x.draft)) + (x.submitted && x.status === 'pm_review' ? '<div>signed: ' + docA(x.submitted.doc_id) + '</div>' : '') : '–') + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="muted" style="margin:0">None. The vendor asks the Project Manager; the PM logs it here.</p>') +
+      (s.addenda.length ? '<p class="small" style="margin:10px 0 0">Binding value ' + tot(R.totals) + ' → with ' + s.addenda.length + ' addendum ' + '<b>' + tot(E.totals) + '</b></p>' : '') + addForm + '</div></section>' : '';
+
+    // Your action
+    const A = (k) => isCur && D.actions.includes(k);
+    const btns = []; let msg = '';
+    if (v.status === 'draft' && A('save_po_draft')) { btns.push('<button class="btn primary block" id="po-send">Send to vendor, Project Control and CPO →</button>', '<button class="btn block" id="po-save">Save</button>'); msg = 'Complete the PO data, adjust unit prices or terms if needed, download the PDF and send it. The vendor, Project Control and the CPO answer in parallel.'; }
+    if (v.status === 'draft' && A('po_tech_check') && v.tech_check && !v.tech_check.result) { btns.push('<button class="btn primary block" id="po-tok">Technically acceptable →</button>', '<button class="btn block" id="po-tno">Not acceptable</button>'); msg = 'Procurement changed the make / model of an item. Say if it is technically acceptable before the revision is sent.'; }
+    if (v.status === 'review' && !v.vendor && A('po_vendor_answer')) { btns.push('<button class="btn primary block" id="po-van">Record the vendor\'s answer</button>'); msg = 'Accepted (file required), comments (new revision for all three), or refused (package back to RFQ).'; }
+    if (v.status === 'review' && ((d === 'PC' && !v.pc) || (d === 'CPO' && !v.cpo)) && A('po_review')) { btns.push('<button class="btn primary block" id="po-ok">Approve</button>', '<button class="btn block" id="po-no">Reject</button>'); msg = 'Review the PDF. Reject with a reason: vendor / technical sends the package back to RFQ; anything else makes a new revision for Procurement.'; }
+    if (v.status === 'approved' && A('po_send_to_client')) { btns.push('<button class="btn primary block" id="cl-send">Send to the client →</button>', '<button class="btn block" id="cl-skip">Client approval not needed</button>'); msg = 'Approved by the vendor, Project Control and the CPO. Decide on client approval for this PO.'; }
+    if (v.status === 'client' && A('po_client_answer')) { btns.push('<button class="btn primary block" id="cl-answer">Record the client\'s answer</button>'); msg = 'Approved: to Procurement for the vendor\'s acknowledgement. Rejected: your request to Procurement, routed by the reason.'; }
+    if (v.status === 'to_ack' && A('po_send_for_ack')) { btns.push('<button class="btn primary block" id="ack-send">Send for acknowledgement →</button>'); msg = 'Send the approved PO, signed and stamped, for the vendor\'s acknowledgement (mandatory).'; }
+    if (v.status === 'ack' && A('po_ack')) { btns.push('<button class="btn primary block" id="ack-rec">Record the acknowledgement</button>'); msg = 'Acknowledged with the signed PO: binding. An edit asked: new revision, full round again.'; }
+    if (v.status === 'binding' && !rv && A('log_rfv')) { btns.push('<button class="btn block" id="rfv-log">Log a Request for Variation</button>'); msg = 'Binding. A change asked by the vendor is a Request for Variation: price, quantity, delivery, payment or incoterm (not the item).'; }
+    if (rv && rv.status === 'logged' && A('rfv_decision')) { btns.push('<button class="btn primary block" id="rfv-go">Send to Procurement for an addendum →</button>', '<button class="btn block" id="rfv-no">Refuse the request</button>'); msg = 'RFV-' + pad2(rv.no) + ': ' + rv.comment; }
+    if (canAdd) { btns.push('<button class="btn primary block" id="add-submit">Submit with the signed addendum →</button>', '<button class="btn block" id="add-save">Save the draft</button>'); msg = 'Draft the addendum below (only what the request names), get it signed by the vendor, then submit it with the signed file.'; }
+    if (rv && rv.status === 'pm_review' && A('addendum_decision')) { btns.push('<button class="btn primary block" id="add-ok">Approve the addendum</button>', '<button class="btn block" id="add-ret">Return to Procurement</button>'); msg = 'Addendum for RFV-' + pad2(rv.no) + ': ' + chTxt(rv.draft) + '. Approved: attached to the PO as ' + lab(R) + '-A' + pad2(s.addenda.length + 1) + '.'; }
+    const waits = poWaits(s);
     const actionBox = btns.length ? '<section class="actionbox"><span class="ah">Your action · ' + esc(me().name) + '</span><p>' + esc(msg) + '</p>' + btns.join('') + '</section>'
-      : '<section class="actionbox"><span class="ah">Status</span><p>' + esc(v.status_label) + (v.with ? ' · with <b>' + esc(DEPT_NAME[v.with]) + '</b>' : '') + '.</p></section>';
+      : '<section class="actionbox"><span class="ah">Status</span><p>' + esc(s.status_label) + (waits.length ? ' · waiting on <b>' + esc(who(waits)) + '</b>' : '') + '.</p></section>';
 
-    el.innerHTML = '<div style="display:flex;flex-direction:column;gap:20px">' + head + list + detailHead + '<div class="cols"><div>' + lines + terms + '</div><div>' + actionBox + record + '</div></div></div>';
-    el.querySelectorAll('#vpo-list tr[data-k]').forEach((tr) => (tr.onclick = () => { S.vpo.key = tr.dataset.k; reload(); }));
-    const ids = { number: v.number, rev: v.rev };
+    el.innerHTML = '<div style="display:flex;flex-direction:column;gap:20px">' + head + list + detailHead + '<div class="cols"><div>' + approvals + lines + terms + variations + '</div><div>' + actionBox + fields + record + '</div></div></div>';
+    el.querySelectorAll('#po-list tr[data-n]').forEach((tr) => (tr.onclick = () => { S.po = { id: p.id, number: tr.dataset.n, rev: null }; reload(); }));
+    el.querySelectorAll('#po-revs [data-rev]').forEach((b) => (b.onclick = () => { S.po.rev = Number(b.dataset.rev) === R.rev ? null : Number(b.dataset.rev); reload(); }));
+    const N = { number: s.number };
     const on = (id, fn) => { const b = $('#' + id, el); if (b) b.onclick = fn; };
-    on('vpo-issue', () => openForm({ title: 'Issue ' + v.label, submitLabel: 'Record as issued',
-      intro: '1. <a target="_blank" href="' + pdfUrl(v) + '"><b>Download the PDF of ' + esc(v.label) + '</b></a>, sign / stamp it and send it to ' + esc(nm(company(v.vendor_id))) + ' outside the demo.<br>2. Upload the file you sent. Its printed reference must be <b>' + esc(v.label) + '</b>: another PO is refused.',
-      fields: [{ name: 'file', label: 'PO PDF sent to the vendor', type: 'file', required: true, accept: 'application/pdf,.pdf' }, { name: 'issue_date', label: 'Issued on', type: 'date', required: true, value: today() }, { name: 'expected_by', label: 'Answer expected by', type: 'date', required: true }, { name: 'note', label: 'Note (how it was sent)', type: 'textarea' }],
-      onSubmit: async (x) => { const { file, ...data } = x; await api('POST', '/api/projects/' + p.id + '/actions/issue_vendor_po', { ...ids, ...data }, file); reload(); return v.label + ' issued.'; } }));
-    on('vpo-ack', () => openForm({ title: 'Vendor answer on ' + v.label, submitLabel: 'Record answer',
-      intro: 'Issued on <b>' + esc(v.issue.date) + '</b>, answer expected by <b>' + esc(v.issue.expected_by) + '</b>.<br>• <b>Accepted</b>: the PO is binding.<br>• <b>With deviations</b>: tick them; item / model goes to Technical, then the Project Manager decides.<br>• <b>Rejected</b>: the PO is cancelled and ' + v.packages.map((k) => esc(pkgName(k))).join(', ') + ' go back to RFQ.',
-      fields: [{ name: 'result', label: 'Vendor\'s answer', type: 'select', required: true, options: Object.entries(VPO_ACK) }, { name: 'date', label: 'Answer date', type: 'date', required: true, value: today() }, { name: 'file', label: 'Vendor\'s answer (signed PO, letter or e-mail) · required unless rejected', type: 'file' },
-        { name: 'deviations', label: 'Deviations (with deviations only)', type: 'checks', options: DEVS }, { name: 'reason_code', label: 'Reason (rejected only)', type: 'select', options: M().reasons.vendor_reject.map((r) => [r.code, r.label]) }, { name: 'comment', label: 'Comment (required for deviations and rejection)', type: 'textarea' }],
-      onSubmit: async (x) => { const { file, ...data } = x; await api('POST', '/api/projects/' + p.id + '/actions/vendor_ack', { ...ids, ...data }, file); reload(); return 'Vendor answer recorded.'; } }));
-    const decide = (action, result, title, intro, req) => () => dlgSimple(title, intro, [{ name: 'comment', label: 'Comment' + (req ? '' : ' (optional)'), type: 'textarea', required: req }], (x) => pact(action, { ...ids, result, comment: x.comment }), 'Saved.');
-    const devTxt = '“' + esc(v.ack && v.ack.comment) + '”';
-    on('vpo-tok', decide('vendor_tech', 'accepted', 'Offered item acceptable', devTxt + '<br>The Project Manager decides next.', false));
-    on('vpo-tno', decide('vendor_tech', 'not_accepted', 'Offered item not acceptable', devTxt + '<br>Say why. The Project Manager decides next.', true));
-    on('vpo-pok', decide('vendor_pm', 'accepted', 'Accept the deviations on ' + v.label, devTxt + (v.tech ? '<br>Technical: <b>' + (v.tech.result === 'accepted' ? 'acceptable' : 'not acceptable') + '</b>' + (v.tech.comment ? ' (' + esc(v.tech.comment) + ')' : '') : '') + '<br>The PO becomes <b>binding</b> with the deviations recorded.', !!(v.tech && v.tech.result === 'not_accepted')));
-    on('vpo-pno', decide('vendor_pm', 'not_accepted', 'Do not accept the deviations on ' + v.label, devTxt + '<br>The PO is <b>cancelled</b>; ' + v.packages.map((k) => esc(pkgName(k))).join(', ') + ' go back to RFQ (Procurement → Technical → PM), then a new PO revision.', true));
+    const post = (action, data, file) => api('POST', '/api/projects/' + p.id + '/actions/' + action, { ...N, ...data }, file);
+    const pdfStep = (what) => '1. <a target="_blank" href="' + pdfUrl(v.rev) + '"><b>Download the PDF of ' + esc(lab(v)) + '</b></a>, sign / stamp it and send it ' + what + ' outside the demo.<br>2. Upload the file you sent. Its printed reference must be <b>' + esc(lab(v)) + '</b>: another PO or revision is refused.';
+
+    // Draft (Procurement)
+    const collect = () => {
+      const lines2 = {};
+      el.querySelectorAll('[data-up]').forEach((x) => { lines2[x.dataset.up] = { ...(lines2[x.dataset.up] || {}), unit_price: x.value }; });
+      el.querySelectorAll('[data-md]').forEach((x) => { lines2[x.dataset.md] = { ...(lines2[x.dataset.md] || {}), model: x.value }; });
+      const f2 = {}; el.querySelectorAll('[data-f]').forEach((x) => { f2[x.dataset.f] = x.value; });
+      const q = (n) => el.querySelector('[name="' + n + '"]');
+      const from = q('dfrom').value;
+      const terms2 = { delivery: from === 'ex_stock' ? { from } : { qty: Number(q('dqty').value), unit: q('dunit').value, from }, incoterm: q('incoterm').value, origin: q('origin').value };
+      if (q('validity').value) terms2.validity = q('validity').value;
+      return { fields: f2, lines: lines2, terms: terms2 };
+    };
+    on('po-save', () => run(pact('save_po_draft', { ...N, ...collect() }), 'Saved.'));
+    on('po-pay', () => dlgPayment(nm(company(s.vendor_id)), T.payment_terms, async (pt) => { await pact('save_po_draft', { ...N, ...collect(), terms: { ...collect().terms, payment_terms: pt } }); reload(); }));
+    on('po-send', async () => {
+      try { await pact('save_po_draft', { ...N, ...collect() }); } catch (e) { return toast(e.message, true); }
+      openForm({ title: 'Send ' + lab(v), submitLabel: 'Record as sent', intro: pdfStep('to ' + esc(nm(company(s.vendor_id))) + ' (Project Control and the CPO review it in the demo at the same time)'),
+        fields: [{ name: 'file', label: 'PO PDF sent', type: 'file', required: true, accept: 'application/pdf,.pdf' }, { name: 'sent_date', label: 'Sent on', type: 'date', required: true, value: today() }, { name: 'expected_by', label: 'Vendor answer expected by', type: 'date', required: true }, { name: 'note', label: 'Note (how it was sent)', type: 'textarea' }],
+        onSubmit: async (x) => { const { file, ...data } = x; await post('send_po', data, file); reload(); return lab(v) + ' sent to the vendor, Project Control and the CPO.'; } });
+    });
+    const tech = (result, req) => () => dlgSimple(result === 'accepted' ? 'Item / model acceptable' : 'Item / model not acceptable', v.tech_check.items.map((x) => 'Item ' + esc(x.item_no) + ': ' + esc(x.was || '(as approved)') + ' → <b>' + esc(x.model) + '</b>').join('<br>'), [{ name: 'comment', label: 'Comment' + (req ? '' : ' (optional)'), type: 'textarea', required: req }], (x) => pact('po_tech_check', { ...N, result, comment: x.comment }), 'Saved.');
+    on('po-tok', tech('accepted', false));
+    on('po-tno', tech('not_accepted', true));
+    // Approvals
+    on('po-van', () => openForm({ title: 'Vendor answer on ' + lab(v), submitLabel: 'Record answer', intro: 'Sent on <b>' + esc(v.sent.date) + '</b>, answer expected by <b>' + esc(v.sent.expected_by) + '</b>.<br>• <b>Accepted</b>: counts as the vendor\'s approval.<br>• <b>Comments</b>: tick what the vendor wants changed; a new revision goes to all three again (item / model change: Technical first).<br>• <b>Refused</b>: the PO is cancelled and ' + esc(s.package_name) + ' goes back to RFQ.',
+      fields: [{ name: 'result', label: 'Vendor\'s answer', type: 'select', required: true, options: Object.entries(PO_ANS) }, { name: 'date', label: 'Answer date', type: 'date', required: true, value: today() }, { name: 'file', label: 'Vendor\'s answer (letter, e-mail, signed draft) · required unless refused', type: 'file' },
+        { name: 'deviations', label: 'Changes asked (comments only)', type: 'checks', options: DEVS }, { name: 'reason_code', label: 'Reason (refused only)', type: 'select', options: M().reasons.vendor_reject.map((r) => [r.code, r.label]) }, { name: 'comment', label: 'Comment (required for comments and refusal)', type: 'textarea' }],
+      onSubmit: async (x) => { const { file, ...data } = x; await post('po_vendor_answer', data, file); reload(); return 'Vendor answer recorded.'; } }));
+    on('po-ok', () => dlgSimple('Approve ' + lab(v), 'Review <a target="_blank" href="' + pdfUrl(v.rev) + '">the PDF of ' + esc(lab(v)) + '</a>. The revision is approved once the vendor, Project Control and the CPO all approve it.', [{ name: 'comment', label: 'Note (optional)', type: 'textarea' }], (x) => pact('po_review', { ...N, result: 'approved', comment: x.comment }), 'Approved.', 'Approve'));
+    on('po-no', () => openForm({ title: 'Reject ' + lab(v), submitLabel: 'Reject', intro: 'Vendor or technical reasons send <b>' + esc(s.package_name) + '</b> back to RFQ (this PO is cancelled). Any other reason makes the next revision for Procurement, which goes to all three again.',
+      fields: [{ name: 'reason_code', label: 'Reason', type: 'select', required: true, options: M().reasons.po_reject.filter((r) => !r.client_only).map((r) => [r.code, routeTxt(r)]) }, { name: 'comment', label: 'What must change', type: 'textarea', required: true }],
+      onSubmit: async (x) => { await pact('po_review', { ...N, result: 'rejected', ...x }); reload(); return 'Rejected.'; } }));
+    // Client (PM)
+    on('cl-skip', () => dlgSimple('Client approval not needed for ' + lab(v), 'The PO goes to Procurement to send for the vendor\'s acknowledgement.', [{ name: 'reason_code', label: 'Reason', type: 'select', required: true, options: M().reasons.client_not_needed.map((r) => [r.code, r.label]) }, { name: 'note', label: 'Note', type: 'textarea' }], (x) => pact('po_client_not_needed', { ...N, ...x }), 'Recorded: client approval not needed.'));
+    on('cl-send', () => openForm({ title: 'Send ' + lab(v) + ' to the client', submitLabel: 'Record as sent', intro: pdfStep('to the client / consultant'),
+      fields: [{ name: 'file', label: 'PO PDF sent', type: 'file', required: true, accept: 'application/pdf,.pdf' }, { name: 'sent_date', label: 'Sent on', type: 'date', required: true, value: today() }, { name: 'expected_by', label: 'Answer expected by', type: 'date', required: true }, { name: 'note', label: 'Note', type: 'textarea' }],
+      onSubmit: async (x) => { const { file, ...data } = x; await post('po_send_to_client', data, file); reload(); return 'Sent to the client.'; } }));
+    on('cl-answer', () => openForm({ title: 'Client answer on ' + lab(v), submitLabel: 'Record answer', intro: 'Sent on <b>' + esc(v.client.sent_date) + '</b>, expected by <b>' + esc(v.client.expected_by) + '</b>. Rejected: your request goes to Procurement by reason: vendor / technical → package back to RFQ; price, terms or PO data → new revision, full round again (vendor, Project Control, CPO, then the client).',
+      fields: [{ name: 'result', label: 'Client\'s answer', type: 'select', required: true, options: Object.entries(CLIENT_RESULT) }, { name: 'date', label: 'Answer date', type: 'date', required: true, value: today() }, { name: 'file', label: 'Client\'s answer · required when approved', type: 'file' },
+        { name: 'reason_code', label: 'Reason (rejected only)', type: 'select', options: M().reasons.po_reject.map((r) => [r.code, routeTxt(r)]) }, { name: 'comment', label: 'Comment (required unless approved)', type: 'textarea' }],
+      onSubmit: async (x) => { const { file, ...data } = x; await post('po_client_answer', data, file); reload(); return 'Client answer recorded.'; } }));
+    // Acknowledgement (Procurement)
+    on('ack-send', () => openForm({ title: 'Send ' + lab(v) + ' for acknowledgement', submitLabel: 'Record as sent', intro: pdfStep('to ' + esc(nm(company(s.vendor_id))) + ' for signature'),
+      fields: [{ name: 'file', label: 'Signed PO PDF sent', type: 'file', required: true, accept: 'application/pdf,.pdf' }, { name: 'sent_date', label: 'Sent on', type: 'date', required: true, value: today() }, { name: 'expected_by', label: 'Acknowledgement expected by', type: 'date', required: true }, { name: 'note', label: 'Note', type: 'textarea' }],
+      onSubmit: async (x) => { const { file, ...data } = x; await post('po_send_for_ack', data, file); reload(); return 'Sent for acknowledgement.'; } }));
+    on('ack-rec', () => openForm({ title: 'Vendor acknowledgement of ' + lab(v), submitLabel: 'Record', intro: '• <b>Acknowledged</b>: attach the PO signed and stamped by the vendor; the PO is binding.<br>• <b>Edit asked</b>: a new revision, full round again (vendor, Project Control, CPO, client, acknowledgement).',
+      fields: [{ name: 'result', label: 'Vendor', type: 'select', required: true, options: [['acknowledged', 'Acknowledged (signed PO returned)'], ['edit', 'Asks for an edit: new revision']] }, { name: 'date', label: 'Date', type: 'date', required: true, value: today() }, { name: 'file', label: 'Signed PO · required when acknowledged', type: 'file' }, { name: 'comment', label: 'Comment (required for an edit)', type: 'textarea' }],
+      onSubmit: async (x) => { const { file, ...data } = x; await post('po_ack', data, file); reload(); return 'Recorded.'; } }));
+    // Variations
+    on('rfv-log', () => openForm({ title: 'Request for Variation on ' + lab(R), submitLabel: 'Log request', intro: 'The vendor asks to change the binding PO. Price, quantity, delivery, payment or incoterm only: another item is a new PO through RFQ.',
+      fields: [{ name: 'changes', label: 'What the vendor wants to change', type: 'checks', options: RFV_CH }, { name: 'date', label: 'Request date', type: 'date', required: true, value: today() }, { name: 'file', label: 'Vendor\'s request (letter or e-mail)', type: 'file', required: true }, { name: 'comment', label: 'The request', type: 'textarea', required: true }],
+      onSubmit: async (x) => { const { file, ...data } = x; await post('log_rfv', data, file); reload(); return 'Request for Variation logged.'; } }));
+    const R2 = rv ? { rfv: rv.no } : {};
+    on('rfv-go', () => dlgSimple('Send RFV-' + pad2(rv.no) + ' to Procurement', 'Procurement drafts the addendum, gets it signed by the vendor, then you approve it.', [{ name: 'comment', label: 'Instruction (optional)', type: 'textarea' }], (x) => pact('rfv_decision', { ...N, ...R2, result: 'to_procurement', comment: x.comment }), 'Sent to Procurement.', 'Send'));
+    on('rfv-no', () => dlgSimple('Refuse RFV-' + pad2(rv.no), 'The request is closed; the PO stays as it is.', [{ name: 'reason_code', label: 'Reason', type: 'select', required: true, options: M().reasons.rfv_refuse.map((r) => [r.code, r.label]) }, { name: 'comment', label: 'Comment', type: 'textarea', required: true }], (x) => pact('rfv_decision', { ...N, ...R2, result: 'refused', ...x }), 'Request refused.', 'Refuse'));
+    const addCollect = () => {
+      const lines2 = {};
+      el.querySelectorAll('[data-ap]').forEach((x) => { if (x.value !== '') lines2[x.dataset.ap] = { ...(lines2[x.dataset.ap] || {}), unit_price: x.value }; });
+      el.querySelectorAll('[data-aq]').forEach((x) => { if (x.value !== '') lines2[x.dataset.aq] = { ...(lines2[x.dataset.aq] || {}), qty: x.value }; });
+      const q = (n) => el.querySelector('[name="' + n + '"]');
+      const terms2 = {};
+      if (q('aincoterm') && q('aincoterm').value) terms2.incoterm = q('aincoterm').value;
+      if (q('adfrom') && q('adfrom').value) terms2.delivery = q('adfrom').value === 'ex_stock' ? { from: 'ex_stock' } : { qty: Number(q('adqty').value), unit: q('adunit').value, from: q('adfrom').value };
+      return { lines: lines2, terms: terms2, note: q('anote') ? q('anote').value : undefined };
+    };
+    on('add-save', () => run(pact('save_addendum', { ...N, ...R2, ...addCollect() }), 'Addendum draft saved.'));
+    on('add-pay', () => dlgPayment(nm(company(s.vendor_id)), rv.draft.terms.payment_terms || E.terms.payment_terms, async (pt) => { await pact('save_addendum', { ...N, ...R2, ...addCollect(), terms: { ...addCollect().terms, payment_terms: pt } }); reload(); }));
+    on('add-submit', async () => {
+      try { await pact('save_addendum', { ...N, ...R2, ...addCollect() }); } catch (e) { return toast(e.message, true); }
+      openForm({ title: 'Submit the addendum for RFV-' + pad2(rv.no), submitLabel: 'Submit to the PM', intro: 'Attach the addendum signed by ' + esc(nm(company(s.vendor_id))) + '. The Project Manager approves it (or returns it).', fields: [{ name: 'file', label: 'Signed addendum', type: 'file', required: true }],
+        onSubmit: async (x) => { await post('submit_addendum', R2, x.file); reload(); return 'Addendum sent to the Project Manager.'; } });
+    });
+    on('add-ok', () => dlgSimple('Approve the addendum', chTxt(rv.draft) + (rv.submitted ? '<br>Signed by the vendor: ' + docA(rv.submitted.doc_id) : '') + '<br>It is attached to the PO as <b>' + esc(lab(R)) + '-A' + pad2(s.addenda.length + 1) + '</b>.', [{ name: 'comment', label: 'Note (optional)', type: 'textarea' }], (x) => pact('addendum_decision', { ...N, ...R2, result: 'approved', comment: x.comment }), 'Addendum attached.', 'Approve'));
+    on('add-ret', () => dlgSimple('Return the addendum to Procurement', 'Say what to change.', [{ name: 'comment', label: 'Comment', type: 'textarea', required: true }], (x) => pact('addendum_decision', { ...N, ...R2, result: 'returned', comment: x.comment }), 'Returned to Procurement.', 'Return'));
   }
 
   // ---------- Stage 4: RFQ & evaluation ----------
@@ -1349,7 +1330,6 @@
   const RFQ_WHO = { PROC: 'Procurement', TECH: 'Technical', PM: 'Project Manager' };
   const PO_WHO = { PROC: 'Procurement', PC: 'Project Control', CPO: 'CPO', PM: 'Project Manager', CLIENT: 'the client' };
   const CLIENT_RESULT = { approved: 'Approved', approved_comments: 'Approved with comments', rejected: 'Rejected' };
-  const lastReject = (v) => v.client && v.client.answer && v.client.answer.result === 'rejected' ? { ...v.client.answer, by: 'CLIENT' } : v.cpo && v.cpo.result === 'rejected' ? v.cpo : v.pc && v.pc.result === 'rejected' ? v.pc : null;
   // Structured commercial terms (server/workflow/terms.js): rendered as a sentence for reading.
   const tl = (list, code) => ((M().terms[list] || []).find((x) => x.code === code) || {}).label || code;
   function deliveryText(d) {
@@ -1461,7 +1441,7 @@
     const totals = (() => { let cost = 0; let est = 0; let miss = 0; q.items.forEach((lid) => { const l = byLine.get(lid); const it = data.items[lid] || {}; const r = rateOf(it.currency); est += l.est_total_cost || 0; if (it.vendor_id && it.unit_price && r) cost += it.unit_price * l.qty * r; else miss += 1; }); return { cost, est_cost: est, diff: cost - est, lines_missing: miss }; })();
     const kpis = '<div class="grid g4" style="margin:12px 0">' + [['Estimated (tender)', money(totals.est_cost)], ['CBE cost', totals.lines_missing ? totals.lines_missing + ' item(s) incomplete' : money(totals.cost)], ['vs estimate', diffTxt(totals)], ['Vendors', String(used.length)]].map(([l, v]) => '<div class="kpi" style="cursor:default"><div class="n" style="font-size:18px">' + v + '</div><div class="l">' + esc(l) + '</div></div>').join('') + '</div>';
     const noteBox = editable ? '<label class="field" style="margin-top:12px"><span>Note to Technical / PM (what changed in this revision)</span><textarea id="rfq-note">' + esc(data.note || '') + '</textarea></label>' : (data.note ? '<p class="small" style="margin-top:10px"><b>Procurement note:</b> ' + esc(data.note) + '</p>' : '');
-    const reopenTxt = (o) => o && o.by === 'VENDOR' ? '<div class="alert hold"><b>Back from the vendor PO</b> ' + esc(o.vendor_po) + ': ' + esc(nm(company(o.vendor_id))) + ' ' + (o.why === 'rejected' ? 'rejected it (' + esc(reasonLabel('vendor_reject', o.reason_code)) + ')' : 'sent deviations the Project Manager did not accept') + ': ' + esc(o.comment) + '. Quote it again (same or another vendor).</div>' : o ? '<div class="alert reminder"><b>Sent back from the PO</b> (' + esc(o.po) + ' Rev ' + String(o.po_rev).padStart(2, '0') + ') by <b>' + esc(PO_WHO[o.by]) + '</b>: ' + esc(reasonLabel('po_reject', o.reason_code)) + ': ' + esc(o.comment) + '</div>' : '';
+    const reopenTxt = (o) => (o && o.po ? '<div class="alert hold"><b>Back from ' + esc(o.po) + '</b> (' + esc(nm(company(o.vendor_id))) + '): ' + esc(CANCEL_BY[o.by] || o.by) + (o.reason_code ? ' (' + esc(reasonLabel(o.by === 'VENDOR' ? 'vendor_reject' : 'po_reject', o.reason_code)) + ')' : '') + (o.comment ? ': ' + esc(o.comment) : '') + '. Quote it again (same or another vendor); once approved, its PO(s) are made again.</div>' : '');
     const prevComment = reopenTxt(data.reopen) + (q.status === 'cbe' && latest ? (latest.pm && latest.pm.result === 'returned' ? '<div class="alert reminder"><b>Returned by the Project Manager</b> (Rev ' + latest.rev + '): ' + esc(latest.pm.comment) + '</div>' : latest.tbe && latest.tbe.result === 'rejected' ? '<div class="alert reminder"><b>Rejected by Technical</b> (Rev ' + latest.rev + '): ' + esc(latest.tbe.comment) + '</div>' : '') : '');
     const btns = [];
     if (editable) btns.push('<button class="btn" id="rfq-save">Save</button>', '<button class="btn primary" id="rfq-submit">Send to Technical →</button>');
@@ -1583,24 +1563,24 @@
     ['04', 'RFQ & evaluation', [
       ['r1', 'PROC', 'CBE result per package (offer file)', [['ok', 'TBE', 'r2']]],
       ['r2', 'TECH', 'Technical review (TBE)', [['ok', 'Accepted', 'r3'], ['back', 'Rejected: next rev', 'r1']]],
-      ['r3', 'PM', 'Final approval of the package', [['ok', 'All approved', 'p1'], ['back', 'Returned: next rev', 'r1']]]]],
-    ['05–06', 'PO & approvals', [
-      ['p1', 'PM', 'Release the PO (one per project)', [['ok', 'PO data', 'p2']]],
-      ['p2', 'PROC', 'Complete the PO data, send', [['ok', 'Project Control', 'p3']]],
-      ['p3', 'PC', 'Approve the PO', [['ok', 'CPO', 'p4'], ['back', 'Package reason: RFQ', 'r1'], ['back', 'PO data reason', 'p2']]],
-      ['p4', 'CPO', 'Final PO approval', [['ok', 'Client decision', 'c1'], ['back', 'Package reason: RFQ', 'r1'], ['back', 'PO data reason', 'p2']]]]],
+      ['r3', 'PM', 'Final approval of the package', [['ok', 'Approved: draft PO per vendor', 'p1'], ['back', 'Returned: next rev', 'r1']]]]],
+    ['05–06', 'Draft PO & approvals', [
+      ['p1', 'PROC', 'Complete the draft PO (data, prices, terms), send', [['ok', 'All three at once', 'p3'], ['ok', 'Make / model changed', 'p2']]],
+      ['p2', 'TECH', 'Accept the item / model change or not', [['ok', 'Acceptable: send', 'p1'], ['back', 'Not acceptable: fix it', 'p1']]],
+      ['p3', 'PROC', 'Record the vendor answer', [['ok', 'Accepted', 'p5'], ['back', 'Comments: new rev', 'p1'], ['back', 'Refused: package to RFQ', 'r1']]],
+      ['p4', 'PC', 'Project Control approves (with the CPO, in parallel)', [['ok', 'Approved', 'p5'], ['back', 'Price / terms / data: new rev', 'p1'], ['back', 'Vendor / technical: RFQ', 'r1']]],
+      ['p5', 'AUTO', 'Vendor, PC and CPO all approved the same rev', [['ok', 'Client decision', 'c1']]]]],
     ['07', 'Client approval', [
-      ['c1', 'PM', 'Client approval needed?', [['ok', 'Not needed', 'v1'], ['ok', 'Send to client', 'c2']]],
-      ['c2', 'PM', 'Record the client answer (file if approved)', [['ok', 'Approved', 'v1'], ['back', 'Rejected: package', 'r1'], ['back', 'Rejected: PO data', 'p2']]]]],
-    ['08', 'Vendor POs', [
-      ['v1', 'PROC', 'Issue each vendor PO (signed PDF)', [['ok', 'Vendor answer', 'v2']]],
-      ['v2', 'PROC', 'Record the vendor answer', [['ok', 'Accepted: binding', 'h1'], ['ok', 'Item / model deviation', 'v3'], ['ok', 'Other deviation', 'v4'], ['back', 'Rejected: its packages to RFQ', 'r1']]],
-      ['v3', 'TECH', 'Accept the offered item or not', [['ok', 'PM decides', 'v4']]],
-      ['v4', 'PM', 'Accept the deviations or not', [['ok', 'Binding', 'h1'], ['back', 'Not accepted: packages to RFQ', 'r1']]]]],
-    ['09', 'Handover', [
-      ['h1', 'AUTO', 'Every vendor PO binding', [['ok', 'Handover', 'h2']]],
-      ['h2', 'PM', 'Acknowledge the handover', [['ok', 'Ready for shipping', 'h3']]],
-      ['h3', 'PROC', 'Shipping (Stage 10, not built yet)', [['end', 'Next to agree']]]]],
+      ['c1', 'PM', 'Client approval for this PO?', [['ok', 'Not needed', 'v1'], ['ok', 'Send to client', 'c2']]],
+      ['c2', 'PM', 'Record the client answer (file if approved)', [['ok', 'Approved', 'v1'], ['back', 'Price / terms / data: new rev', 'p1'], ['back', 'Vendor list / technical: RFQ', 'r1']]]]],
+    ['08', 'Vendor acknowledgement', [
+      ['v1', 'PROC', 'Send the approved PO for acknowledgement', [['ok', 'Vendor answer', 'v2']]],
+      ['v2', 'PROC', 'Record the acknowledgement (signed PO)', [['ok', 'Binding', 'b1'], ['back', 'Edit asked: new rev, full round', 'p1']]]]],
+    ['09', 'Variations', [
+      ['b1', 'PM', 'Log the vendor\'s Request for Variation', [['ok', 'Send to Procurement', 'b2'], ['end', 'Refused (reason)']]],
+      ['b2', 'PROC', 'Draft the addendum + vendor\'s signed file', [['ok', 'PM approves', 'b3']]],
+      ['b3', 'PM', 'Approve the addendum', [['ok', 'Attached as -A01', 'b4'], ['back', 'Returned', 'b2']]],
+      ['b4', 'AUTO', 'Every PO binding', [['end', 'Ready for shipping (Stage 10)']]]]],
   ];
   function flowMap() {
     const name = {}; FLOW.forEach(([, , acts]) => acts.forEach(([id, , what]) => (name[id] = what)));
@@ -1650,50 +1630,50 @@
       next: 'Every package approved: the PM releases the PO.',
     },
     po: {
-      needs: 'The approved revision of every package.',
-      steps: [['PM', 'Releases the PO: one per project, PO-PRJ-…-01 Rev 00, generated from the packages'], ['PROC', 'Completes PO data from lists: PO / Contract, delivery site, care-of, VAT, client contract no.'], ['PROC', 'Sends it to Project Control']],
-      rules: ['Lines, vendors, prices and terms come from the CBE results: not re-entered', 'Every PO revision keeps its lines, data and decisions; PDF per revision'],
+      needs: 'A package approved by the PM in RFQ: one draft PO per vendor of the package is made at once.',
+      steps: [['PROC', 'Completes the PO data (PO / Contract, site, care-of, VAT, client contract no.); may change unit prices and terms (delivery, payment, incoterm, origin, validity)'], ['TECH', 'Only if Procurement changed an item\'s make / model: acceptable or not, before sending'], ['PROC', 'Downloads the PDF of the revision and sends it: to the vendor, Project Control and the CPO at once']],
+      rules: ['Name PO-<project no.>-<package>-<vendor code>-R<rev>, e.g. PO-2605-VLV-EVG-R00', 'Items and quantities come from RFQ: never added here', 'The uploaded PDF must carry this revision\'s reference', 'Every revision keeps its lines, terms, data and decisions'],
       back: [],
-      next: 'Internal approvals.',
+      next: 'Approvals in parallel: vendor, Project Control, CPO.',
     },
     approval: {
-      needs: 'The PO completed by Procurement.',
-      steps: [['PC', 'Approves (optional note) or rejects'], ['CPO', 'Final approval or rejects']],
-      rules: ['The PM already approved through the packages', 'Reject = reason from the list + comment'],
-      back: [['Package / item reason', 'Price, vendor, payment, delivery, technical: ticked packages go back to RFQ (Procurement → Technical → PM), then the PM releases the next PO revision'], ['PO data reason', 'Site, care-of, contract no., VAT, type: Procurement edits the next revision → Project Control again']],
-      next: 'The PM decides on client approval.',
+      needs: 'A PO revision sent by Procurement.',
+      steps: [['PROC', 'Records the vendor\'s answer: accepted (file), comments (ticked changes) or refused (reason)'], ['PC', 'Approves or rejects (reason + comment)'], ['CPO', 'Approves or rejects (reason + comment)']],
+      rules: ['No order between the three; the revision is approved only when all three approve it', 'Answer date not before the sent date, never in the future; overdue after the expected date', 'Any change = a new revision to all three again; the open one is closed as superseded'],
+      back: [['Vendor comments / price, terms, PO data reason', 'New revision for Procurement → all three again (item / model change: Technical first)'], ['Vendor refuses / vendor or technical reason', 'The PO is cancelled; its package goes back to RFQ (Procurement → Technical → PM); approved again, the PO continues with its next revision']],
+      next: 'The PM decides on client approval for this PO.',
     },
     client: {
-      needs: 'The PO approved by Project Control and the CPO.',
-      steps: [['PM', 'Client approval not needed (reason) or sends the PO to the client'], ['PM', 'Sending: downloads the PO PDF, uploads the file sent, sent date and answer expected by'], ['PM', 'Records the client answer with its date and file']],
-      rules: ['The uploaded PDF must carry this revision\'s reference: another revision is refused', 'Overdue once the expected date passes', 'Answer: approved, approved with comments (comment) or rejected (reason + comment)'],
-      back: [['Client rejection', 'Same two routes as internal rejections, plus "vendor not on the client\'s list"; the new revision goes through Project Control and the CPO again']],
-      next: 'Ready for PO issue.',
+      needs: 'A PO revision approved by the vendor, Project Control and the CPO.',
+      steps: [['PM', 'Per PO: client approval not needed (reason), or sends the PO PDF to the client (sent date, answer expected by)'], ['PM', 'Records the client answer with its date and file']],
+      rules: ['Optional, one PO at a time', 'File required unless rejected; overdue after the expected date'],
+      back: [['Client rejects: the PM\'s request to Procurement, by reason', 'Price, terms, PO data → new revision, full round again (vendor, PC, CPO, client); vendor not on the client\'s list / technical → package back to RFQ']],
+      next: 'Procurement sends it for the vendor\'s acknowledgement.',
     },
     issue: {
-      needs: 'The released project PO revision: one vendor PO is made per vendor (only its items, prices and terms).',
-      steps: [['PROC', 'Issues one PO per vendor (e.g. PO-2605-EVG-VLV Rev 00): uploads the signed PDF sent, issue date, answer expected by'], ['PROC', 'Records the vendor answer (file required unless rejected): accepted, accepted with deviations, rejected'], ['TECH', 'Item / model deviations: accepts or not'], ['PM', 'Accepts the deviations or not']],
-      rules: ['Number PO-<project no.>-<vendor code>-<packages>; same vendor and packages again = next Rev', 'The uploaded PDF must carry that vendor PO\'s reference', 'Answer date not before the issue date, never in the future; the vendor\'s file is required unless it rejects', 'Overdue after the expected date', 'Packages already on a live vendor PO cannot be sent back to RFQ from a PO rejection'],
-      back: [['Vendor rejects / deviations not accepted', 'That vendor PO is cancelled; its packages go back to RFQ (a PO revision still in approval is withdrawn), then a new PO revision through Project Control, CPO and the client; only the new vendor PO is issued, the others stay as they are']],
-      next: 'When every vendor PO is binding: one handover per project to the PM (Stage 9).',
+      needs: 'The PO approved (and by the client when needed).',
+      steps: [['PROC', 'Sends the approved PO, signed and stamped (its PDF, reference checked), with the date expected'], ['PROC', 'Records the vendor\'s acknowledgement with the signed PO: binding']],
+      rules: ['Mandatory: a PO is binding only once acknowledged', 'Overdue after the expected date'],
+      back: [['Vendor asks for an edit', 'New revision, full round again: vendor, Project Control, CPO, client, acknowledgement']],
+      next: 'Binding. Changes now only as a Request for Variation.',
     },
-    handover: {
-      needs: 'Every vendor PO of the project binding (Stage 8). Cancelled vendor POs are history only.',
-      steps: [['PM', 'Automatic: the project appears as Acknowledge handover when the last vendor PO is binding'], ['PM', 'Acknowledges in one click (note optional): all binding vendor POs with their deviations']],
-      rules: ['One handover per project, made automatically: nothing for Procurement to click', 'Refused while any live vendor PO is not binding', 'Project Manager only; date and time recorded; note optional', 'Acknowledge only: nothing goes back to Procurement', 'No kick-off, vendor documents, milestones or payment in this stage'],
-      back: [],
-      next: 'Ready for shipping (Stage 10). Procurement and Technical keep read access.',
+    variation: {
+      needs: 'A binding PO and the vendor\'s request (letter or e-mail).',
+      steps: [['PM', 'Logs the Request for Variation: what changes (price, quantity, delivery, payment, incoterm) + the vendor\'s file'], ['PM', 'Refuses it (reason + comment) or sends it to Procurement'], ['PROC', 'Drafts the addendum (only what the request names), attaches the addendum signed by the vendor'], ['PM', 'Approves it: attached to the PO as -A01, -A02…']],
+      rules: ['After the acknowledgement only; one open request per PO', 'No item changes: another item is a new PO through RFQ', 'The PO revision itself never changes: addenda are applied on top'],
+      back: [['PM → Procurement', 'Returns the addendum with a comment']],
+      next: 'When every PO of the project is binding: ready for shipping (Stage 10).',
     },
-    shipping: { needs: 'The handover acknowledged by the Project Manager (Stage 9). Next stage to agree.', steps: [['PROC', 'To agree: questions next']], rules: ['Not agreed yet'], back: [], next: 'Payment.' },
+    shipping: { needs: 'Every PO of the project binding. Next stage to agree.', steps: [['PROC', 'To agree: questions next']], rules: ['Not agreed yet'], back: [], next: 'Payment.' },
     payment: { needs: 'Delivered goods.', steps: [['PM', 'Planned']], rules: ['Planned'], back: [], next: 'Project close.' },
   };
   const DEPT_DOES = {
     BD: 'Registers tenders, extracts the BOQ, submits bids, records the result. No access after the award.',
-    PROC: 'Prices tenders at cost estimation, acknowledges packages, enters CBE results, completes the PO data.',
-    TECH: 'Reviews every CBE result against the specs (TBE). Sees projects once packages are released.',
-    PM: 'Opens projects, packages, gives the final package approval, releases the PO, handles the client.',
-    PC: 'Sees everything. Approves every PO first.',
-    CPO: 'Sees projects. Gives the final PO approval; nothing else.',
+    PROC: 'Prices tenders, acknowledges packages, enters CBE results, drafts and sends POs, records vendor answers and acknowledgements, drafts addenda.',
+    TECH: 'Reviews every CBE result against the specs (TBE) and any make / model change on a draft PO.',
+    PM: 'Opens projects, packages, gives the final package approval, decides on the client per PO, handles variations.',
+    PC: 'Sees everything. Approves every PO revision (with the vendor and the CPO).',
+    CPO: 'Sees projects. Approves every PO revision (with the vendor and Project Control).',
   };
   function viewCycle(view) {
     const st = M().stages;
@@ -1711,10 +1691,10 @@
       [['Tender', 'Tendering → Submitted → Awarded · On hold · Closed (final)', 'BD only. Hold and close need a reason + note; resume picks the step; closed can be re-tendered'],
         ['Project', 'Active · On hold · Closed (final)', 'Project Manager. Nothing moves while on hold'],
         ['RFQ package', 'Procurement: CBE result → Technical review → PM approval → Approved', 'Each sending is a revision'],
-        ['PO revision', 'Procurement → Project Control → CPO → Approved → With the client → Released', 'A rejection closes the revision; the next one starts from it']]
+        ['PO revision', 'Draft → Vendor · PC · CPO → Approved → With the client → For acknowledgement → Binding (+ addenda)', 'Any change before binding closes the revision (superseded); the next starts from it']]
         .map((r) => '<tr><td><b>' + r[0] + '</b></td><td>' + r[1] + '</td><td class="small">' + r[2] + '</td></tr>').join('') + '</tbody></table></div>');
     const notify = card('Notifications', 'Bell and dashboard', '<div class="card-b"><ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px">' +
-      ['A handoff notifies the department that must act next (e.g. hand-over → Procurement, CBE sent → Technical, PO sent → Project Control).', 'A rejection or return notifies the department it goes back to.', 'Awards reach the Project Manager and Project Control.', 'Deadlines are added every day: tender deadline near or passed, client answer overdue.', 'Each department marks its own as read and picks what it wants in the app or by email (email simulated).']
+      ['A handoff notifies the department that must act next (e.g. hand-over → Procurement, CBE sent → Technical, PO sent → Project Control).', 'A rejection or return notifies the department it goes back to.', 'Awards reach the Project Manager and Project Control.', 'Deadlines are added every day: tender deadline near or passed; vendor answer, client answer or acknowledgement overdue.', 'Each department marks its own as read and picks what it wants in the app or by email (email simulated).']
         .map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>');
     const depts = '<div class="depts">' + M().departments.map((x) => '<div class="' + (x.code === me().department ? 'me' : '') + '"><span class="ini" style="display:inline-flex;width:36px;height:36px;align-items:center;justify-content:center;background:var(--ink);color:#fff;font-weight:700;font-size:13px">' + esc(ini(x.code)) + '</span><b>' + esc(x.label) + '</b><span class="small muted">' + esc(DEPT_DOES[x.code] || '') + '</span></div>').join('') + '</div>';
     view.innerHTML = page(h, flowMap() + tiles + detail + '<div class="grid g2">' + statuses + notify + '</div><h2 style="margin-top:8px">Departments</h2>' + depts);

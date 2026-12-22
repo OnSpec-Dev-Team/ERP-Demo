@@ -222,51 +222,37 @@ Created when PM opens the project.
 `delivery` and `payment_terms` are structured (codes and lists in `server/workflow/terms.js`, sent to the browser in `/api/master` as `terms`). Ex-stock delivery is `{ qty: null, unit: null, from: "ex_stock" }`. Payment rows must add up to 100%. `origin` is one of the listed countries.
 - `draft` is what Procurement is editing (status `cbe`). Sending it copies it into `revisions` and moves to `tbe`.
 - A rejection or a return opens `rev + 1` with the draft copied from the last revision.
-- When every package is `approved`, `project.json` → `step: "ready_for_po"`.
+- Each package the PM approves gets its draft PO(s) in `pos.json`; `project.json` → `step: "po"` once every package is approved, `shipping` once every PO is binding.
 - Project documents (vendor offers, TBE files): `projects/<PRJ>/documents/index.json` + `files/`.
 
-## `projects/<PRJ>/po.json` (Stages 5–7)
+## `projects/<PRJ>/pos.json` (Stages 5–9)
 ```json
-{ "schema": 1, "project_id": "PRJ-2604", "number": "PO-PRJ-2604-01",
-  "revisions": [ {
-    "rev": 0, "status": "proc | pc | cpo | approved | client | released | rejected", "created_at": "…", "created_by": "PM",
-    "edit_of": 0,
-    "source": { "PMP": { "name": "Pumps", "cbe_rev": 0, "package_rev": 0 } },
-    "lines": [ { "line_id": "L-0001", "item_no": "1", "description": "…", "qty": 1, "unit": "nos", "package": "PMP", "cbe_rev": 0,
-                 "vendor_id": "CMP-0109", "unit_price": 166157.41, "currency": "EUR", "rate": 1.08, "total": 166157.41, "cost": 179450, "est_cost": 185000, "offered": null } ],
-    "vendors": [ { "package": "PMP", "cbe_rev": 0, "vendor_id": "CMP-0109", "offer_ref": "…", "delivery": {}, "payment_terms": {}, "incoterm": "FCA", "origin": "Italy", "validity": "…" } ],
-    "totals": { "cost": 233262.8, "est_cost": 239520, "diff": -6257.2, "contract_value": 295113, "by_vendor": {}, "by_package": {} },
-    "fields": { "type": "po | contract", "site": "SITE-WTP", "care_of": "STORE", "client_contract_no": "NWA-C-2026-061", "vat": "VAT14" },
-    "submitted_at": "…", "submitted_by": "PROC",
-    "pc":  { "result": "approved | rejected", "comment": "", "by": "PC", "at": "…", "reason_code": "PRICE", "route": "rfq | po", "packages": ["DOS"] },
-    "cpo": null,
-    "client": { "needed": true, "sent_date": "2026-12-10", "expected_by": "2026-12-15", "note": "", "doc_id": "PDOC-0004", "ref": "PO-PRJ-2606-01 Rev 00", "ref_check": "matched | not_found", "by": "PM", "at": "…",
-                "answer": { "result": "approved | approved_comments | rejected", "date": "2026-12-16", "comment": "", "doc_id": "PDOC-0005", "by": "PM", "at": "…",
-                            "reason_code": "CLIENT_VENDOR_LIST", "route": "rfq | po", "packages": ["INS"] } } } ] }
+{ "schema": 2, "project_id": "PRJ-2605",
+  "pos": [ { "number": "PO-2605-VLV-EVG", "package": "VLV", "package_name": "Valves", "vendor_id": "CMP-0103", "status": "live | cancelled", "created_at": "…",
+    "revisions": [ {
+      "rev": 0, "status": "draft | review | approved | client | to_ack | ack | binding | superseded | rejected | cancelled",
+      "why": "approved | re_approved | vendor_comments | pc_rejected | cpo_rejected | client_rejected | ack_edit", "from_rev": 0, "cbe_rev": 0,
+      "lines": [ { "line_id": "L-0001", "item_no": "1", "description": "…", "qty": 4, "unit": "nos", "unit_price": 6386, "currency": "EUR", "rate": 1.08, "total": 25544, "cost": 27587.52, "est_cost": 24800, "model": "…", "offered": null } ],
+      "terms": { "offer_ref": "…", "offer_date": "…", "delivery": {}, "payment_terms": {}, "incoterm": "FOB", "origin": "Germany", "validity": "…" },
+      "fields": { "type": "po | contract", "site": "SITE-BPS", "care_of": "SITE_MGR", "client_contract_no": "RSP-C-2026-118", "vat": "VAT14" },
+      "totals": { "by_currency": { "EUR": 25544 }, "cost": 27587.52, "est_cost": 24800 },
+      "tech_check": { "items": [ { "line_id": "…", "item_no": "2", "model": "AQ-B125", "was": "AQ-B120" } ], "result": "accepted | not_accepted | null", "comment": "" },
+      "sent": { "date": "…", "expected_by": "…", "doc_id": "PDOC-…", "ref_check": "matched | not_found", "note": "", "by": "PROC", "at": "…" },
+      "vendor": { "result": "accepted | comments | refused", "date": "…", "deviations": ["price"], "reason_code": "CAPACITY", "comment": "", "doc_id": "…" },
+      "pc":  { "result": "approved | rejected", "reason_code": "PRICE", "route": "po | rfq", "comment": "", "by": "PC", "at": "…" },
+      "cpo": null,
+      "client": { "needed": true, "sent_date": "…", "expected_by": "…", "doc_id": "…", "answer": { "result": "approved | approved_comments | rejected", "date": "…", "reason_code": "…", "comment": "", "doc_id": "…" } },
+      "ack_sent": { "date": "…", "expected_by": "…", "doc_id": "…" },
+      "ack": { "result": "acknowledged | edit", "date": "…", "doc_id": "…", "comment": "" } } ],
+    "rfv": [ { "no": 1, "status": "logged | proc | pm_review | refused | attached", "changes": ["price", "quantity"], "date": "…", "comment": "…", "doc_id": "…",
+               "decision": { "result": "to_procurement | refused", "reason_code": "…", "comment": "" },
+               "draft": { "lines": { "L-0003": { "unit_price": 2.2, "qty": 110 } }, "terms": { "incoterm": "EXW" }, "note": "" },
+               "submitted": { "doc_id": "…" }, "returns": [ { "comment": "…" } ], "addendum": "PO-2611-CBL-CCS-R00-A01" } ],
+    "addenda": [ { "no": 1, "label": "PO-2611-PMP-AQP-R00-A01", "rfv": 1, "changes": { "lines": {}, "terms": {} }, "doc_id": "…", "value_before": {}, "value_after": {}, "approved_by": "PM", "at": "…" } ],
+    "cancel": { "by": "VENDOR | PC | CPO | CLIENT", "why": "refused | rejected | client_rejected | package_back_to_rfq", "reason_code": "…", "comment": "…", "at": "…" } } ] }
 ```
-- `edit_of` is only on a revision made by a PO-data rejection (Procurement edits it). A package rejection makes the next revision when PM releases the PO again.
-- Lists: `master/lists.json` → `po_types`, `delivery_sites`, `care_of`, `vat`; reasons: `master/reasons.json` → `po_reject` (each with its `route`).
-- `project.json` steps: `ready_for_po` (PM releases) → `po` (Procurement / Project Control / CPO, see the current revision's `status`) → `client_approval` (status `approved`: PM decides; `client`: with the client) → `ready_for_issue` (status `released`, Stage 8).
-- `client` (Stage 7): `null` until the PM decides. Not needed: `{ needed: false, reason_code, note, by, at }` (reasons `client_not_needed`). Sent: as above; `doc_id` is the PO PDF the PM uploaded as sent (document type `po_pdf`, with `po_rev`; its embedded reference `ERP-DEMO-PO-REF:PO-…/Rnn` is checked: another revision is refused, none found → `ref_check: not_found`); `answer.doc_id` is the client's file (type `client_answer`). A client rejection uses the same `po_reject` reasons and routes; `CLIENT_VENDOR_LIST` has `client_only: true`.
-- An RFQ revision reopened by a PO rejection carries `reopen: { by, po, po_rev, reason_code, comment, at }` (`by`: `PC`, `CPO` or `CLIENT`). Reopened by a vendor PO: `reopen: { by: "VENDOR", vendor_po, vendor_id, why, reason_code, comment, at }`.
-- A project PO revision still in progress when a vendor PO is cancelled gets `status: "withdrawn"` and `withdrawn: { by_vendor_po, at }`.
-
-## Stage 8: `projects/<PRJ>/vendor-pos.json`
-```json
-{ "schema": 1, "project_id": "PRJ-2608",
-  "pos": [ { "number": "PO-2608-CCS-ELP+CBL", "rev": 0, "vendor_id": "CMP-0104", "packages": ["ELP", "CBL"],
-    "status": "to_issue | issued | tech | pm | binding | cancelled",
-    "from_po": { "number": "PO-PRJ-2608-01", "rev": 0 }, "created_at": "…", "created_by": "PM",
-    "lines": [ "…the vendor's lines, copied from the released PO revision…" ], "terms": [ "…its vendor terms per package…" ],
-    "fields": { "type": "po", "…": "PO data" }, "totals": { "USD": 97696 }, "cost": 97696, "source": { "ELP": { "name": "…", "cbe_rev": 0 } },
-    "replaces": ["PO-2608-EVG-VLV Rev 00"], "replaced_by": ["…"],
-    "issue": { "date": "2026-12-14", "expected_by": "2026-12-19", "note": "", "doc_id": "PDOC-0007", "ref_check": "matched | not_found", "by": "PROC", "at": "…" },
-    "ack": { "result": "accepted | deviations | rejected", "date": "…", "comment": "", "doc_id": "…", "deviations": ["item", "delivery"], "reason_code": "CAPACITY", "by": "PROC", "at": "…" },
-    "tech": { "result": "accepted | not_accepted", "comment": "", "by": "TECH", "at": "…" },
-    "pm":   { "result": "accepted | not_accepted", "comment": "", "by": "PM", "at": "…" },
-    "cancel": { "why": "rejected | deviations_not_accepted", "reason_code": "…", "comment": "…", "by": "…", "at": "…" } } ] }
-```
-- Made when a project PO revision is released, one per vendor, only for items not already on a live (not cancelled) vendor PO. Number `PO-<project no.>-<vendor code>-<packages>`; the same number again gets the next `rev`. Vendor codes: `code` in `master/companies.json`.
-- Documents: `vendor_po` (the signed PDF sent; its embedded reference is checked) and `vendor_ack` (the vendor's answer). Reasons: `master/reasons.json` → `vendor_reject`.
-- `project.json` steps: `ready_for_issue` (vendor POs in progress) → `handover` (all binding, Stage 9: Project Manager acknowledges) → `shipping` (Stage 10, not built). The acknowledgement is stored as `project.json` → `handover: { by, at, note, vendor_pos: [{ label, number, rev, vendor_id, deviations }] }`. A cancelled vendor PO sends the project back to `rfq`; vendor POs still open keep their own actions at any step.
-
+- Made by `createPackagePos` when the PM approves a package: one PO per vendor, only for lines not on a live PO. PO data is pre-filled from the project's last completed PO.
+- The newest revision is the current one; older ones are read-only history. The screens also get `effective` (binding revision + addenda) per PO.
+- Documents: `po_sent`, `po_vendor_answer`, `po_client`, `client_answer`, `po_for_ack`, `po_ack`, `rfv`, `addendum`. Reasons: `po_reject` (each with `route`, some `client_only`), `vendor_reject`, `client_not_needed`, `rfv_refuse`.
+- An RFQ revision reopened by a PO carries `reopen: { by, po, vendor_id, why, reason_code, comment, at }`.
+- `project.json` steps after RFQ: `rfq` (a package not approved; its POs already run) → `po` → `shipping` (every PO binding).

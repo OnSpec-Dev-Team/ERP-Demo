@@ -1,43 +1,55 @@
-# Stages 5–6: PO / Contract and PO approvals
+# Stages 5–9: Purchase orders (one per package and vendor)
 
-Decisions behind these rules: [next-stage.md](next-stage.md) (Stage 5 decisions 1–10, user, 15 Dec).
+Agreed with the user after the demo presentation (Dec 2026). Code: `server/workflow/pos.js`, PDF `po-pdf.js`, tests `test/pos.test.js`, E2E `e2e/04–06`.
 
 ## Flow
 ```
-PM approves the last package  →  PM: Release PO  →  Procurement completes the PO data  →  Project Control  →  CPO  →  waiting for client approval (Stage 7)
-                                                         ↑                                     │ reject          │ reject
-                                                         └──── PO data reason: Procurement edits Rev n+1 ◄────────┘
-                    package / item reason: ticked packages → Procurement → Technical → PM (Stage 4) → PM releases Rev n+1
+PM approves a package (RFQ)
+  → one DRAFT PO per vendor of the package: PO-<project no.>-<package>-<vendor code>-R00
+  → Procurement: PO data, unit prices, terms (make / model change → Technical first) → sends the PDF
+  → Vendor (answer recorded by Procurement) · Project Control · CPO      ← in parallel, same revision
+       all three approve ............................ → Project Manager: client?
+       vendor comments / PC-CPO reason price, terms, data → new revision (R01…) → Procurement → all three again
+       vendor refuses / reason vendor or technical .. → PO cancelled, package back to RFQ (Proc → Tech → PM)
+  → PM: client not needed (reason) | sent to client → answer
+       approved .................................... → Procurement
+       rejected: PM's request to Procurement by reason → new revision (full round) | back to RFQ
+  → Procurement sends for acknowledgement (mandatory) → vendor acknowledges (signed PO) → BINDING
+       vendor asks an edit ........................... → new revision, full round again
+  → Request for Variation (vendor → PM logs it) → PM refuses | sends to Procurement
+       → Procurement drafts the addendum + vendor's signed file → PM approves (or returns) → -R00-A01
+All POs of every package binding → project ready for shipping (Stage 10, not built).
 ```
 
-- **One PO per project** for now (`PO-PRJ-2604-01`), holding every package and item. It may be split per vendor later.
-- **Generated, not typed:** every line comes from the **approved CBE revision** of its package: vendor, unit price, currency, rate, offered item / alternative, and each vendor's terms (offer, delivery, payment, incoterm, origin, validity). The PO value is in the project currency.
-- **PM's approval is already given** through the package approvals; the internal approvals are Project Control, then the CPO.
-- **Client approval is a separate stage (7)**: see [stage-07-client.md](stage-07-client.md).
+## Decisions
+| # | Point | Decision |
+|---|---|---|
+| 1 | Scope | One PO per package; a package split between vendors → one PO per vendor in it. |
+| 2 | Name | `PO-<project no.>-<package>-<vendor code>-R<rev>`, e.g. `PO-2605-VLV-EVG-R00`. Addendum `…-R00-A01`. |
+| 3 | Who starts it | Draft made automatically when the PM approves the package; Procurement owns it. No "Release PO", no project-level PO. |
+| 4 | What Procurement may change | PO data (type, site, care-of, client contract no., VAT), unit price, delivery, payment, incoterm, origin, validity. Items and quantities come from RFQ. |
+| 5 | Make / model change | Technical accepts it before the revision can be sent. |
+| 6 | Approvals | Vendor + Project Control + CPO in parallel on the same revision. Approved only when all three approve. PM is out of this cycle. |
+| 7 | Any change before the acknowledgement | New revision, sent to all three again; the open one is closed as *superseded* (or *rejected*), kept in history. Nothing carries over. |
+| 8 | Vendor refuses | PO cancelled, package back to RFQ for another vendor. Later (not now): several accepted vendors per package so Procurement can switch directly. |
+| 9 | PC / CPO reasons | *Vendor not acceptable*, *Technical* → package back to RFQ. Others (price, payment, delivery, site, contract no., VAT, type, other) → new revision. |
+| 10 | Client | Optional, PM, per PO, one by one. Rejection = PM's request to Procurement by reason: *client's vendor list*, *technical*, *vendor* → RFQ; others → new revision, full round again. |
+| 11 | Acknowledgement | Mandatory. Signed PO required → binding. An edit asked → new revision, full round again. |
+| 12 | Request for Variation | After the acknowledgement only; one open per PO. PM logs it (vendor's letter required) → refuses (reason + comment) or sends to Procurement → addendum (price, quantity, delivery, payment, incoterm; no item) with the vendor's signed file → PM approves or returns. The binding revision never changes: addenda apply on top. |
+| 13 | Stage 9 handover | Dropped. When every PO of the project is binding the project moves to *Shipping*. |
+| 14 | Other open POs of a package sent back to RFQ | Cancelled too (the package is quoted again); binding POs stay. Re-approved, a PO of the same package and vendor continues with its next revision. |
 
-## Steps and the three axes
+## Rules the server checks
+- Dates: sent / answer dates never in the future, answers never before the date sent; overdue after the expected date (vendor answer, client answer, acknowledgement).
+- Every PDF uploaded as "sent" must carry the reference of that PO revision (`ERP-DEMO-PO-REF:<number>/Rnn`); another PO or revision is refused.
+- Files required: vendor's answer (unless refused), client's answer (unless rejected), signed PO at acknowledgement, vendor's request (RFV), signed addendum.
+- Comments required: vendor comments / refusal, every rejection, Technical *not acceptable*, RFV refusal, addendum return.
 
-| Step (who) | Needs from previous step | Constraints | Next |
-|---|---|---|---|
-| **Release PO** (PM) | Every package `approved` (Stage 4). | PM only; project active. Button shows only at `ready_for_po`. | PO Rev n made from the approved revisions; with Procurement. |
-| **Complete the PO** (Procurement) | The generated PO. | PO type, delivery site, care-of, VAT **from lists**; client contract / order no. (the client's own reference, ≤ 60 chars). Partial saves allowed. All five needed to send. Data is carried into the next revision. | Project Control. |
-| **Project Control approval** (PC) | A complete PO. | Approve: optional note. Reject: **reason from the list + comment**. | Approve → CPO. Reject → see routes. |
-| **CPO approval** (CPO) | Approved by Project Control. | Same as Project Control. The CPO's only action in the demo. | Approve → **PO approved: waiting for client approval**. Reject → see routes. |
-
-## Rejection routes (decided by the reason)
-
-| Reason | Route |
+## Who acts
+| Status of the current revision | Waiting on |
 |---|---|
-| Price too high / over budget · Vendor not acceptable · Payment terms · Delivery time · Technical concern | **Back to RFQ.** The approver ticks the package(s) concerned. Only those open a new CBE revision with Procurement (banner: *Sent back from the PO … by …*), then Technical (TBE) and PM again. The other packages stay approved. When all are approved, PM releases **PO Rev n+1**. |
-| Delivery site / care-of · Client contract no. · VAT · PO type · Other (PO data) | **Procurement edits the PO.** Rev n+1 is made at once (same lines, data carried over); Procurement fixes it and sends it to **Project Control again**. |
-
-## Traceability
-Nothing is overwritten. Each PO revision keeps its lines, vendor terms, PO data, totals, the CBE revision of every package it came from (`source`), and the Project Control and CPO decisions (result, reason, route, packages, comment, who, when). An RFQ revision opened by a PO rejection keeps the rejection in `reopen`. Every step is in the project history.
-
-## Who sees what
-- **CPO** (new role, one person): all projects read-only, no tenders, no Ready for Award. "Your work": POs waiting for the CPO.
-- Project Control: unchanged (everything, read-only) plus PO approval.
-- "Your work": Procurement (complete the PO), Project Control and CPO (approve), PM (release the PO).
-
-## Files
-`projects/<PRJ>/po.json` (see data-model.md). Code: `server/workflow/po.js`; tests: `test/po.test.js`.
+| draft | Procurement (Technical while a make / model change waits) |
+| review | each of: Procurement (vendor answer), Project Control, CPO, until each answered |
+| approved, client | Project Manager |
+| to_ack, ack | Procurement |
+| binding | Project Manager (RFV logged, addendum to approve) · Procurement (addendum to draft) |
