@@ -70,4 +70,4 @@ jobs:
     steps:
       - name: Trigger Coolify (after all tests passed)
         run: |
-          curl --fail --silent --show-error --max-time 60 -H "Authorization: Bearer ${{ secrets.COOLIFY_TOKEN }}" "${{ secrets.COOLIFY_WEBHOOK }}"
+          curl --fail --silent --show-error --max-time 60 -X POST -H "Authorization: Bearer ${{ secrets.COOLIFY_TOKEN }}" "${{ secrets.COOLIFY_WEBHOOK }}"
