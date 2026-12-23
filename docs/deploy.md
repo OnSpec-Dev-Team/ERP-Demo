@@ -1,6 +1,6 @@
 # Deploy on Coolify (online trial)
 
-Every push to `main`: GitHub's repository webhook tells Coolify, which builds the `Dockerfile` from the latest `main` and replaces the container. In parallel, `.github/workflows/deploy.yml` runs the unit and end-to-end tests and shows ✓ / ✗ on the commit (it does not block the deploy). No token or password is stored in GitHub.
+Every push to `main`: `.github/workflows/deploy.yml` runs the unit and end-to-end tests; only when all pass it calls Coolify's deploy webhook (the URL is in the file, no token or secret). Coolify then builds the `Dockerfile` from the latest `main` and replaces the container. Keep Coolify's own *Auto deploy* off, so an untested push is never deployed.
 
 ## Speed: nothing is downloaded again when it did not change
 - **Image build (Coolify):** `package.json` + `package-lock.json` are copied and `npm ci` runs before the code is copied, so Docker reuses that layer from its cache while they are unchanged. Keep *Disable build cache* **off** in Coolify.

@@ -1,6 +1,6 @@
-# Tests every push to main (unit + end-to-end). Deploying is done by Coolify itself:
-# GitHub's repository webhook tells Coolify about each push (no token here). See docs/deploy.md.
-name: Tests
+# Every push to main: unit + end-to-end tests; when all pass, call Coolify's deploy webhook
+# (no token, no secret). Coolify then builds the latest main.
+name: Test and deploy
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: tests-main
+  group: deploy-main
   cancel-in-progress: true
 
 jobs:
@@ -64,3 +64,14 @@ jobs:
           path: playwright-report
           retention-days: 7
 
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      COOLIFY_WEBHOOK: https://staging.onspec.net/api/v1/deploy?uuid=8xtdtjxydvb0cp3q04gvuanh&force=false
+    steps:
+      - name: Call Coolify (only after every test passed)
+        run: |
+          code=$(curl --silent --show-error --max-time 60 -o reply.txt -w '%{http_code}' "$COOLIFY_WEBHOOK")
+          echo "Coolify answered HTTP $code:"; cat reply.txt; echo
+          test "$code" -lt 300
