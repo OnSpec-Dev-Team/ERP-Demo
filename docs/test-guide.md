@@ -154,3 +154,4 @@ Rules: [stage-05-po.md](stage-05-po.md). Every project has a **POs** tab: the li
 | `PRJ-2609` Filtration Plant | EuroValve refused (cancelled), Valves re-quoted to Steel Line Piping: new draft; Cables binding. |
 | `PRJ-2610` Clear Water Tank | All binding (ready for shipping); a Request for Variation waiting for the PM. |
 | `PRJ-2611` Sludge Pumps | All binding; Pumps with addendum `-A01` (incoterm EXW); Cables addendum waiting for the PM. |
+| `PRJ-2612` Lift Station LS-2 | **Start the PO flow from zero**: Pumps and Valves acknowledged, both CBE results for Procurement. Enter them from `test-data/offers` OFFER-01 (Pumps) and OFFER-02 (Valves) → Technical → PM approves each → its draft PO goes straight to Procurement. |

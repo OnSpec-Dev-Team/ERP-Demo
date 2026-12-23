@@ -658,6 +658,25 @@ async function seed(dataDir, opts = {}) {
     at(0, 13); await prj.submitAddendum(PROC, p.id, { number: CBL, rfv: 1 }, doc('Addendum 01 signed by CCS'));
   }
 
+  // 21. Test from the start of the PO flow: two packages acknowledged by Procurement, both CBE results to enter
+  //     (Pumps and Valves, same items as test-data/offers OFFER-01 and OFFER-02).
+  {
+    const t = await quickAward(20, {
+      tender: { name: 'Lift Station LS-2 (fake)', client_id: 'CMP-0002', client_ref: 'RSP-LS-02', submission_deadline: day(-12), currency: 'USD' },
+      docs: ['Invitation RSP-LS-02'],
+      info: { consultant_id: 'CMP-0013', scope: { description: 'Supply of lift pumps and their isolation valves.', disciplines: ['mechanical', 'piping'] }, dates: { expected_start: day(30), duration_months: 5 } },
+      lines: [L('1', 'Horizontal split-case pump 300 l/s', 'mechanical', 'nos', 3, 54000), L('2', 'Gate valve DN400', 'piping', 'nos', 6, 3900)],
+      markups: { overhead_pct: 7, contingency_pct: 4, margin_pct: 11 },
+      awardDaysAgo: 2,
+    });
+    at(1, 9);
+    const p = await prj.open(PM, t.id);
+    const it = prj.load(p.id).items;
+    await prj.savePackages(PM, p.id, { assign: { [it[0].line_id]: 'PMP', [it[1].line_id]: 'VLV' } });
+    await prj.releasePackages(PM, p.id);
+    at(0, 9); await prj.acknowledge(PROC, p.id);
+  }
+
   // Notifications: what happened before today counts as already read, so each department
   // starts with only the newest ones unread.
   {
