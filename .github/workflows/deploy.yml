@@ -15,6 +15,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Microsoft's Playwright image: the test browser and its Linux libraries are already inside,
+    # so nothing is installed for them. Its version must match @playwright/test in package-lock.json.
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble
     steps:
       - uses: actions/checkout@v4
 
@@ -36,22 +40,10 @@ jobs:
       - name: Unit tests
         run: npm test
 
-      # The test browser is cached per Playwright version: downloaded only when Playwright is upgraded.
-      - name: Playwright version
-        id: pw
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - name: Cache the test browser
-        id: browser
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: pw-${{ runner.os }}-${{ steps.pw.outputs.version }}
-      - name: Install the test browser (only when Playwright changed)
-        if: steps.browser.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
-      - name: Browser system libraries (cached browser)
-        if: steps.browser.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
+      - name: Check the image matches Playwright in package-lock.json
+        run: |
+          v=$(node -p "require('@playwright/test/package.json').version")
+          test "$v" = "1.63.0" || { echo "::error::@playwright/test is $v: change the image tag in deploy.yml to v$v-noble"; exit 1; }
 
       - name: End-to-end tests
         run: npx playwright test --trace off

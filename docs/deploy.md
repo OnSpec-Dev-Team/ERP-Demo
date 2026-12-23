@@ -4,7 +4,7 @@ Every push to `main`: `.github/workflows/deploy.yml` runs the unit and end-to-en
 
 ## Speed: nothing is downloaded again when it did not change
 - **Image build (Coolify):** `package.json` + `package-lock.json` are copied and `npm ci` runs before the code is copied, so Docker reuses that layer from its cache while they are unchanged. Keep *Disable build cache* **off** in Coolify.
-- **Tests (GitHub Actions):** `node_modules` is cached by the hash of `package-lock.json` (`npm ci` is skipped on a cache hit); the test browser is cached by the Playwright version.
+- **Tests (GitHub Actions):** `node_modules` is cached by the hash of `package-lock.json` (`npm ci` is skipped on a cache hit); the tests run inside Microsoft's Playwright image (browser and its Linux libraries already inside); its tag in `deploy.yml` must match `@playwright/test` in `package-lock.json` (the workflow checks it).
 
 ## Data
 - The database is the folder `/app/data` (JSON files + uploaded files). It must be a **persistent volume**: deploys then keep everything the engineers entered.
