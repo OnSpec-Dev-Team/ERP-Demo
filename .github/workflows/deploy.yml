@@ -1,5 +1,5 @@
 # Every push to main: unit + end-to-end tests; when all pass, call Coolify's deploy webhook
-# (GitHub secret COOLIFY_WEBHOOK, no token). Coolify then builds the latest main.
+# (GitHub secrets COOLIFY_WEBHOOK + COOLIFY_TOKEN). Coolify then builds the latest main.
 name: Test and deploy
 
 on:
@@ -69,4 +69,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Trigger Coolify (after all tests passed)
-        run: curl --fail --silent --show-error --max-time 60 "${{ secrets.COOLIFY_WEBHOOK }}"
+        run: |
+          curl --fail --silent --show-error --max-time 60 -H "Authorization: Bearer ${{ secrets.COOLIFY_TOKEN }}" "${{ secrets.COOLIFY_WEBHOOK }}"
