@@ -299,7 +299,7 @@
         if (o && o.draft) add(p, { todo: 'Complete and send ' + o.draft + ' draft PO(s) to the vendor, Project Control and the CPO', cta: 'Draft PO', tab: 'pos', tag: 'Draft', cat: 'po', rank: 2 });
         if (o && o.review_overdue) add(p, { todo: 'Vendor answer overdue on ' + o.review_overdue + ' PO(s): record it or chase the vendor', cta: 'Record answer', tab: 'pos', tag: 'Overdue', tone: 'rust', cat: 'vpo', rank: 0 });
         if (o && o.vendor - o.review_overdue > 0) add(p, { todo: 'Record the vendor\'s answer on ' + (o.vendor - o.review_overdue) + ' PO(s) sent', cta: 'Record answer', tab: 'pos', tag: 'Sent', cat: 'vpo', rank: 3 });
-        if (o && o.to_ack) add(p, { todo: 'Send ' + o.to_ack + ' approved PO(s) for the vendor\'s acknowledgement', cta: 'Send', tab: 'pos', tag: 'Approved', tone: 'ochre', cat: 'vpo', rank: 2 });
+        if (o && o.to_ack) add(p, { todo: 'Sign and send ' + o.to_ack + ' approved PO(s) for the vendor\'s acknowledgement (one by one)', cta: 'Sign & send', tab: 'pos', tag: 'Approved', tone: 'ochre', cat: 'vpo', rank: 2 });
         if (o && o.ack) add(p, o.ack_overdue ? { todo: 'Acknowledgement overdue on ' + o.ack_overdue + ' PO(s): record it or chase the vendor', cta: 'Record', tab: 'pos', tag: 'Overdue', tone: 'rust', cat: 'vpo', rank: 0 } : { todo: 'Record the vendor\'s acknowledgement on ' + o.ack + ' PO(s)', cta: 'Record', tab: 'pos', tag: 'For ack.', cat: 'vpo', rank: 3 });
         if (o && o.rfv_proc) add(p, { todo: 'Draft the addendum for ' + o.rfv_proc + ' Request(s) for Variation', cta: 'Addendum', tab: 'pos', tag: 'Variation', tone: 'ochre', cat: 'rfv', rank: 2 });
       }
@@ -1073,7 +1073,7 @@
         po_client_not_needed: e.po + ': client approval not needed: ' + reasonLabel('client_not_needed', e.reason_code) + (e.note ? ': ' + e.note.replace(/\.$/, '') : '') + '. To Procurement for the vendor\'s acknowledgement.',
         po_sent_to_client: e.po + ' sent to the client on ' + e.sent_date + ' (' + e.doc_id + '), answer expected by ' + e.expected_by + '.',
         po_client_answer: 'Client answer on ' + e.po + ' (' + e.date + (e.doc_id ? ', ' + e.doc_id : ', no file') + '): ' + CLIENT_RESULT[e.result] + (e.reason_code ? ': ' + reasonLabel('po_reject', e.reason_code) : '') + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + '.',
-        po_to_ack: e.po + ' approved: Procurement sends it for the vendor\'s acknowledgement.',
+        po_to_ack: e.po + ' approved: Procurement gets it signed by us and sends it for the vendor\'s acknowledgement.',
         po_sent_for_ack: e.po + ' sent to ' + nm(company(e.vendor_id)) + ' for acknowledgement on ' + e.sent_date + ' (' + e.doc_id + '), expected by ' + e.expected_by + '.',
         po_binding: e.po + ' acknowledged by ' + nm(company(e.vendor_id)) + ' on ' + e.date + ' (' + e.doc_id + '): binding.',
         pos_all_binding: 'Every PO is binding: ready for shipping (Stage 10).',
@@ -1193,6 +1193,7 @@
     if (v.client) { const k = v.client; const a = k.answer;
       rows.push(['Client', !k.needed ? 'Not needed: ' + esc(reasonLabel('client_not_needed', k.reason_code)) + (k.note ? '<div class="muted">' + esc(k.note) + '</div>' : '')
         : 'Sent ' + esc(k.sent_date) + ' · ' + docA(k.doc_id) + '<div class="muted">answer expected by ' + esc(k.expected_by) + (!a && k.expected_by < today() ? ' <span class="badge a-overdue">Overdue</span>' : '') + '</div>' + (a ? '<div><b style="color:' + (a.result === 'rejected' ? 'var(--warn)' : 'var(--ok)') + '">' + esc(CLIENT_RESULT[a.result]) + '</b> ' + esc(a.date) + ' · ' + docA(a.doc_id) + (a.reason_code ? ' · <b>' + esc(reasonLabel('po_reject', a.reason_code)) + '</b>' : '') + (a.comment ? '<div class="muted">“' + esc(a.comment) + '”</div>' : '') + '</div>' : '')]); }
+    if (v.ack_sent && v.ack_sent.signed_by) rows.push(['Signed by us', esc(v.ack_sent.signed_by_label || v.ack_sent.signed_by) + ' · ' + esc(v.ack_sent.signed_date)]);
     if (v.ack_sent) rows.push(['Sent for acknowledgement', esc(v.ack_sent.date) + ' · ' + docA(v.ack_sent.doc_id) + '<div class="muted">expected by ' + esc(v.ack_sent.expected_by) + (v.status === 'ack' && v.ack_sent.expected_by < today() ? ' <span class="badge a-overdue">Overdue</span>' : '') + '</div>']);
     if (v.ack) rows.push(['Vendor acknowledgement', '<b style="color:' + (v.ack.result === 'acknowledged' ? 'var(--ok)' : 'var(--warn)') + '">' + (v.ack.result === 'acknowledged' ? 'Acknowledged: binding' : 'Edit asked: new revision') + '</b> ' + esc(v.ack.date) + ' · ' + docA(v.ack.doc_id) + (v.ack.comment ? '<div class="muted">“' + esc(v.ack.comment) + '”</div>' : '')]);
     if (v.closed_at) rows.push(['Closed', esc(v.status_label) + ' · ' + esc(fmtTime(v.closed_at))]);
@@ -1229,7 +1230,7 @@
     if (v.status === 'review' && ((d === 'PC' && !v.pc) || (d === 'CPO' && !v.cpo)) && A('po_review')) { btns.push('<button class="btn primary block" id="po-ok">Approve</button>', '<button class="btn block" id="po-no">Reject</button>'); msg = 'Review the PDF. Reject with a reason: vendor / technical sends the package back to RFQ; anything else makes a new revision for Procurement.'; }
     if (v.status === 'approved' && A('po_send_to_client')) { btns.push('<button class="btn primary block" id="cl-send">Send to the client →</button>', '<button class="btn block" id="cl-skip">Client approval not needed</button>'); msg = 'Approved by the vendor, Project Control and the CPO. Decide on client approval for this PO.'; }
     if (v.status === 'client' && A('po_client_answer')) { btns.push('<button class="btn primary block" id="cl-answer">Record the client\'s answer</button>'); msg = 'Approved: to Procurement for the vendor\'s acknowledgement. Rejected: your request to Procurement, routed by the reason.'; }
-    if (v.status === 'to_ack' && A('po_send_for_ack')) { btns.push('<button class="btn primary block" id="ack-send">Send for acknowledgement →</button>'); msg = 'Send the approved PO, signed and stamped, for the vendor\'s acknowledgement (mandatory).'; }
+    if (v.status === 'to_ack' && A('po_send_for_ack')) { btns.push('<button class="btn primary block" id="ack-send">Sign and send for acknowledgement →</button>'); msg = 'Approved by the vendor, Project Control and the CPO. Get it signed by us, then send it for the vendor\'s acknowledgement (mandatory, this PO only).'; }
     if (v.status === 'ack' && A('po_ack')) { btns.push('<button class="btn primary block" id="ack-rec">Record the acknowledgement</button>'); msg = 'Acknowledged with the signed PO: binding. An edit asked: new revision, full round again.'; }
     if (v.status === 'binding' && !rv && A('log_rfv')) { btns.push('<button class="btn block" id="rfv-log">Log a Request for Variation</button>'); msg = 'Binding. A change asked by the vendor is a Request for Variation: price, quantity, delivery, payment or incoterm (not the item).'; }
     if (rv && rv.status === 'logged' && A('rfv_decision')) { btns.push('<button class="btn primary block" id="rfv-go">Send to Procurement for an addendum →</button>', '<button class="btn block" id="rfv-no">Refuse the request</button>'); msg = 'RFV-' + pad2(rv.no) + ': ' + rv.comment; }
@@ -1289,8 +1290,9 @@
         { name: 'reason_code', label: 'Reason (rejected only)', type: 'select', options: M().reasons.po_reject.map((r) => [r.code, routeTxt(r)]) }, { name: 'comment', label: 'Comment (required unless approved)', type: 'textarea' }],
       onSubmit: async (x) => { const { file, ...data } = x; await post('po_client_answer', data, file); reload(); return 'Client answer recorded.'; } }));
     // Acknowledgement (Procurement)
-    on('ack-send', () => openForm({ title: 'Send ' + lab(v) + ' for acknowledgement', submitLabel: 'Record as sent', intro: pdfStep('to ' + esc(nm(company(s.vendor_id))) + ' for signature'),
-      fields: [{ name: 'file', label: 'Signed PO PDF sent', type: 'file', required: true, accept: 'application/pdf,.pdf' }, { name: 'sent_date', label: 'Sent on', type: 'date', required: true, value: today() }, { name: 'expected_by', label: 'Acknowledgement expected by', type: 'date', required: true }, { name: 'note', label: 'Note', type: 'textarea' }],
+    on('ack-send', () => openForm({ title: 'Sign and send ' + lab(v) + ' for acknowledgement', submitLabel: 'Record as signed and sent', intro: 'The vendor already accepted this revision' + (v.vendor && v.vendor.doc_id ? ' (' + docA(v.vendor.doc_id) + ')' : '') + '. Now it is signed by us and sent to the vendor to sign and stamp (acknowledgement).<br>' + pdfStep('to ' + esc(nm(company(s.vendor_id))) + ' for the acknowledgement'),
+      fields: [{ name: 'signed_by', label: 'Signed for us by', type: 'select', required: true, options: M().terms.po_signatories.map((x) => [x.code, x.label]) }, { name: 'signed_date', label: 'Signed on', type: 'date', required: true, value: today() },
+        { name: 'file', label: 'PO PDF signed by us, as sent', type: 'file', required: true, accept: 'application/pdf,.pdf' }, { name: 'sent_date', label: 'Sent on', type: 'date', required: true, value: today() }, { name: 'expected_by', label: 'Acknowledgement expected by', type: 'date', required: true }, { name: 'note', label: 'Note', type: 'textarea' }],
       onSubmit: async (x) => { const { file, ...data } = x; await post('po_send_for_ack', data, file); reload(); return 'Sent for acknowledgement.'; } }));
     on('ack-rec', () => openForm({ title: 'Vendor acknowledgement of ' + lab(v), submitLabel: 'Record', intro: '• <b>Acknowledged</b>: attach the PO signed and stamped by the vendor; the PO is binding.<br>• <b>Edit asked</b>: a new revision, full round again (vendor, Project Control, CPO, client, acknowledgement).',
       fields: [{ name: 'result', label: 'Vendor', type: 'select', required: true, options: [['acknowledged', 'Acknowledged (signed PO returned)'], ['edit', 'Asks for an edit: new revision']] }, { name: 'date', label: 'Date', type: 'date', required: true, value: today() }, { name: 'file', label: 'Signed PO · required when acknowledged', type: 'file' }, { name: 'comment', label: 'Comment (required for an edit)', type: 'textarea' }],
@@ -1574,7 +1576,7 @@
       ['c1', 'PM', 'Client approval for this PO?', [['ok', 'Not needed', 'v1'], ['ok', 'Send to client', 'c2']]],
       ['c2', 'PM', 'Record the client answer (file if approved)', [['ok', 'Approved', 'v1'], ['back', 'Price / terms / data: new rev', 'p1'], ['back', 'Vendor list / technical: RFQ', 'r1']]]]],
     ['08', 'Vendor acknowledgement', [
-      ['v1', 'PROC', 'Send the approved PO for acknowledgement', [['ok', 'Vendor answer', 'v2']]],
+      ['v1', 'PROC', 'Sign the approved PO (us) and send it for acknowledgement', [['ok', 'Vendor answer', 'v2']]],
       ['v2', 'PROC', 'Record the acknowledgement (signed PO)', [['ok', 'Binding', 'b1'], ['back', 'Edit asked: new rev, full round', 'p1']]]]],
     ['09', 'Variations', [
       ['b1', 'PM', 'Log the vendor\'s Request for Variation', [['ok', 'Send to Procurement', 'b2'], ['end', 'Refused (reason)']]],
@@ -1652,8 +1654,8 @@
     },
     issue: {
       needs: 'The PO approved (and by the client when needed).',
-      steps: [['PROC', 'Sends the approved PO, signed and stamped (its PDF, reference checked), with the date expected'], ['PROC', 'Records the vendor\'s acknowledgement with the signed PO: binding']],
-      rules: ['Mandatory: a PO is binding only once acknowledged', 'Overdue after the expected date'],
+      steps: [['PROC', 'Per PO: records who signed it for us and when, then sends that signed PDF (reference checked) with the date expected'], ['PROC', 'Records the vendor\'s acknowledgement with the signed PO: binding']],
+      rules: ['Mandatory: a PO is binding only once acknowledged', 'Signed by us (CPO, Project Director or Managing Director) after the approval and not after the day it is sent', 'Overdue after the expected date'],
       back: [['Vendor asks for an edit', 'New revision, full round again: vendor, Project Control, CPO, client, acknowledgement']],
       next: 'Binding. Changes now only as a Request for Variation.',
     },
@@ -1693,11 +1695,24 @@
         ['RFQ package', 'Procurement: CBE result → Technical review → PM approval → Approved', 'Each sending is a revision'],
         ['PO revision', 'Draft → Vendor · PC · CPO → Approved → With the client → For acknowledgement → Binding (+ addenda)', 'Any change before binding closes the revision (superseded); the next starts from it']]
         .map((r) => '<tr><td><b>' + r[0] + '</b></td><td>' + r[1] + '</td><td class="small">' + r[2] + '</td></tr>').join('') + '</tbody></table></div>');
+    // Every rejection reason and the point in the flow it sends the PO to (built from the reason lists, so it stays in step).
+    const RS = M().reasons;
+    const goTo = (r) => r.route === 'rfq' ? '<b>RFQ</b>: PO cancelled, package back to Procurement (CBE → Technical → PM)' : '<b>New revision</b>: Procurement edits the draft, then vendor · PC · CPO again';
+    const rmap = [['Vendor answer (Procurement records)', 'Comments: changes asked (' + DEVS.map((d) => d[1]).join(', ') + ')', '<b>New revision</b>: Procurement edits the draft, then vendor · PC · CPO again'],
+      ...RS.vendor_reject.map((r) => ['Vendor answer: refused', r.label, '<b>RFQ</b>: PO cancelled, package back to Procurement']),
+      ['Technical (make / model change)', 'Not acceptable', '<b>Same draft</b>: Procurement changes the item back or picks another model'],
+      ...RS.po_reject.filter((r) => !r.client_only).map((r) => ['Project Control / CPO rejects', r.label, goTo(r)]),
+      ...RS.po_reject.map((r) => ['Client rejects (PM records)', r.label, goTo(r) + (r.route === 'po' ? ', client again' : '')]),
+      ['Acknowledgement', 'Vendor asks for an edit', '<b>New revision</b>: full round again (vendor · PC · CPO, client, acknowledgement)'],
+      ...RS.rfv_refuse.map((r) => ['Request for Variation (PM refuses)', r.label, '<b>Closed</b>: the binding PO stays as it is']),
+      ['Addendum (PM returns)', 'Comment', '<b>Procurement</b>: corrects the addendum and submits it again']];
+    const reasons = card('Rejection reasons → where the PO goes', 'Purchase orders', '<div class="tbl-wrap"><table><thead><tr><th>Point in the flow</th><th>Reason</th><th>Goes to</th></tr></thead><tbody>' +
+      rmap.map((r, i) => '<tr><td>' + (i && rmap[i - 1][0] === r[0] ? '' : '<b>' + esc(r[0]) + '</b>') + '</td><td>' + esc(r[1]) + '</td><td class="small">' + r[2] + '</td></tr>').join('') + '</tbody></table></div>');
     const notify = card('Notifications', 'Bell and dashboard', '<div class="card-b"><ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px">' +
       ['A handoff notifies the department that must act next (e.g. hand-over → Procurement, CBE sent → Technical, PO sent → Project Control).', 'A rejection or return notifies the department it goes back to.', 'Awards reach the Project Manager and Project Control.', 'Deadlines are added every day: tender deadline near or passed; vendor answer, client answer or acknowledgement overdue.', 'Each department marks its own as read and picks what it wants in the app or by email (email simulated).']
         .map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>');
     const depts = '<div class="depts">' + M().departments.map((x) => '<div class="' + (x.code === me().department ? 'me' : '') + '"><span class="ini" style="display:inline-flex;width:36px;height:36px;align-items:center;justify-content:center;background:var(--ink);color:#fff;font-weight:700;font-size:13px">' + esc(ini(x.code)) + '</span><b>' + esc(x.label) + '</b><span class="small muted">' + esc(DEPT_DOES[x.code] || '') + '</span></div>').join('') + '</div>';
-    view.innerHTML = page(h, flowMap() + tiles + detail + '<div class="grid g2">' + statuses + notify + '</div><h2 style="margin-top:8px">Departments</h2>' + depts);
+    view.innerHTML = page(h, flowMap() + tiles + detail + reasons + '<div class="grid g2">' + statuses + notify + '</div><h2 style="margin-top:8px">Departments</h2>' + depts);
     wireFlowMap(view);
     view.querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => {
       S.stage = b.dataset.st;

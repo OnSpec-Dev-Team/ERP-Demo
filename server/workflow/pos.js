@@ -27,7 +27,7 @@ const { COUNTRIES, cleanDelivery, cleanPayment } = require('./terms');
 
 const PO_STATUS = {
   draft: 'Draft: Procurement', review: 'With the vendor, Project Control and the CPO', approved: 'Approved: client decision (PM)',
-  client: 'With the client', to_ack: 'Approved: send for the vendor\'s acknowledgement', ack: 'Waiting for the vendor\'s acknowledgement',
+  client: 'With the client', to_ack: 'Approved: sign and send for the vendor\'s acknowledgement', ack: 'Waiting for the vendor\'s acknowledgement',
   binding: 'Binding', superseded: 'Superseded by the next revision', rejected: 'Rejected: next revision', cancelled: 'Cancelled: package back to RFQ',
 };
 const FIELDS = ['type', 'site', 'care_of', 'client_contract_no', 'vat'];
@@ -510,15 +510,23 @@ const methods = {
       const due = this.checkDate(input.expected_by, 'Acknowledgement expected by');
       if (date > this.today()) throw new RuleError('The sent date cannot be in the future.');
       if (due < date) throw new RuleError('"Acknowledgement expected by" cannot be before the sent date.');
+      // Signed by us before it goes to the vendor: who signed and when (on or after the approval, not after sending).
+      const { LISTS } = require('./terms');
+      const signer = LISTS.po_signatories.find((x) => x.code === input.signed_by);
+      if (!signer) throw new RuleError('Choose who signed the PO for us (internal signature).');
+      const signedOn = this.checkDate(input.signed_date, 'Signed on');
+      if (signedOn > date) throw new RuleError('The PO must be signed by us on or before the day it is sent (' + date + ').');
+      const approvedOn = String((r.cpo && r.cpo.at) || '').slice(0, 10);
+      if (approvedOn && signedOn < approvedOn) throw new RuleError('The PO cannot be signed before it was approved (' + approvedOn + ').');
       const label = this.poLabel(s);
-      if (!file) throw new RuleError('Upload the signed / stamped PO sent for acknowledgement (PDF of ' + label + ').');
+      if (!file) throw new RuleError('Upload the PO signed by us and sent for acknowledgement (PDF of ' + label + ').');
       if (!isPdf(file)) throw new RuleError('The PO sent must be a PDF file.');
       const ref = readRef(file.buffer);
       if (ref && (ref.number !== s.number || ref.rev !== r.rev)) throw new RuleError('This file is ' + ref.number + '-R' + pad2(ref.rev) + ', not ' + label + '. Download the PDF of ' + label + ' and upload that one.');
       const doc = this.addProjectDoc(id, user, 'po_for_ack', file, { po: label, ref_check: ref ? 'matched' : 'not_found' });
-      r.ack_sent = { date, expected_by: due, note: String(input.note || '').trim(), doc_id: doc.id, by: user.id, at: this.stamp() };
+      r.ack_sent = { date, expected_by: due, signed_by: signer.code, signed_by_label: signer.label, signed_date: signedOn, note: String(input.note || '').trim(), doc_id: doc.id, by: user.id, at: this.stamp() };
       r.status = 'ack';
-      this.finish(user, p, f, 'po_sent_for_ack', { po: label, vendor_id: s.vendor_id, sent_date: date, expected_by: due, doc_id: doc.id });
+      this.finish(user, p, f, 'po_sent_for_ack', { po: label, vendor_id: s.vendor_id, signed_by: signer.label, sent_date: date, expected_by: due, doc_id: doc.id });
       return r;
     });
   },

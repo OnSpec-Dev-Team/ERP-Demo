@@ -14,7 +14,8 @@ PM approves a package (RFQ)
   → PM: client not needed (reason) | sent to client → answer
        approved .................................... → Procurement
        rejected: PM's request to Procurement by reason → new revision (full round) | back to RFQ
-  → Procurement sends for acknowledgement (mandatory) → vendor acknowledges (signed PO) → BINDING
+  → Procurement, per PO: signed by us (CPO / Project Director / Managing Director, date) → sent for acknowledgement (mandatory)
+  → vendor signs and stamps it (acknowledgement) → BINDING
        vendor asks an edit ........................... → new revision, full round again
   → Request for Variation (vendor → PM logs it) → PM refuses | sends to Procurement
        → Procurement drafts the addendum + vendor's signed file → PM approves (or returns) → -R00-A01
@@ -34,7 +35,7 @@ All POs of every package binding → project ready for shipping (Stage 10, not b
 | 8 | Vendor refuses | PO cancelled, package back to RFQ for another vendor. Later (not now): several accepted vendors per package so Procurement can switch directly. |
 | 9 | PC / CPO reasons | *Vendor not acceptable*, *Technical* → package back to RFQ. Others (price, payment, delivery, site, contract no., VAT, type, other) → new revision. |
 | 10 | Client | Optional, PM, per PO, one by one. Rejection = PM's request to Procurement by reason: *client's vendor list*, *technical*, *vendor* → RFQ; others → new revision, full round again. |
-| 11 | Acknowledgement | Mandatory. Signed PO required → binding. An edit asked → new revision, full round again. |
+| 11 | Acknowledgement | Mandatory, a Procurement task per PO. Before sending, the PO is signed by us: signatory (CPO, Project Director, Managing Director) and date, on or after the approval and not after the day it is sent. The vendor's signed and stamped PO is required → binding. An edit asked → new revision, full round again. |
 | 12 | Request for Variation | After the acknowledgement only; one open per PO. PM logs it (vendor's letter required) → refuses (reason + comment) or sends to Procurement → addendum (price, quantity, delivery, payment, incoterm; no item) with the vendor's signed file → PM approves or returns. The binding revision never changes: addenda apply on top. |
 | 13 | Stage 9 handover | Dropped. When every PO of the project is binding the project moves to *Shipping*. |
 | 14 | Other open POs of a package sent back to RFQ | Cancelled too (the package is quoted again); binding POs stay. Re-approved, a PO of the same package and vendor continues with its next revision. |
@@ -53,3 +54,19 @@ All POs of every package binding → project ready for shipping (Stage 10, not b
 | approved, client | Project Manager |
 | to_ack, ack | Procurement |
 | binding | Project Manager (RFV logged, addendum to approve) · Procurement (addendum to draft) |
+
+## Rejection reasons → where the PO goes
+Also on the Workflow page (built from `master/reasons.json`, so it stays in step).
+
+| Point in the flow | Reason | Goes to |
+|---|---|---|
+| Vendor answer | Comments (price, quantity, delivery, payment, incoterm, item / model, PO data, other) | New revision → Procurement → vendor · PC · CPO again |
+| Vendor answer | Refused (any `vendor_reject` reason) | PO cancelled, package back to RFQ |
+| Technical (make / model change) | Not acceptable | Same draft: Procurement changes it |
+| PC / CPO | Vendor not acceptable, Technical concern | PO cancelled, package back to RFQ |
+| PC / CPO | Price, payment, delivery, site / care-of, client contract no., VAT, PO type, other | New revision → vendor · PC · CPO again |
+| Client (PM records) | Not on the client's vendor list, vendor, technical | PO cancelled, package back to RFQ |
+| Client (PM records) | Price, payment, delivery, site / care-of, client contract no., VAT, PO type, other | New revision → full round, client again |
+| Acknowledgement | Vendor asks for an edit | New revision → full round again |
+| Request for Variation | PM refuses (any `rfv_refuse` reason) | Request closed; the binding PO is unchanged |
+| Addendum | PM returns (comment) | Procurement corrects and submits again |

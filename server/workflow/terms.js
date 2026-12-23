@@ -125,6 +125,9 @@ function cleanOffered(o, boqDescription, itemNo) {
   return { as, make_model, description, changes };
 }
 
-const LISTS = { offer_changes: OFFER_CHANGES, delivery_units: DELIVERY_UNITS, delivery_from: DELIVERY_FROM, pay_triggers: PAY_TRIGGERS, pay_days: PAY_DAYS, pay_methods: PAY_METHODS, guarantees: GUARANTEES, pay_presets: PAY_PRESETS, countries: COUNTRIES };
+// Who signs a PO for us before it goes to the vendor for acknowledgement (titles only, fake company).
+const PO_SIGNATORIES = [{ code: 'CPO', label: 'CPO' }, { code: 'PD', label: 'Project Director' }, { code: 'MD', label: 'Managing Director' }];
+
+const LISTS = { po_signatories: PO_SIGNATORIES, offer_changes: OFFER_CHANGES, delivery_units: DELIVERY_UNITS, delivery_from: DELIVERY_FROM, pay_triggers: PAY_TRIGGERS, pay_days: PAY_DAYS, pay_methods: PAY_METHODS, guarantees: GUARANTEES, pay_presets: PAY_PRESETS, countries: COUNTRIES };
 
 module.exports = { LISTS, COUNTRIES, cleanOffered, cleanDelivery, cleanPayment, deliveryText, paymentText };

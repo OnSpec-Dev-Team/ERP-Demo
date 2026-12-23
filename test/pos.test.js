@@ -53,7 +53,7 @@ async function approvedAll(c, id, number) {
 async function binding(c, id, number) {
   await approvedAll(c, id, number);
   await c.projects.poClientNotNeeded(c.PM, id, { number, reason_code: 'NOT_IN_CONTRACT' });
-  await c.projects.poSendForAck(c.PROC, id, { number, sent_date: '2026-12-01', expected_by: '2026-12-05' }, await pdf(c, id, number, rev(c, id, number)));
+  await c.projects.poSendForAck(c.PROC, id, { number, signed_by: 'CPO', signed_date: '2026-12-01', sent_date: '2026-12-01', expected_by: '2026-12-05' }, await pdf(c, id, number, rev(c, id, number)));
   await c.projects.poAck(c.PROC, id, { number, result: 'acknowledged', date: '2026-12-01' }, file('signed.pdf'));
 }
 
@@ -207,7 +207,9 @@ test('Vendor acknowledgement is mandatory: signed file -> binding; an edit reque
   const N = 'PO-' + no + '-GRP-FRP';
   await approvedAll(c, id, N);
   await c.projects.poClientNotNeeded(c.PM, id, { number: N, reason_code: 'NOT_IN_CONTRACT' });
-  await c.projects.poSendForAck(c.PROC, id, { number: N, sent_date: '2026-12-01', expected_by: '2026-12-05' }, await pdf(c, id, N, 0));
+  await assert.rejects(c.projects.poSendForAck(c.PROC, id, { number: N, sent_date: '2026-12-01', expected_by: '2026-12-05' }, await pdf(c, id, N, 0)), /signed the PO for us/);
+  await assert.rejects(c.projects.poSendForAck(c.PROC, id, { number: N, signed_by: 'CPO', signed_date: '2026-12-02', sent_date: '2026-12-01', expected_by: '2026-12-05' }, await pdf(c, id, N, 0)), /on or before the day it is sent/);
+  await c.projects.poSendForAck(c.PROC, id, { number: N, signed_by: 'CPO', signed_date: '2026-12-01', sent_date: '2026-12-01', expected_by: '2026-12-05' }, await pdf(c, id, N, 0));
   await assert.rejects(c.projects.poAck(c.PROC, id, { number: N, result: 'acknowledged', date: '2026-12-01' }, null), /Attach the vendor's acknowledgement/);
   await c.projects.poAck(c.PROC, id, { number: N, result: 'edit', date: '2026-12-01', comment: 'Change delivery to 10 weeks' });
   assert.equal(po(c, id, N).label, N + '-R01');
