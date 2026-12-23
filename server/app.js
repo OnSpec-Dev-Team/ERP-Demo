@@ -27,6 +27,18 @@ function createApp(opts = {}) {
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 10 } });
 
   const app = express();
+  // Health check for the container (always open).
+  app.get('/healthz', (req, res) => res.json({ ok: true }));
+  // Optional password for the whole site (online trial): set DEMO_PASSWORD (and DEMO_USER, default "onspec").
+  const pass = opts.password !== undefined ? opts.password : process.env.DEMO_PASSWORD;
+  if (pass) {
+    const expected = 'Basic ' + Buffer.from((process.env.DEMO_USER || 'onspec') + ':' + pass).toString('base64');
+    app.use((req, res, next) => {
+      const got = String(req.headers.authorization || '');
+      if (got.length === expected.length && require('crypto').timingSafeEqual(Buffer.from(got), Buffer.from(expected))) return next();
+      res.set('WWW-Authenticate', 'Basic realm="ERP Demo"').status(401).send('Password required.');
+    });
+  }
   app.use(express.json({ limit: '2mb' }));
   app.use(express.static(path.join(__dirname, '..', 'public')));
 

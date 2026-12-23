@@ -15,7 +15,9 @@ const { ProjectService } = require('../server/workflow/project');
 const ROOT = path.join(__dirname, '..');
 
 async function seed(dataDir, opts = {}) {
-  fs.rmSync(dataDir, { recursive: true, force: true });
+  // Empty the folder (not remove it): it can be a mounted volume (Docker).
+  fs.mkdirSync(dataDir, { recursive: true });
+  for (const f of fs.readdirSync(dataDir)) fs.rmSync(path.join(dataDir, f), { recursive: true, force: true });
   fs.mkdirSync(path.join(dataDir, 'master'), { recursive: true });
   for (const f of fs.readdirSync(path.join(ROOT, 'seed', 'master'))) {
     fs.copyFileSync(path.join(ROOT, 'seed', 'master', f), path.join(dataDir, 'master', f));

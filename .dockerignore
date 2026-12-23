@@ -1,0 +1,13 @@
+.git
+.github
+node_modules
+data
+data-e2e
+test-results
+playwright-report
+e2e
+test
+test-data
+*.tmp
+Dockerfile
+.dockerignore
