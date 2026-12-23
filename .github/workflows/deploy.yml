@@ -1,8 +1,6 @@
-# Test every push to main; when all tests pass, ask Coolify to deploy the latest main.
-# Secrets (GitHub → Settings → Secrets and variables → Actions):
-#   COOLIFY_WEBHOOK  the application's Deploy Webhook URL (Coolify → the app → Webhooks)
-#   COOLIFY_TOKEN    a Coolify API token with deploy permission (Coolify → Keys & Tokens)
-name: Test and deploy
+# Tests every push to main (unit + end-to-end). Deploying is done by Coolify itself:
+# GitHub's repository webhook tells Coolify about each push (no token here). See docs/deploy.md.
+name: Tests
 
 on:
   push:
@@ -10,7 +8,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: deploy-main
+  group: tests-main
   cancel-in-progress: true
 
 jobs:
@@ -66,18 +64,3 @@ jobs:
           path: playwright-report
           retention-days: 7
 
-  deploy:
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-      - name: Deploy the latest main on Coolify
-        env:
-          COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_WEBHOOK }}
-          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
-        run: |
-          if [ -z "$COOLIFY_WEBHOOK" ] || [ -z "$COOLIFY_TOKEN" ]; then
-            echo "::warning::COOLIFY_WEBHOOK / COOLIFY_TOKEN not set yet: tests passed, nothing deployed."
-            exit 0
-          fi
-          curl --fail --silent --show-error --max-time 60 \
-            -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_WEBHOOK"

@@ -59,7 +59,7 @@ Then open http://localhost:3100.
 | [docs/data-model.md](docs/data-model.md) | Folder layout and the shape of every JSON file, including the handoff contract |
 | [docs/ui-design-brief.md](docs/ui-design-brief.md) | For the UI/UX designer: roles, screens, actions, statuses and design principles, without code |
 | [docs/stage-05-po.md](docs/stage-05-po.md) | Stages 5–9: POs per package and vendor, approvals, client, acknowledgement, variations |
-| [docs/deploy.md](docs/deploy.md) | Docker image, Coolify setup, CI/CD (tests then deploy of `main`), data volume, password |
+| [docs/deploy.md](docs/deploy.md) | Docker image, Coolify setup (deploys on push), tests on GitHub, data volume, password |
 | [docs/next-stage.md](docs/next-stage.md) | Stages 5 and 7: first decisions (project-level PO, replaced by docs/stage-05-po.md) |
 
 ## Project layout
