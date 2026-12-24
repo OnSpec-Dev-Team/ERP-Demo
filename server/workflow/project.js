@@ -16,7 +16,7 @@ const STEP_LABELS = {
   ready_for_rfq: 'Ready for RFQ', // older records; moved to rfq at start-up
   rfq: 'RFQ & evaluation',
   po: 'Purchase orders',
-  shipping: 'Ready for shipping (all POs binding)',
+  shipping: 'Ready for shipping (all POs binding, received by the PM)',
 };
 const pad = (n, w) => String(n).padStart(w, '0');
 const blank = (s) => s === undefined || s === null || String(s).trim() === '';
@@ -155,9 +155,10 @@ class ProjectService {
     if (d === 'PM' && has(({ r }) => r.status === 'approved')) a.push('po_client_not_needed', 'po_send_to_client');
     if (d === 'PM' && has(({ r }) => r.status === 'client')) a.push('po_client_answer');
     if (d === 'PROC' && has(({ r }) => r.status === 'to_ack')) a.push('po_send_for_ack');
-    if (d === 'PROC' && has(({ r }) => r.status === 'ack')) a.push('po_ack');
+    if (d === 'PROC' && has(({ r }) => ['to_ack', 'ack'].includes(r.status))) a.push('po_ack');
+    if (d === 'PM' && has(({ s, r }) => r.status === 'binding' && !s.received)) a.push('po_receive');
     const rfv = (st) => has(({ s }) => (s.rfv || []).some((v) => v.status === st));
-    if (d === 'PM' && has(({ s, r }) => r.status === 'binding' && !(s.rfv || []).some((v) => !['refused', 'attached'].includes(v.status)))) a.push('log_rfv');
+    if (d === 'PM' && has(({ s, r }) => r.status === 'binding' && s.received && !(s.rfv || []).some((v) => !['refused', 'attached'].includes(v.status)))) a.push('log_rfv');
     if (d === 'PM' && rfv('logged')) a.push('rfv_decision');
     if (d === 'PROC' && rfv('proc')) a.push('save_addendum', 'submit_addendum');
     if (d === 'PM' && rfv('pm_review')) a.push('addendum_decision');

@@ -1,4 +1,4 @@
-# Stages 5–9: Purchase orders (one per package and vendor)
+# Stages 5–9: Purchase orders (one per package and vendor), handover and variations
 
 Agreed with the user after the demo presentation (Dec 2026). Code: `server/workflow/pos.js`, PDF `po-pdf.js`, tests `test/pos.test.js`, E2E `e2e/04–06`.
 
@@ -14,8 +14,9 @@ PM approves a package (RFQ)
   → PM: client not needed (reason) | sent to client → answer
        approved .................................... → Procurement
        rejected: PM's request to Procurement by reason → new revision (full round) | back to RFQ
-  → Procurement, per PO: signed by us (CPO / Project Director / Managing Director, date) → sent for acknowledgement (mandatory)
-  → vendor signs and stamps it (acknowledgement) → BINDING
+     (each approval signs the PO automatically: fake signatures on the PDF and the record)
+  → Procurement, per PO: saves the vendor's acknowledgement (mandatory, one step) → PO signed → BINDING → handed over: PM acknowledges receipt
+     (Procurement's part ends; from now on PM ↔ vendor)
        vendor asks an edit ........................... → new revision, full round again
   → Request for Variation (vendor → PM logs it) → PM refuses | sends to Procurement
        → Procurement drafts the addendum + vendor's signed file → PM approves (or returns) → -R00-A01
@@ -35,9 +36,11 @@ All POs of every package binding → project ready for shipping (Stage 10, not b
 | 8 | Vendor refuses | PO cancelled, package back to RFQ for another vendor. Later (not now): several accepted vendors per package so Procurement can switch directly. |
 | 9 | PC / CPO reasons | *Vendor not acceptable*, *Technical* → package back to RFQ. Others (price, payment, delivery, site, contract no., VAT, type, other) → new revision. |
 | 10 | Client | Optional, PM, per PO, one by one. Rejection = PM's request to Procurement by reason: *client's vendor list*, *technical*, *vendor* → RFQ; others → new revision, full round again. |
-| 11 | Acknowledgement | Mandatory, a Procurement task per PO. Before sending, the PO is signed by us: signatory (CPO, Project Director, Managing Director) and date, on or after the approval and not after the day it is sent. The vendor's signed and stamped PO is required → binding. An edit asked → new revision, full round again. |
+| 11 | Acknowledgement | Mandatory, a Procurement task per PO, as soon as the PO is approved. One step: Procurement saves the vendor's answer (no separate send). Acknowledged → the PO is signed and binding (file optional). An edit asked (before acknowledging) → new revision, full round again. |
+| 11b | Uploads (demo) | Every file upload in the demo is optional (offers, TBE, PO PDFs, vendor and client answers, acknowledgement, RFV, addendum; tender documents, proof of submission, LOA). An uploaded file is stored, listed in Documents and linked (📎) in History. An uploaded PO PDF must still be the right PO revision. |
+| 11a | Signatures (demo) | Every approval signs the revision automatically: vendor (draft accepted), Project Control, CPO, client (when sent), vendor acknowledgement. Shown on the PO PDF (signature boxes) and in the record. No manual signatory. A new revision starts unsigned. |
 | 12 | Request for Variation | After the acknowledgement only; one open per PO. PM logs it (vendor's letter required) → refuses (reason + comment) or sends to Procurement → addendum (price, quantity, delivery, payment, incoterm; no item) with the vendor's signed file → PM approves or returns. The binding revision never changes: addenda apply on top. |
-| 13 | Stage 9 handover | Dropped. When every PO of the project is binding the project moves to *Shipping*. |
+| 13 | Handover to the PM | Per PO, after the vendor's acknowledgement: the PM acknowledges receipt from Procurement. Requests for Variation only after that. When every PO is binding **and received**, the project moves to *Shipping*. |
 | 14 | Other open POs of a package sent back to RFQ | Cancelled too (the package is quoted again); binding POs stay. Re-approved, a PO of the same package and vendor continues with its next revision. |
 
 ## Rules the server checks
@@ -53,7 +56,8 @@ All POs of every package binding → project ready for shipping (Stage 10, not b
 | review | each of: Procurement (vendor answer), Project Control, CPO, until each answered |
 | approved, client | Project Manager |
 | to_ack, ack | Procurement |
-| binding | Project Manager (RFV logged, addendum to approve) · Procurement (addendum to draft) |
+| binding, not received | Project Manager (acknowledge receipt) |
+| binding, received | Project Manager (RFV logged, addendum to approve) · Procurement (addendum to draft) |
 
 ## Rejection reasons → where the PO goes
 Also on the Workflow page (built from `master/reasons.json`, so it stays in step).

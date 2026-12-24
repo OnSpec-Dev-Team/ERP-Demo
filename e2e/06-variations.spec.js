@@ -23,10 +23,12 @@ test('PRJ-2610: the PM sends the logged request to Procurement; Procurement draf
   await page.locator('[name=adunit]').selectOption('weeks');
   await page.locator('[name=adfrom]').selectOption('po_ack');
   await page.locator('#add-submit').click();
-  await submit(page);
-  await expectRefused(page, 'signed by the vendor');
   await dialog(page).locator('[name=file]').setInputFiles(LETTER('VENDOR-06-PRJ-2610-PIL-Request-for-variation.pdf'));
   await ok(page);
+  await page.locator('[data-tab=history]').click();
+  await expect(page.locator('#tabbody .hist li', { hasText: 'Addendum for RFV' }).locator('a', { hasText: '📎' }).first()).toBeVisible(); // the uploaded file is in History
+  await page.locator('[data-tab=pos]').click();
+  await pick(page, VLV);
   await expect(page.locator('#po-rfv')).toContainText('Addendum: PM approves');
 });
 
@@ -39,7 +41,7 @@ test('PRJ-2610: the PM approves: attached as -A01', async ({ page }) => {
   await expect(page.locator('#po-rfv')).toContainText(VLV + '-R00-A01');
 });
 
-test('PRJ-2610: a request for another item cannot be logged (not offered); a request needs the vendor\'s letter', async ({ page }) => {
+test('PRJ-2610: a request for another item cannot be logged (not offered); a request without a file is logged', async ({ page }) => {
   const INS = 'PO-2610-INS-PIL';
   await actAs(page, 'PM', '#/p/PRJ-2610/pos');
   await pick(page, INS);
@@ -47,8 +49,8 @@ test('PRJ-2610: a request for another item cannot be logged (not offered); a req
   await expect(dialog(page).locator('input[name=changes][value=item]')).toHaveCount(0);
   await dialog(page).locator('input[name=changes][value=quantity]').check();
   await dialog(page).locator('[name=comment]').fill('4 instead of 3');
-  await submit(page);
-  await expectRefused(page, 'Attach the vendor');
+  await ok(page); // the vendor's letter is optional
+  await expect(page.locator('#po-rfv')).toContainText('4 instead of 3');
 });
 
 test('PRJ-2611: the PM returns the Cables addendum; it goes back to Procurement', async ({ page }) => {

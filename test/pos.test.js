@@ -50,11 +50,12 @@ async function approvedAll(c, id, number) {
   await c.projects.poReview(c.PC, id, { number, result: 'approved' });
   await c.projects.poReview(c.CPO, id, { number, result: 'approved' });
 }
-async function binding(c, id, number) {
+async function binding(c, id, number, receive = true) {
   await approvedAll(c, id, number);
   await c.projects.poClientNotNeeded(c.PM, id, { number, reason_code: 'NOT_IN_CONTRACT' });
-  await c.projects.poSendForAck(c.PROC, id, { number, signed_by: 'CPO', signed_date: '2026-12-01', sent_date: '2026-12-01', expected_by: '2026-12-05' }, await pdf(c, id, number, rev(c, id, number)));
+  await c.projects.poSendForAck(c.PROC, id, { number, sent_date: '2026-12-01', expected_by: '2026-12-05' }, await pdf(c, id, number, rev(c, id, number)));
   await c.projects.poAck(c.PROC, id, { number, result: 'acknowledged', date: '2026-12-01' }, file('signed.pdf'));
+  if (receive) await c.projects.poReceive(c.PM, id, { number });
 }
 
 test('PM approval of a package makes one draft PO per vendor at once, named by project, package and vendor', async () => {
@@ -113,7 +114,6 @@ test('Vendor, Project Control and CPO approve in parallel; the revision is appro
   await assert.rejects(c.projects.poReview(c.CPO, id, { number: N, result: 'approved' }), /already decided/);
   await c.projects.poReview(c.PC, id, { number: N, result: 'approved' });
   assert.equal(po(c, id, N).status, 'review');
-  await assert.rejects(c.projects.poVendorAnswer(c.PROC, id, { number: N, result: 'accepted', date: '2026-12-01' }, null), /Attach the vendor/);
   await vendor(c, id, N);
   assert.equal(po(c, id, N).status, 'approved');
   assert.ok(c.projects.allowedActions(c.projects.load(id), c.PM).includes('po_send_to_client'));
@@ -182,7 +182,6 @@ test('Client (PM, per PO): not needed or sent; rejection routed by reason (PO da
   await c.projects.poSendToClient(c.PM, id, { number: N, sent_date: '2026-12-01', expected_by: '2026-11-30' }, await pdf(c, id, N, 0)).catch((e) => assert.match(e.message, /cannot be before/));
   await c.projects.poSendToClient(c.PM, id, { number: N, sent_date: '2026-11-25', expected_by: '2026-11-30' }, await pdf(c, id, N, 0));
   assert.deepEqual(c.projects.poOverdue(id), [{ po: N + '-R00', kind: 'client', date: '2026-11-30', who: 'PM' }]);
-  await assert.rejects(c.projects.poClientAnswer(c.PM, id, { number: N, result: 'approved', date: '2026-12-01' }, null), /Attach the client/);
   await c.projects.poClientAnswer(c.PM, id, { number: N, result: 'rejected', reason_code: 'SITE', date: '2026-12-01', comment: 'Deliver to the new store' });
   let s = po(c, id, N);
   assert.equal(s.label, N + '-R01');
@@ -201,21 +200,30 @@ test('Client (PM, per PO): not needed or sent; rejection routed by reason (PO da
   assert.equal(po(c, id, E).status, 'to_ack');
 });
 
-test('Vendor acknowledgement is mandatory: signed file -> binding; an edit request -> new revision, full round; all binding -> shipping', async () => {
+test('Signatures with each approval; acknowledgement mandatory -> binding; edit request -> new revision; PM receives each PO; all received -> shipping', async () => {
   const c = setup();
   const { id, no } = await project(c);
   const N = 'PO-' + no + '-GRP-FRP';
   await approvedAll(c, id, N);
   await c.projects.poClientNotNeeded(c.PM, id, { number: N, reason_code: 'NOT_IN_CONTRACT' });
-  await assert.rejects(c.projects.poSendForAck(c.PROC, id, { number: N, sent_date: '2026-12-01', expected_by: '2026-12-05' }, await pdf(c, id, N, 0)), /signed the PO for us/);
-  await assert.rejects(c.projects.poSendForAck(c.PROC, id, { number: N, signed_by: 'CPO', signed_date: '2026-12-02', sent_date: '2026-12-01', expected_by: '2026-12-05' }, await pdf(c, id, N, 0)), /on or before the day it is sent/);
-  await c.projects.poSendForAck(c.PROC, id, { number: N, signed_by: 'CPO', signed_date: '2026-12-01', sent_date: '2026-12-01', expected_by: '2026-12-05' }, await pdf(c, id, N, 0));
-  await assert.rejects(c.projects.poAck(c.PROC, id, { number: N, result: 'acknowledged', date: '2026-12-01' }, null), /Attach the vendor's acknowledgement/);
+  // Every approval signed the revision automatically (demo signatures); the acknowledgement is still to sign.
+  const sig = po(c, id, N).revisions[0].signatures;
+  assert.deepEqual(sig.map((g) => [g.side, !!g.date]), [['Vendor (draft accepted)', true], ['Project Control', true], ['CPO', true], ['Vendor acknowledgement', false]]);
+  await c.projects.poSendForAck(c.PROC, id, { number: N, sent_date: '2026-12-01', expected_by: '2026-12-05' }, await pdf(c, id, N, 0));
   await c.projects.poAck(c.PROC, id, { number: N, result: 'edit', date: '2026-12-01', comment: 'Change delivery to 10 weeks' });
   assert.equal(po(c, id, N).label, N + '-R01');
   assert.equal(po(c, id, N).status, 'draft');
-  await binding(c, id, N);
+  await binding(c, id, N, false);
   assert.equal(po(c, id, N).status, 'binding');
+  assert.equal(po(c, id, N).status_label, 'Binding: PM to acknowledge receipt');
+  assert.ok(po(c, id, N).revisions[1].signatures.every((g) => g.date), 'all sides signed once acknowledged');
+  assert.ok(c.projects.load(id).action_by.includes('PM'));
+  // Handover: the PM receives it from Procurement before dealing with the vendor.
+  await assert.rejects(c.projects.logRfv(c.PM, id, { number: N, changes: ['price'], date: '2026-12-01', comment: 'x' }, file()), /Acknowledge receipt/);
+  await assert.rejects(c.projects.poReceive(c.PROC, id, { number: N }), /Only Project Manager/);
+  await c.projects.poReceive(c.PM, id, { number: N, note: 'Received.' });
+  await assert.rejects(c.projects.poReceive(c.PM, id, { number: N }), /already received/);
+  assert.equal(po(c, id, N).status_label, 'Binding');
   assert.equal(c.projects.load(id).step, 'po');
   await binding(c, id, 'PO-' + no + '-ELP-VPS');
   await binding(c, id, 'PO-' + no + '-ELP-CCS');
@@ -233,7 +241,6 @@ test('Request for Variation: PM logs and decides; Procurement drafts the addendu
   await binding(c, id, N);
   await assert.rejects(c.projects.logRfv(c.PROC, id, { number: N }, file()), /Only Project Manager/);
   await assert.rejects(c.projects.logRfv(c.PM, id, { number: N, changes: ['item'], date: '2026-12-01', comment: 'x' }, file()), /new PO through RFQ/);
-  await assert.rejects(c.projects.logRfv(c.PM, id, { number: N, changes: ['price'], date: '2026-12-01', comment: 'x' }, null), /Attach the vendor's request/);
   await c.projects.logRfv(c.PM, id, { number: N, changes: ['price'], date: '2026-12-01', comment: 'Copper price up' }, file('rfv.pdf'));
   await assert.rejects(c.projects.logRfv(c.PM, id, { number: N, changes: ['price'], date: '2026-12-01', comment: 'again' }, file()), /already open/);
   await c.projects.rfvDecision(c.PM, id, { number: N, rfv: 1, result: 'refused', reason_code: 'NOT_JUSTIFIED', comment: 'Fixed price PO' });
@@ -242,7 +249,6 @@ test('Request for Variation: PM logs and decides; Procurement drafts the addendu
   assert.deepEqual(c.projects.load(id).action_by.includes('PROC'), true);
   await assert.rejects(c.projects.saveAddendum(c.PROC, id, { number: N, rfv: 2, terms: { incoterm: 'FCA' } }), /not about incoterm/);
   await c.projects.saveAddendum(c.PROC, id, { number: N, rfv: 2, lines: { [L[2]]: { unit_price: 2.2, qty: 120 } } });
-  await assert.rejects(c.projects.submitAddendum(c.PROC, id, { number: N, rfv: 2 }, null), /signed by the vendor/);
   await c.projects.submitAddendum(c.PROC, id, { number: N, rfv: 2 }, file('addendum.pdf'));
   await c.projects.addendumDecision(c.PM, id, { number: N, rfv: 2, result: 'returned', comment: 'Qty is 110 m' });
   await c.projects.saveAddendum(c.PROC, id, { number: N, rfv: 2, lines: { [L[2]]: { qty: 110 } } });

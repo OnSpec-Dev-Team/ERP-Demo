@@ -249,10 +249,12 @@ Created when PM opens the project.
                "draft": { "lines": { "L-0003": { "unit_price": 2.2, "qty": 110 } }, "terms": { "incoterm": "EXW" }, "note": "" },
                "submitted": { "doc_id": "…" }, "returns": [ { "comment": "…" } ], "addendum": "PO-2611-CBL-CCS-R00-A01" } ],
     "addenda": [ { "no": 1, "label": "PO-2611-PMP-AQP-R00-A01", "rfv": 1, "changes": { "lines": {}, "terms": {} }, "doc_id": "…", "value_before": {}, "value_after": {}, "approved_by": "PM", "at": "…" } ],
+    "received": { "by": "PM", "at": "…", "note": "" },
     "cancel": { "by": "VENDOR | PC | CPO | CLIENT", "why": "refused | rejected | client_rejected | package_back_to_rfq", "reason_code": "…", "comment": "…", "at": "…" } } ] }
 ```
 - Made by `createPackagePos` when the PM approves a package: one PO per vendor, only for lines not on a live PO. PO data is pre-filled from the project's last completed PO.
-- The newest revision is the current one; older ones are read-only history. The screens also get `effective` (binding revision + addenda) per PO.
+- The newest revision is the current one; older ones are read-only history. The screens also get `effective` (binding revision + addenda) per PO, and `signatures` per revision (derived from the approvals, not stored).
+- `received`: set when the PM acknowledges receipt of the binding PO from Procurement (handover). Requests for Variation need it; `shipping` needs every PO binding and received.
 - Documents: `po_sent`, `po_vendor_answer`, `po_client`, `client_answer`, `po_for_ack`, `po_ack`, `rfv`, `addendum`. Reasons: `po_reject` (each with `route`, some `client_only`), `vendor_reject`, `client_not_needed`, `rfv_refuse`.
 - An RFQ revision reopened by a PO carries `reopen: { by, po, vendor_id, why, reason_code, comment, at }`.
-- `project.json` steps after RFQ: `rfq` (a package not approved; its POs already run) → `po` → `shipping` (every PO binding).
+- `project.json` steps after RFQ: `rfq` (a package not approved; its POs already run) → `po` → `shipping` (every PO binding and received by the PM).

@@ -36,7 +36,7 @@ Every `tender.json` and `project.json` carries two fields, worked out on every s
 | Project | visible_to | action_by |
 |---|---|---|
 | packaging, not yet released | PM, PC, CPO | PM |
-| packages released (any later step) | PM, PC, CPO, PROC, TECH | procurement_ack: PROC · rfq: whoever has a package waiting (PROC CBE result, TECH TBE, PM approval) · po: whoever a PO waits on (PROC draft / vendor answer / acknowledgement / addendum, TECH make-model check, PC and CPO approvals, PM client and variations); POs run alongside RFQ · shipping: none |
+| packages released (any later step) | PM, PC, CPO, PROC, TECH | procurement_ack: PROC · rfq: whoever has a package waiting (PROC CBE result, TECH TBE, PM approval) · po: whoever a PO waits on (PROC draft / vendor answer / acknowledgement / addendum, TECH make-model check, PC and CPO approvals, PM client, receipt of binding POs and variations); POs run alongside RFQ · shipping: none |
 | on hold | as above | PM |
 
 ## Open points

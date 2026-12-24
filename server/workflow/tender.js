@@ -231,7 +231,6 @@ class TenderService {
     if (input.submission_deadline < this.today()) throw new RuleError('Submission deadline cannot be in the past.');
     const currency = input.currency || this.master.settings.default_currency;
     if (!this.master.isCurrency(currency)) throw new RuleError('Unknown tender currency.');
-    if (!files || !files.length) throw new RuleError('At least one tender document must be attached.');
     if (input.linked_tender_id) this.load(input.linked_tender_id);
 
     return this.store.withLock('counter', () => {
@@ -252,8 +251,8 @@ class TenderService {
         created_at: this.stamp(), created_by: user.id,
       };
       this.save(t);
-      files.forEach((file, i) => this.addDoc(id, user, i === 0 ? 'tender_invitation' : 'tender_document', file));
-      this.log(id, user, 'tender_created', { to: { status: 'tendering', step: 'received' }, documents: files.length, linked_tender_id: t.linked_tender_id });
+      (files || []).forEach((file, i) => this.addDoc(id, user, i === 0 ? 'tender_invitation' : 'tender_document', file));
+      this.log(id, user, 'tender_created', { to: { status: 'tendering', step: 'received' }, documents: (files || []).length, linked_tender_id: t.linked_tender_id });
       return t;
     });
   }
@@ -441,7 +440,6 @@ class TenderService {
       const cause = input.cause;
       if (!['addendum', 'correction'].includes(cause)) throw new RuleError('Pick the cause of the new revision: client addendum or BD correction.');
       if (blank(input.note)) throw new RuleError('A note is mandatory: what changes in this revision?');
-      if (cause === 'addendum' && !file) throw new RuleError('Attach the client addendum file.');
       const doc = file ? this.addDoc(id, user, 'addendum', file) : null;
       const fromStep = t.step;
       const rev = this.createRev(t, user, cause, input.note.trim(), doc && doc.id);
@@ -703,13 +701,12 @@ class TenderService {
       if (!validDate(input.date)) throw new RuleError('Submission date is mandatory.');
       if (input.date > this.today()) throw new RuleError('Submission date cannot be in the future.');
       if (input.date > t.dates.submission_deadline) throw new RuleError('Submission date is after the deadline. Change the deadline first (with the reason).');
-      if (!file) throw new RuleError('Proof of submission (file) is mandatory.');
-      const doc = this.addDoc(id, user, 'submission_proof', file);
+      const doc = file ? this.addDoc(id, user, 'submission_proof', file) : null;
       t.dates.submitted = input.date;
-      t.submission = { date: input.date, proof_doc_id: doc.id, boq_rev: t.boq_current_rev, tender_price: est.totals.tender_price, currency: t.currency, by: user.id };
+      t.submission = { date: input.date, proof_doc_id: doc ? doc.id : null, boq_rev: t.boq_current_rev, tender_price: est.totals.tender_price, currency: t.currency, by: user.id };
       t.status = 'submitted';
       this.save(t);
-      this.log(id, user, 'status_changed', { from: 'tendering', to: 'submitted', date: input.date, doc_id: doc.id, tender_price: est.totals.tender_price });
+      this.log(id, user, 'status_changed', { from: 'tendering', to: 'submitted', date: input.date, doc_id: doc ? doc.id : null, tender_price: est.totals.tender_price });
       return t;
     });
   }
@@ -787,7 +784,6 @@ class TenderService {
     return this.store.withLock(id, () => {
       const t = this.load(id);
       this.requireStatus(t, 'submitted');
-      if (!file) throw new RuleError('The Letter of Award (LOA) file is mandatory.');
       const value = Number(input.value);
       if (!(value > 0)) throw new RuleError('Award value is mandatory and must be greater than 0.');
       const currency = input.currency || t.currency;
@@ -798,14 +794,14 @@ class TenderService {
       const rev = input.boq_rev === undefined || input.boq_rev === '' ? t.boq_current_rev : Number(input.boq_rev);
       const est = this.estimate(id, rev);
       if (!est || est.status !== 'complete') throw new RuleError('The awarded BOQ revision must have a completed estimate.');
-      const doc = this.addDoc(id, user, 'loa', file);
-      t.award = { loa_doc_id: doc.id, value, currency, date: input.date, boq_rev: rev, note: String(input.note || '').trim() };
+      const doc = file ? this.addDoc(id, user, 'loa', file) : null;
+      t.award = { loa_doc_id: doc ? doc.id : null, value, currency, date: input.date, boq_rev: rev, note: String(input.note || '').trim() };
       t.status = 'awarded';
       t.step = 'handed_over';
       this.save(t);
       const handoff = this.buildAwardHandoff(t, user);
       this.store.writeJson(this.f(id, 'handoff/award.json'), handoff);
-      this.log(id, user, 'status_changed', { from: 'submitted', to: 'awarded', value, currency, date: input.date, boq_rev: rev, doc_id: doc.id, handoff: 'handoff/award.json' });
+      this.log(id, user, 'status_changed', { from: 'submitted', to: 'awarded', value, currency, date: input.date, boq_rev: rev, doc_id: doc ? doc.id : null, handoff: 'handoff/award.json' });
       return t;
     });
   }

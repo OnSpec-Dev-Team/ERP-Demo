@@ -175,6 +175,7 @@ function createApp(opts = {}) {
     po_send_to_client: (u, id, d, f) => projects.poSendToClient(u, id, d, f),
     po_client_answer: (u, id, d, f) => projects.poClientAnswer(u, id, d, f),
     po_send_for_ack: (u, id, d, f) => projects.poSendForAck(u, id, d, f),
+    po_receive: (u, id, d) => projects.poReceive(u, id, d),
     po_ack: (u, id, d, f) => projects.poAck(u, id, d, f),
     log_rfv: (u, id, d, f) => projects.logRfv(u, id, d, f),
     rfv_decision: (u, id, d) => projects.rfvDecision(u, id, d),

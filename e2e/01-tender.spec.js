@@ -5,7 +5,7 @@
 // If one fails, the rest are skipped, because the story can't go on.
 //
 // How it finds bugs: at every step it checks the rule we agreed, not only that a button works:
-//  - mandatory fields: registering without a document is refused;
+//  - documents are optional (uploaded ones are listed in Documents and History);
 //  - who sees what: Procurement must NOT see the tender before hand-over, and must see it after;
 //  - locking: hand-over is refused while a BOQ line has no unit; after hand-over the BOQ is locked;
 //  - completeness: "Send to BD" is refused while an item has no price;
@@ -18,7 +18,7 @@ test.describe.configure({ mode: 'serial' });
 const NAME = 'E2E Pump Station ' + Date.now().toString().slice(-5);
 let id; // TND-2026-00xx, set by the first test
 
-test('BD registers a tender (a document is mandatory)', async ({ page }) => {
+test('BD registers a tender (documents optional)', async ({ page }) => {
   await actAs(page, 'BD', '#/tenders');
   await page.getByRole('link', { name: '+ Register tender' }).click();
   const f = dialog(page);
@@ -26,10 +26,6 @@ test('BD registers a tender (a document is mandatory)', async ({ page }) => {
   await f.locator('[name=client_id]').selectOption({ index: 1 });
   await f.locator('[name=client_ref]').fill('RFP-E2E-01');
   await f.locator('[name=submission_deadline]').fill(day(10));
-
-  // Rule: at least one document. Without it the server must refuse.
-  await submit(page);
-  await expectRefused(page, 'document');
 
   await f.locator('[name=files]').setInputFiles(PDF);
   await submit(page);
