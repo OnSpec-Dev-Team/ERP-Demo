@@ -67,7 +67,7 @@ function kit(doc, W) {
 }
 
 // Render revision `rev` of PO s (from pos.json) of project p. `m` = master data.
-function render(p, s, rev, m) {
+function render(p, s, rev, m, sigsOf) {
   const r = s.revisions.find((x) => x.rev === Number(rev));
   if (!r) return null;
   const label = (list, code) => ((m.lists[list] || []).find((x) => x.code === code) || { label: code || '–' }).label;
@@ -136,10 +136,27 @@ function render(p, s, rev, m) {
       .concat(r.ack ? [['Vendor acknowledgement', ans(r.ack)]] : []));
   }
 
-  ensure(90);
-  doc.moveDown(1.2).font('Helvetica-Bold').fontSize(9).fillColor('black').text('Please sign, stamp and return this PO as your acknowledgement. State any deviation in writing.', 36);
-  const y = doc.y + 30;
-  doc.font('Helvetica').fontSize(8.5).text('For the EPC Contractor: ____________________', 36, y).text('Vendor acknowledgement: ____________________   Date: __________', 36 + W / 2, y);
+  // Signatures: filled automatically as each side approves (fake, demo only).
+  const sigs = sigsOf ? sigsOf(r) : [];
+  if (sigs.length) {
+    ensure(110);
+    heading('Signatures');
+    const n = sigs.length, gap = 8, bw = (W - gap * (n - 1)) / n, bh = 72, y0 = doc.y + 4;
+    sigs.forEach((g, i) => {
+      const x = 36 + i * (bw + gap);
+      doc.lineWidth(0.6).strokeColor(g.date ? '#2f855a' : '#bbbbbb').rect(x, y0, bw, bh).stroke();
+      doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#333333').text(g.side.toUpperCase(), x + 6, y0 + 6, { width: bw - 12 });
+      if (g.date) {
+        doc.font('Times-Italic').fontSize(15).fillColor('#1f3a93').text(g.signer.split(' · ').pop(), x + 6, y0 + 22, { width: bw - 12, height: 20, ellipsis: true });
+        doc.font('Helvetica').fontSize(7).fillColor('#2f855a').text('Signed (demo) · ' + g.date + (g.note ? ' · ' + g.note : ''), x + 6, y0 + 46, { width: bw - 12 });
+        doc.fillColor('#555555').text(g.signer, x + 6, y0 + 56, { width: bw - 12, height: 10, ellipsis: true });
+      } else {
+        doc.font('Helvetica').fontSize(7.5).fillColor('#999999').text('Not signed yet', x + 6, y0 + 30, { width: bw - 12 });
+      }
+    });
+    doc.x = 36; doc.y = y0 + bh + 6;
+  }
+  doc.moveDown(0.6).font('Helvetica-Bold').fontSize(9).fillColor('black').text('Please sign, stamp and return this PO as your acknowledgement. State any deviation in writing.', 36);
   doc.moveDown(2).font('Helvetica-Oblique').fontSize(8).fillColor('#555555').text('Simulation document: all names, references and figures are fake and used only to test the ERP demo.', 36, doc.y, { width: W });
   const range = doc.bufferedPageRange();
   for (let i = 0; i < range.count; i++) {
@@ -162,7 +179,7 @@ const methods = {
     const f = this.posFile(id);
     const s = f && f.pos.find((x) => x.number === number);
     if (!s) throw new NotFoundError('PO ' + number + ' not found.');
-    const out = render(p, s, rev, this.master);
+    const out = render(p, s, rev, this.master, (r) => this.poSignatures(s, r, p.client_id));
     if (!out) throw new NotFoundError(number + '-R' + pad(rev) + ' not found.');
     return out;
   },

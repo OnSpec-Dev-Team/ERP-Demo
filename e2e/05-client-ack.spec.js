@@ -24,7 +24,7 @@ test('PRJ-2606: the client rejects the Dosing PO for the delivery site: R01 for 
   await expect(row(page, DOS)).toContainText(/draft/i);
 });
 
-test('PRJ-2606: client not needed → Procurement signs (signatory required) and sends for acknowledgement → signed PO required → binding', async ({ page }) => {
+test('PRJ-2606: client not needed → Procurement sends for acknowledgement → signed PO required → binding, PM to receive', async ({ page }) => {
   const INS = 'PO-2606-INS-PIL';
   await actAs(page, 'PM', '#/p/PRJ-2606/pos');
   await pick(page, INS);
@@ -36,18 +36,14 @@ test('PRJ-2606: client not needed → Procurement signs (signatory required) and
   await page.locator('#ack-send').click();
   await dialog(page).locator('[name=file]').setInputFiles(await poPdf(page, 'PRJ-2606', INS, 0));
   await dialog(page).locator('[name=expected_by]').fill(day(5));
-  await submit(page);
-  await expectRefused(page, 'signed the PO for us');
-  await dialog(page).locator('[name=signed_by]').selectOption('CPO');
   await ok(page);
-  await expect(page.locator('#po-record')).toContainText('Signed by us');
   await page.locator('#ack-rec').click();
   await dialog(page).locator('[name=result]').selectOption('acknowledged');
   await submit(page);
   await expectRefused(page, 'acknowledgement');
   await dialog(page).locator('[name=file]').setInputFiles(LETTER('VENDOR-01-PRJ-2605-PIL-Accepted.pdf'));
   await ok(page);
-  await expect(row(page, INS)).toContainText(/binding/i);
+  await expect(row(page, INS)).toContainText(/PM to acknowledge receipt/i);
 });
 
 test('PRJ-2608: the overdue acknowledgement is recorded with the vendor\'s letter: binding', async ({ page }) => {

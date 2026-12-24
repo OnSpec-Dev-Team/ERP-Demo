@@ -453,10 +453,12 @@ async function seed(dataDir, opts = {}) {
     await allApprove(p, n, fields);
     at(1, 15); await prj.poClientNotNeeded(PM, p.id, { number: n, reason_code: why, note: 'Vendor and items on the client\'s approved list.' });
   };
-  const bindPo = async (p, n, fields) => {
+  // Binding, then (unless receive = false) received by the PM from Procurement.
+  const bindPo = async (p, n, fields, receive = true) => {
     await toAck(p, n, fields);
-    at(1, 16); await prj.poSendForAck(PROC, p.id, { number: n, signed_by: 'CPO', signed_date: day(-1), sent_date: day(-1), expected_by: day(3), note: 'Signed and stamped PO sent by e-mail.' }, await poPdfFile(p, n));
+    at(1, 16); await prj.poSendForAck(PROC, p.id, { number: n, sent_date: day(-1), expected_by: day(3), note: 'Signed and stamped PO sent by e-mail.' }, await poPdfFile(p, n));
     at(0, 9); await prj.poAck(PROC, p.id, { number: n, result: 'acknowledged', date: day(0), comment: 'Signed and stamped PO returned.' }, doc(n + ' acknowledgement'));
+    if (receive) { at(0, 9); await prj.poReceive(PM, p.id, { number: n, note: 'Received from Procurement.' }); }
   };
 
   // 13. Every package approved: three draft POs with Procurement (none sent yet).
@@ -524,7 +526,7 @@ async function seed(dataDir, opts = {}) {
   }
 
   // 16. Vendor acknowledgement (Procurement): Valves to send for acknowledgement (client not needed);
-  //     Cable binding.
+  //     Cable binding, waiting for the PM to acknowledge receipt.
   {
     const p = await approvedProject(35, {
       tender: { name: 'Pump Station Spares PS-7 (fake)', client_id: 'CMP-0001', client_ref: 'NWA/T/2026/070', submission_deadline: day(-27), currency: 'USD' },
@@ -538,7 +540,7 @@ async function seed(dataDir, opts = {}) {
     });
     const F = { type: 'po', site: 'STORE-CAI', care_of: 'STORE', client_contract_no: 'NWA-C-2026-070', vat: 'VAT14' };
     at(2, 16); await toAck(p, poNo(p, 'VLV', 'EVG'), F, 'NOT_IN_CONTRACT');
-    at(2, 16); await bindPo(p, poNo(p, 'CBL', 'CCS'), F);
+    at(2, 16); await bindPo(p, poNo(p, 'CBL', 'CCS'), F, false);
   }
 
   // 17. Every point at once: Valves binding; Cable acknowledgement overdue; Pumps model change waiting
@@ -561,7 +563,7 @@ async function seed(dataDir, opts = {}) {
     const PMP = poNo(p, 'PMP', 'AQP'); const CBL = poNo(p, 'CBL', 'CCS'); const ELP = poNo(p, 'ELP', 'CCS');
     at(2, 16); await bindPo(p, poNo(p, 'VLV', 'EVG'), F);
     at(2, 16); await toAck(p, CBL, F);
-    at(1, 16); await prj.poSendForAck(PROC, p.id, { number: CBL, signed_by: 'PD', signed_date: day(-1), sent_date: day(-1), expected_by: day(-1), note: 'Sent by e-mail.' }, await poPdfFile(p, CBL));
+    at(1, 16); await prj.poSendForAck(PROC, p.id, { number: CBL, sent_date: day(-1), expected_by: day(-1), note: 'Sent by e-mail.' }, await poPdfFile(p, CBL));
     at(2, 16); await allApprove(p, ELP, F);
     at(1, 16); await prj.poSendToClient(PM, p.id, { number: ELP, sent_date: day(-1), expected_by: day(4) }, await poPdfFile(p, ELP));
     at(0, 8); await prj.poClientAnswer(PM, p.id, { number: ELP, result: 'approved_comments', date: day(0), comment: 'Approved; send the MCC drawings with the first submittal.' }, doc('Client approval ' + ELP));

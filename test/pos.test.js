@@ -50,11 +50,12 @@ async function approvedAll(c, id, number) {
   await c.projects.poReview(c.PC, id, { number, result: 'approved' });
   await c.projects.poReview(c.CPO, id, { number, result: 'approved' });
 }
-async function binding(c, id, number) {
+async function binding(c, id, number, receive = true) {
   await approvedAll(c, id, number);
   await c.projects.poClientNotNeeded(c.PM, id, { number, reason_code: 'NOT_IN_CONTRACT' });
-  await c.projects.poSendForAck(c.PROC, id, { number, signed_by: 'CPO', signed_date: '2026-12-01', sent_date: '2026-12-01', expected_by: '2026-12-05' }, await pdf(c, id, number, rev(c, id, number)));
+  await c.projects.poSendForAck(c.PROC, id, { number, sent_date: '2026-12-01', expected_by: '2026-12-05' }, await pdf(c, id, number, rev(c, id, number)));
   await c.projects.poAck(c.PROC, id, { number, result: 'acknowledged', date: '2026-12-01' }, file('signed.pdf'));
+  if (receive) await c.projects.poReceive(c.PM, id, { number });
 }
 
 test('PM approval of a package makes one draft PO per vendor at once, named by project, package and vendor', async () => {
@@ -201,21 +202,31 @@ test('Client (PM, per PO): not needed or sent; rejection routed by reason (PO da
   assert.equal(po(c, id, E).status, 'to_ack');
 });
 
-test('Vendor acknowledgement is mandatory: signed file -> binding; an edit request -> new revision, full round; all binding -> shipping', async () => {
+test('Signatures with each approval; acknowledgement mandatory -> binding; edit request -> new revision; PM receives each PO; all received -> shipping', async () => {
   const c = setup();
   const { id, no } = await project(c);
   const N = 'PO-' + no + '-GRP-FRP';
   await approvedAll(c, id, N);
   await c.projects.poClientNotNeeded(c.PM, id, { number: N, reason_code: 'NOT_IN_CONTRACT' });
-  await assert.rejects(c.projects.poSendForAck(c.PROC, id, { number: N, sent_date: '2026-12-01', expected_by: '2026-12-05' }, await pdf(c, id, N, 0)), /signed the PO for us/);
-  await assert.rejects(c.projects.poSendForAck(c.PROC, id, { number: N, signed_by: 'CPO', signed_date: '2026-12-02', sent_date: '2026-12-01', expected_by: '2026-12-05' }, await pdf(c, id, N, 0)), /on or before the day it is sent/);
-  await c.projects.poSendForAck(c.PROC, id, { number: N, signed_by: 'CPO', signed_date: '2026-12-01', sent_date: '2026-12-01', expected_by: '2026-12-05' }, await pdf(c, id, N, 0));
+  // Every approval signed the revision automatically (demo signatures); the acknowledgement is still to sign.
+  const sig = po(c, id, N).revisions[0].signatures;
+  assert.deepEqual(sig.map((g) => [g.side, !!g.date]), [['Vendor (draft accepted)', true], ['Project Control', true], ['CPO', true], ['Vendor acknowledgement', false]]);
+  await c.projects.poSendForAck(c.PROC, id, { number: N, sent_date: '2026-12-01', expected_by: '2026-12-05' }, await pdf(c, id, N, 0));
   await assert.rejects(c.projects.poAck(c.PROC, id, { number: N, result: 'acknowledged', date: '2026-12-01' }, null), /Attach the vendor's acknowledgement/);
   await c.projects.poAck(c.PROC, id, { number: N, result: 'edit', date: '2026-12-01', comment: 'Change delivery to 10 weeks' });
   assert.equal(po(c, id, N).label, N + '-R01');
   assert.equal(po(c, id, N).status, 'draft');
-  await binding(c, id, N);
+  await binding(c, id, N, false);
   assert.equal(po(c, id, N).status, 'binding');
+  assert.equal(po(c, id, N).status_label, 'Binding: PM to acknowledge receipt');
+  assert.ok(po(c, id, N).revisions[1].signatures.every((g) => g.date), 'all sides signed once acknowledged');
+  assert.ok(c.projects.load(id).action_by.includes('PM'));
+  // Handover: the PM receives it from Procurement before dealing with the vendor.
+  await assert.rejects(c.projects.logRfv(c.PM, id, { number: N, changes: ['price'], date: '2026-12-01', comment: 'x' }, file()), /Acknowledge receipt/);
+  await assert.rejects(c.projects.poReceive(c.PROC, id, { number: N }), /Only Project Manager/);
+  await c.projects.poReceive(c.PM, id, { number: N, note: 'Received.' });
+  await assert.rejects(c.projects.poReceive(c.PM, id, { number: N }), /already received/);
+  assert.equal(po(c, id, N).status_label, 'Binding');
   assert.equal(c.projects.load(id).step, 'po');
   await binding(c, id, 'PO-' + no + '-ELP-VPS');
   await binding(c, id, 'PO-' + no + '-ELP-CCS');

@@ -12,7 +12,8 @@
 //   client   the client's answer (recorded by the Project Manager)
 //   to_ack   Procurement sends the approved PO for the vendor's acknowledgement (mandatory)
 //   ack      the vendor acknowledges (signed file) -> binding; asks for an edit -> new revision
-//   binding  after that, changes only as a Request for Variation (vendor -> PM -> Procurement):
+//   binding  handed over: the PM acknowledges receipt (Procurement's part ends); after that,
+//            changes only as a Request for Variation (vendor -> PM -> Procurement):
 //            an addendum (price, quantity, delivery, payment, incoterm; never the item) approved by the PM
 // Any change before the acknowledgement is a NEW REVISION that goes round again from the draft:
 //   vendor comments, a Project Control / CPO / client rejection for price, terms or PO data, an edit request.
@@ -27,7 +28,7 @@ const { COUNTRIES, cleanDelivery, cleanPayment } = require('./terms');
 
 const PO_STATUS = {
   draft: 'Draft: Procurement', review: 'With the vendor, Project Control and the CPO', approved: 'Approved: client decision (PM)',
-  client: 'With the client', to_ack: 'Approved: sign and send for the vendor\'s acknowledgement', ack: 'Waiting for the vendor\'s acknowledgement',
+  client: 'With the client', to_ack: 'Approved and signed: send for the vendor\'s acknowledgement', ack: 'Waiting for the vendor\'s acknowledgement',
   binding: 'Binding', superseded: 'Superseded by the next revision', rejected: 'Rejected: next revision', cancelled: 'Cancelled: package back to RFQ',
 };
 const FIELDS = ['type', 'site', 'care_of', 'client_contract_no', 'vat'];
@@ -78,6 +79,7 @@ const methods = {
       if (r.status === 'review') { if (!r.vendor) a.add('PROC'); if (!r.pc) a.add('PC'); if (!r.cpo) a.add('CPO'); }
       if (['approved', 'client'].includes(r.status)) a.add('PM');
       if (['to_ack', 'ack'].includes(r.status)) a.add('PROC');
+      if (r.status === 'binding' && !s.received) a.add('PM');
       const v = (s.rfv || []).find((x) => !['refused', 'attached'].includes(x.status));
       if (v) a.add(v.status === 'proc' ? 'PROC' : 'PM');
     }
@@ -88,7 +90,7 @@ const methods = {
   poCounts(id) {
     const f = this.posFile(id);
     if (!f) return null;
-    const c = { total: 0, draft: 0, tech: 0, review: 0, vendor: 0, pc: 0, cpo: 0, approved: 0, client: 0, client_overdue: 0, to_ack: 0, ack: 0, ack_overdue: 0, review_overdue: 0, binding: 0, cancelled: 0, rfv_pm: 0, rfv_proc: 0 };
+    const c = { total: 0, draft: 0, tech: 0, review: 0, vendor: 0, pc: 0, cpo: 0, approved: 0, client: 0, client_overdue: 0, to_ack: 0, ack: 0, ack_overdue: 0, review_overdue: 0, binding: 0, to_receive: 0, cancelled: 0, rfv_pm: 0, rfv_proc: 0 };
     const today = this.today();
     for (const s of f.pos) {
       if (s.status === 'cancelled') { c.cancelled++; continue; }
@@ -100,7 +102,7 @@ const methods = {
       if (r.status === 'client') { c.client++; if (r.client.expected_by < today) c.client_overdue++; }
       if (r.status === 'to_ack') c.to_ack++;
       if (r.status === 'ack') { c.ack++; if (r.ack_sent.expected_by < today) c.ack_overdue++; }
-      if (r.status === 'binding') c.binding++;
+      if (r.status === 'binding') { c.binding++; if (!s.received) c.to_receive++; }
       for (const v of s.rfv || []) { if (['logged', 'pm_review'].includes(v.status)) c.rfv_pm++; if (v.status === 'proc') c.rfv_proc++; }
     }
     return c;
@@ -130,9 +132,9 @@ const methods = {
       const r = cur(s);
       return {
         ...s, label: this.poLabel(s), status: s.status === 'cancelled' ? 'cancelled' : r.status,
-        status_label: s.status === 'cancelled' ? PO_STATUS.cancelled : r.status === 'draft' && r.tech_check && !r.tech_check.result ? 'Draft: Technical checks the item change' : PO_STATUS[r.status],
+        status_label: s.status === 'cancelled' ? PO_STATUS.cancelled : r.status === 'draft' && r.tech_check && !r.tech_check.result ? 'Draft: Technical checks the item change' : r.status === 'binding' && !s.received ? 'Binding: PM to acknowledge receipt' : PO_STATUS[r.status],
         overdue: (r.status === 'review' && !r.vendor && r.sent.expected_by < today) || (r.status === 'client' && r.client.expected_by < today) || (r.status === 'ack' && r.ack_sent.expected_by < today),
-        revisions: s.revisions.map((x) => ({ ...x, label: this.poLabel(s, x.rev), status_label: PO_STATUS[x.status] })),
+        revisions: s.revisions.map((x) => ({ ...x, label: this.poLabel(s, x.rev), status_label: PO_STATUS[x.status], signatures: this.poSignatures(s, x, p.client_id) })),
         effective: r.status === 'binding' ? this.effective(s) : null,
       };
     });
@@ -223,7 +225,7 @@ const methods = {
     else {
       const f = this.posFile(p.id);
       const live = f ? f.pos.filter((s) => s.status !== 'cancelled') : [];
-      const lines = new Set(live.filter((s) => cur(s).status === 'binding').flatMap((s) => cur(s).lines.map((l) => l.line_id)));
+      const lines = new Set(live.filter((s) => cur(s).status === 'binding' && s.received).flatMap((s) => cur(s).lines.map((l) => l.line_id)));
       const all = Object.values(r.packages).every((q) => Object.keys(q.revisions[q.revisions.length - 1].items).every((lid) => lines.has(lid)));
       if (all && live.length) to = 'shipping';
     }
@@ -510,23 +512,15 @@ const methods = {
       const due = this.checkDate(input.expected_by, 'Acknowledgement expected by');
       if (date > this.today()) throw new RuleError('The sent date cannot be in the future.');
       if (due < date) throw new RuleError('"Acknowledgement expected by" cannot be before the sent date.');
-      // Signed by us before it goes to the vendor: who signed and when (on or after the approval, not after sending).
-      const { LISTS } = require('./terms');
-      const signer = LISTS.po_signatories.find((x) => x.code === input.signed_by);
-      if (!signer) throw new RuleError('Choose who signed the PO for us (internal signature).');
-      const signedOn = this.checkDate(input.signed_date, 'Signed on');
-      if (signedOn > date) throw new RuleError('The PO must be signed by us on or before the day it is sent (' + date + ').');
-      const approvedOn = String((r.cpo && r.cpo.at) || '').slice(0, 10);
-      if (approvedOn && signedOn < approvedOn) throw new RuleError('The PO cannot be signed before it was approved (' + approvedOn + ').');
       const label = this.poLabel(s);
-      if (!file) throw new RuleError('Upload the PO signed by us and sent for acknowledgement (PDF of ' + label + ').');
+      if (!file) throw new RuleError('Upload the PO sent for acknowledgement (PDF of ' + label + ').');
       if (!isPdf(file)) throw new RuleError('The PO sent must be a PDF file.');
       const ref = readRef(file.buffer);
       if (ref && (ref.number !== s.number || ref.rev !== r.rev)) throw new RuleError('This file is ' + ref.number + '-R' + pad2(ref.rev) + ', not ' + label + '. Download the PDF of ' + label + ' and upload that one.');
       const doc = this.addProjectDoc(id, user, 'po_for_ack', file, { po: label, ref_check: ref ? 'matched' : 'not_found' });
-      r.ack_sent = { date, expected_by: due, signed_by: signer.code, signed_by_label: signer.label, signed_date: signedOn, note: String(input.note || '').trim(), doc_id: doc.id, by: user.id, at: this.stamp() };
+      r.ack_sent = { date, expected_by: due, note: String(input.note || '').trim(), doc_id: doc.id, by: user.id, at: this.stamp() };
       r.status = 'ack';
-      this.finish(user, p, f, 'po_sent_for_ack', { po: label, vendor_id: s.vendor_id, signed_by: signer.label, sent_date: date, expected_by: due, doc_id: doc.id });
+      this.finish(user, p, f, 'po_sent_for_ack', { po: label, vendor_id: s.vendor_id, sent_date: date, expected_by: due, doc_id: doc.id });
       return r;
     });
   },
@@ -544,7 +538,7 @@ const methods = {
         const doc = this.addProjectDoc(id, user, 'po_ack', file, { po: label });
         r.ack = { result: 'acknowledged', date, comment, doc_id: doc.id, by: user.id, at: this.stamp() };
         r.status = 'binding'; s.binding_at = this.stamp();
-        this.finish(user, p, f, 'po_binding', { po: label, vendor_id: s.vendor_id, date, doc_id: doc.id, notify: ['PM'] });
+        this.finish(user, p, f, 'po_binding', { po: label, vendor_id: s.vendor_id, date, doc_id: doc.id, notify: ['PM'] }); // handed over: PM acknowledges receipt
         return r;
       }
       if (!comment) throw new RuleError('Say what the vendor wants changed.');
@@ -553,6 +547,33 @@ const methods = {
       this.newRev(user, s, 'ack_edit', 'superseded');
       this.finish(user, p, f, 'po_new_rev', { po: label, next: this.poLabel(s), why: 'ack_edit', comment, notify: ['PC', 'CPO', 'PM'] });
       return r;
+    });
+  },
+
+  // Fake signatures (demo): every approval signs the revision automatically.
+  // [{ side, signer, date (YYYY-MM-DD) | null, note }]: date null = not signed yet.
+  poSignatures(s, r, clientId) {
+    const d = (x) => (x ? String(x).slice(0, 10) : null);
+    const vendor = this.master.companyName(s.vendor_id);
+    const out = [
+      { side: 'Vendor (draft accepted)', signer: 'Authorised signatory · ' + vendor, date: r.vendor && r.vendor.result === 'accepted' ? r.vendor.date : null },
+      { side: 'Project Control', signer: 'Project Control', date: r.pc && r.pc.result === 'approved' ? d(r.pc.at) : null },
+      { side: 'CPO', signer: 'CPO', date: r.cpo && r.cpo.result === 'approved' ? d(r.cpo.at) : null },
+    ];
+    if (r.client && r.client.needed) out.push({ side: 'Client', signer: 'Client representative · ' + this.master.companyName(clientId), date: r.client.answer && r.client.answer.result !== 'rejected' ? r.client.answer.date : null });
+    out.push({ side: 'Vendor acknowledgement', signer: 'Authorised signatory · ' + vendor, date: r.ack && r.ack.result === 'acknowledged' ? r.ack.date : null, note: 'signed and stamped' });
+    return out;
+  },
+
+  // Handover: after the vendor's acknowledgement the PM acknowledges receipt of the PO from Procurement.
+  // From then on the PM deals with the vendor (Requests for Variation).
+  async poReceive(user, id, input) {
+    return this.store.withLock(id, () => {
+      const { p, f, s } = this.poContext(user, id, input.number, ['PM'], ['binding']);
+      if (s.received) throw new RuleError(this.poLabel(s) + ' was already received on ' + String(s.received.at).slice(0, 10) + '.');
+      s.received = { by: user.id, at: this.stamp(), note: String(input.note || '').trim() };
+      this.finish(user, p, f, 'po_received', { po: this.poLabel(s), vendor_id: s.vendor_id, note: s.received.note, notify: ['PROC'] });
+      return s;
     });
   },
 
@@ -567,6 +588,7 @@ const methods = {
   async logRfv(user, id, input, file) {
     return this.store.withLock(id, () => {
       const { p, f, s } = this.poContext(user, id, input.number, ['PM'], ['binding']);
+      if (!s.received) throw new RuleError('Acknowledge receipt of ' + this.poLabel(s) + ' from Procurement first.');
       if ((s.rfv || []).some((x) => !['refused', 'attached'].includes(x.status))) throw new RuleError('A Request for Variation is already open on ' + this.poLabel(s) + ': finish it first.');
       const changes = [...new Set(input.changes || [])];
       if (!changes.length) throw new RuleError('Tick what the vendor wants to change.');

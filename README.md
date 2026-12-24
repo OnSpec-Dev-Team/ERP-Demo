@@ -42,8 +42,8 @@ Then open http://localhost:3100.
 | 5 | **Draft PO**: one PO per package and vendor (`PO-2605-VLV-EVG-R00`), made when the PM approves the package; Procurement completes it | **Live**. See [docs/stage-05-po.md](docs/stage-05-po.md) |
 | 6 | **PO approvals**: vendor, Project Control and CPO in parallel; any change = new revision; vendor / technical reasons → RFQ | **Live** |
 | 7 | **Client approval**: Project Manager, per PO: not needed or sent; rejection routed by reason | **Live** |
-| 8 | **Vendor acknowledgement**: mandatory, signed PO → binding | **Live** |
-| 9 | **Variations**: Request for Variation (PM) → addendum (Procurement, vendor-signed) → PM approves (`-A01`) | **Live** |
+| 8 | **Vendor acknowledgement**: mandatory, per PO, signed PO → binding. Every approval signs the PO automatically (demo signatures) | **Live** |
+| 9 | **Handover & variations**: PM acknowledges receipt of each binding PO; then Request for Variation (PM) → addendum (Procurement, vendor-signed) → PM approves (`-A01`) | **Live** |
 | 10–11 | Shipping, Payment | Planned |
 
 ## Documents

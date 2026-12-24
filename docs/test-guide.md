@@ -131,7 +131,8 @@ Rules: [stage-05-po.md](stage-05-po.md). Every project has a **POs** tab: the li
 | F1 | Project Manager | `PRJ-2606` Dosing (client answer overdue) → **Record the client's answer**: Rejected, *Delivery site*. | `R01` for Procurement, full round again. |
 | F2 | Project Manager | `PRJ-2606` Instruments → **Client approval not needed**. | *Approved: send for the vendor's acknowledgement* (Procurement). |
 | F3 | Procurement | `PRJ-2607` Valves → **Send for acknowledgement →**, then **Record the acknowledgement**: *Asks for an edit*, `VENDOR-04…`. | `R01`: full round again (vendor, PC, CPO, client, acknowledgement). |
-| F4 | Procurement | `PRJ-2608` Cables (acknowledgement overdue) → Acknowledged, `VENDOR-03…`. | Binding. |
+| F4 | Procurement | `PRJ-2608` Cables (acknowledgement overdue) → Acknowledged, `VENDOR-03…`. | *Binding: PM to acknowledge receipt*. Every side shows ✓ Signed in **Signatures (demo)** and on the PDF. |
+| F4b | Project Manager | Same PO → **Acknowledge receipt from Procurement →**. | Binding; **Log a Request for Variation** appears (not before). |
 | F5 | Procurement | `PRJ-2609` Steel Line Piping draft → send → vendor **Refused** (`VENDOR-05…`). | PO cancelled; Valves back to RFQ; when approved again a new draft PO is made. |
 
 ## Scenario G: variations (`PRJ-2610`, `PRJ-2611`)
@@ -149,7 +150,7 @@ Rules: [stage-05-po.md](stage-05-po.md). Every project has a **POs** tab: the li
 | `PRJ-2604` Sludge Dewatering Unit | Three drafts, nothing sent. |
 | `PRJ-2605` Reservoir Inlet Works | Valves `R01` after a PC rejection (client contract no.); Instruments with the vendor and CPO; Cables vendor answer overdue. |
 | `PRJ-2606` Disinfection Building | Dosing with the client (overdue); Instruments approved, PM to decide; MCC `R01` after vendor comments. |
-| `PRJ-2607` Pump Station Spares | Valves to send for acknowledgement; Cables binding. |
+| `PRJ-2607` Pump Station Spares | Valves to send for acknowledgement; Cables binding, waiting for the **PM to acknowledge receipt**. |
 | `PRJ-2608` Booster Station BS-5 | Every step at once: binding, acknowledgement overdue, make / model change with Technical (`R01`), client approved, a draft. |
 | `PRJ-2609` Filtration Plant | EuroValve refused (cancelled), Valves re-quoted to Steel Line Piping: new draft; Cables binding. |
 | `PRJ-2610` Clear Water Tank | All binding (ready for shipping); a Request for Variation waiting for the PM. |
