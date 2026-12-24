@@ -41,6 +41,18 @@ function createApp(opts = {}) {
   }
   app.use(express.json({ limit: '2mb' }));
   app.use(express.static(path.join(__dirname, '..', 'public')));
+  // Test files (fake): offers, letters, addenda, BOQs… for end users to download and upload back in the demo.
+  const TEST = path.join(__dirname, '..', 'test-data');
+  app.use('/test-data', express.static(TEST));
+  app.get('/api/test-files', (req, res) => {
+    const fs = require('fs');
+    const dirs = fs.existsSync(TEST) ? fs.readdirSync(TEST).filter((d) => fs.statSync(path.join(TEST, d)).isDirectory()).sort() : [];
+    res.json(dirs.map((d) => {
+      const readme = path.join(TEST, d, 'README.md');
+      const intro = fs.existsSync(readme) ? (fs.readFileSync(readme, 'utf8').split('\n').find((l) => l.trim() && !l.startsWith('#') && !l.startsWith('|')) || '') : '';
+      return { folder: d, intro, files: fs.readdirSync(path.join(TEST, d)).filter((f) => f !== 'README.md').sort() };
+    }));
+  });
 
   const wrap = (fn) => (req, res, next) => Promise.resolve().then(() => fn(req, res)).catch(next);
   const who = (req) => master.user(req.get('X-User-Id'));

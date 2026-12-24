@@ -3,7 +3,9 @@
 // real workflow actions (not written by hand), so each one passes the same rules
 // and gets a real history. Dates are relative to the day you run the seed.
 //
-//   npm run seed            -> wipe data/ and rebuild
+//   npm run seed            -> wipe data/ and rebuild (every sample, used by the tests)
+//   npm run seed:demo       -> wipe data/ and rebuild the end-user test set only:
+//                              1 tender just received + 2 awarded tenders waiting for the PM to open as projects
 
 const fs = require('fs');
 const path = require('path');
@@ -44,7 +46,12 @@ async function seed(dataDir, opts = {}) {
   const PC = U['PC'];
   const CPO = U['CPO'];
 
-  const doc = (title) => ({ originalname: title.replace(/[^A-Za-z0-9]+/g, '-') + '.pdf', buffer: fakePdf(title) });
+  const doc = (title) => {
+    const real = path.join(ROOT, 'test-data', title); // a physical sample file (e.g. tenders/TENDER-01-….pdf)
+    if (/\.(pdf|xlsx)$/i.test(title) && fs.existsSync(real)) return { originalname: path.basename(real), buffer: fs.readFileSync(real) };
+    return { originalname: title.replace(/[^A-Za-z0-9]+/g, '-') + '.pdf', buffer: fakePdf(title) };
+  };
+  const demo = opts.set === 'demo';
 
   // Fake price book. Procurement fills the estimate sheet: group per item, one vendor + currency per group, unit price per item.
   const vendorsFor = (disc) => master.companies.filter((c) => c.roles.includes('vendor') && (c.disciplines || []).includes(disc));
@@ -111,6 +118,7 @@ async function seed(dataDir, opts = {}) {
 
   const L = (item_no, description, discipline, unit, qty, base_usd) => ({ item_no, description, discipline, unit, qty, base_usd });
 
+  if (!demo) {
   // ---------- 1. Awarded (full path, with a client addendum = Rev 1) ----------
   {
     const t = await newTender(40, BD, { name: 'Water Treatment Plant Expansion – Phase 2 (fake)', client_id: 'CMP-0001', client_ref: 'NWA/T/2026/045', submission_deadline: day(-12), currency: 'USD' },
@@ -350,6 +358,8 @@ async function seed(dataDir, opts = {}) {
     await svc.retender(BD2, lostId, { client_ref: 'NWA/T/2026/019-R', submission_deadline: day(25), name: 'Sludge Dewatering Facility – Re-tender (fake)' });
   }
 
+  }
+
   // Supply-only tender driven straight to Awarded (used for the Award stage samples).
   async function quickAward(daysAgo, spec) {
     const t = await newTender(daysAgo, BD, spec.tender, spec.docs);
@@ -369,6 +379,33 @@ async function seed(dataDir, opts = {}) {
     return t;
   }
 
+  if (demo) {
+    // End-user test set. Everything uses the physical files in test-data/.
+    // A. Just received by BD: run the whole tender flow (import test-data/boq/BOQ-01-Pump-Station-Rev0.xlsx).
+    await newTender(0, BD, { name: 'Pump Station PS-1 (fake)', client_id: 'CMP-0001', client_ref: 'NWA/T/2026/101', submission_deadline: day(21), currency: 'USD' },
+      ['tenders/TENDER-01-Pump-Station-ITT.pdf']);
+    // B. Awarded, waiting for the PM to open it: open it FIRST so it becomes PRJ-2601 (offers OFFER-04 cables, OFFER-05 civil).
+    await quickAward(30, {
+      tender: { name: 'Water Treatment Plant WTP-1 (fake)', client_id: 'CMP-0001', client_ref: 'NWA/T/2026/045', submission_deadline: day(-20), currency: 'USD' },
+      docs: ['Invitation NWA-045'],
+      info: { consultant_id: 'CMP-0011', scope: { description: 'Pipes, valves, dosing, MCC, cables and pump house civil works.', disciplines: ['piping', 'mechanical', 'electrical', 'civil'] }, dates: { expected_start: day(30), duration_months: 10 } },
+      lines: [L('1.1', 'GRP pipe DN300 PN10', 'piping', 'm', 850, 95), L('1.3', 'Butterfly valve DN300', 'piping', 'nos', 24, 780), L('2.1', 'Chemical dosing pump skid', 'mechanical', 'set', 4, 18500),
+        L('3.1', 'MCC panel 400V', 'electrical', 'nos', 2, 42000), L('3.2', 'LV power cable 4x95 mm2', 'electrical', 'm', 1600, 38), L('4.1', 'Reinforced concrete for pump house', 'civil', 'm3', 320, 210)],
+      markups: { overhead_pct: 8, contingency_pct: 5, margin_pct: 10 },
+      awardDaysAgo: 2,
+    });
+    // C. Awarded, waiting for the PM: open it SECOND so it becomes PRJ-2602 (offers OFFER-01 pumps, OFFER-02 valves, OFFER-03 panel).
+    await quickAward(26, {
+      tender: { name: 'Lift Station LS-1 (fake)', client_id: 'CMP-0002', client_ref: 'RSP-LS-01', submission_deadline: day(-16), currency: 'USD' },
+      docs: ['Invitation RSP-LS-01'],
+      info: { consultant_id: 'CMP-0013', scope: { description: 'Supply of lift pumps, isolation valves and their control panel.', disciplines: ['mechanical', 'piping', 'electrical'] }, dates: { expected_start: day(30), duration_months: 6 } },
+      lines: [L('1', 'Horizontal split-case pump 300 l/s', 'mechanical', 'nos', 3, 54000), L('2', 'Gate valve DN400', 'piping', 'nos', 6, 3900), L('3', 'Pump control panel with VFD', 'electrical', 'nos', 1, 31000)],
+      markups: { overhead_pct: 7, contingency_pct: 4, margin_pct: 11 },
+      awardDaysAgo: 1,
+    });
+  }
+
+  if (!demo) {
   // ---------- 10. Awarded, project opened and packaged, waiting for Procurement acknowledgement ----------
   {
     const t = await quickAward(35, {
@@ -681,6 +718,8 @@ async function seed(dataDir, opts = {}) {
     at(0, 9); await prj.acknowledge(PROC, p.id);
   }
 
+  }
+
   // Notifications: what happened before today counts as already read, so each department
   // starts with only the newest ones unread.
   {
@@ -695,6 +734,7 @@ async function seed(dataDir, opts = {}) {
     }
   }
 
+  fs.writeFileSync(path.join(dataDir, 'seed-set.txt'), (opts.set || 'full') + '\n');
   return { store, master, svc, prj };
 }
 
@@ -721,7 +761,7 @@ function fakePdf(title) {
 module.exports = { seed, fakePdf };
 
 if (require.main === module) {
-  seed(path.join(ROOT, 'data'))
+  seed(path.join(ROOT, 'data'), { set: process.argv.includes('--demo') ? 'demo' : 'full' })
     .then(({ svc, prj }) => {
       for (const s of svc.list()) console.log(s.id.padEnd(15), s.status.padEnd(10), s.step_label.padEnd(22), s.name);
       for (const p of prj.list()) console.log(p.id.padEnd(15), p.status.padEnd(10), p.step_label.padEnd(28), p.name, '<-', p.tender_id);

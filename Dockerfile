@@ -2,7 +2,7 @@
 FROM node:22-alpine
 
 WORKDIR /app
-ENV NODE_ENV=production PORT=3100
+ENV NODE_ENV=production PORT=3100 SEED_SET=demo
 
 # Dependencies first: this layer is reused from the build cache while package*.json are unchanged.
 COPY package.json package-lock.json ./

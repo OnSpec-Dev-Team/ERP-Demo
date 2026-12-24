@@ -184,8 +184,8 @@
   const clock = (iso) => (iso.slice(0, 10) === today() ? iso.slice(11, 16) : iso.slice(5, 10));
 
   // Each department sees only the pages of its own job; the server enforces the same rules.
-  const PAGES = { dashboard: ['#/dashboard', 'Dashboard'], tenders: ['#/tenders', 'Tenders'], handoffs: ['#/handoffs', 'Ready for Award'], projects: ['#/projects', 'Projects'], cycle: ['#/cycle', 'Workflow'] };
-  const can = (pg) => pg === 'dashboard' || pg === 'notifications' || S.pages.includes(pg);
+  const PAGES = { dashboard: ['#/dashboard', 'Dashboard'], tenders: ['#/tenders', 'Tenders'], handoffs: ['#/handoffs', 'Ready for Award'], projects: ['#/projects', 'Projects'], cycle: ['#/cycle', 'Workflow'], files: ['#/files', 'Test files'] };
+  const can = (pg) => pg === 'dashboard' || pg === 'notifications' || pg === 'files' || S.pages.includes(pg);
   const home = () => '#/dashboard';
   async function loadMe() {
     const r = await api('GET', '/api/me');
@@ -205,7 +205,7 @@
     const top = $('#top');
     if (!S.user) { top.innerHTML = ''; top.hidden = true; return; }
     top.hidden = false;
-    const nav = ['dashboard'].concat(S.pages).map((k) => { const n = (S.waiting || {})[k]; return '<a href="' + PAGES[k][0] + '"' + (k === active ? ' class="on" aria-current="page"' : '') + '>' + PAGES[k][1] + (n ? '<span class="nb">' + n + '</span>' : '') + '</a>'; }).join('');
+    const nav = ['dashboard'].concat(S.pages.filter((k) => PAGES[k]), ['files']).map((k) => { const n = (S.waiting || {})[k]; return '<a href="' + PAGES[k][0] + '"' + (k === active ? ' class="on" aria-current="page"' : '') + '>' + PAGES[k][1] + (n ? '<span class="nb">' + n + '</span>' : '') + '</a>'; }).join('');
     top.innerHTML = '<div class="tb"><a class="brand" href="#/dashboard"><span class="logo"><img src="/brand/onspec-light.png" alt="OnSpec"></span><span class="sep"></span><span class="app">EPC ERP</span></a>' +
       '<nav class="tnav" aria-label="Main">' + nav + '</nav><div class="tright">' +
       '<a class="tic" href="#/notifications" title="Notifications" aria-label="Notifications, ' + (S.unread || 0) + ' unread">' + ICON.bell + (S.unread ? '<span class="nb">' + S.unread + '</span>' : '') + '</a>' +
@@ -238,6 +238,16 @@
   }
 
   // ---------- router ----------
+  // Test files: fake documents to download and upload back where the demo asks for a file (every upload is optional).
+  async function viewFiles(view) {
+    const list = await (await fetch('/api/test-files')).json();
+    const NAME = { boq: 'BOQ Excel files (tender: Extract information → Import Excel)', tenders: 'Tender invitations and addenda (BD)', offers: 'Vendor offers (Procurement: RFQ & evaluation)', tbe: 'Technical evaluations (Technical: TBE)', po: 'Client answers and sample POs', 'vendor-answers': 'Vendor letters and signed addenda (POs tab)' };
+    const ORDER = ['tenders', 'boq', 'offers', 'tbe', 'po', 'vendor-answers'];
+    list.sort((a, b) => (ORDER.indexOf(a.folder) + 99) % 99 - (ORDER.indexOf(b.folder) + 99) % 99);
+    view.innerHTML = page(hero({ eyebrow: 'Fake data · demo only', title: 'Test files', lead: 'Download a file, then upload it where the demo asks for one. Every upload is optional; an uploaded file is listed in the record\'s History. Each file ends with the values to enter.', short: true }),
+      list.map((d) => card(esc(NAME[d.folder] || d.folder), d.files.length + ' file(s)', '<div class="card-b">' + (d.intro ? '<p class="small muted" style="margin:0 0 8px">' + esc(d.intro.replace(/\*\*|`/g, '').replace(/ Rebuild with .*$/, '')) + '</p>' : '') +
+        '<ul class="small" style="margin:0;padding-left:18px">' + d.files.map((f) => '<li><a href="/test-data/' + encodeURIComponent(d.folder) + '/' + encodeURIComponent(f) + '" download>' + esc(f) + '</a></li>').join('') + '</ul></div>')).join(''));
+  }
   async function route() {
     const h = location.hash.replace(/^#/, '') || '/';
     const view = $('#view');
@@ -261,6 +271,7 @@
       else if (h === '/projects') await viewProjects(view);
       else if ((m = h.match(/^\/p\/(PRJ-\d{4,})(?:\/(\w+))?$/))) await viewProject(view, m[1], m[2]);
       else if (h === '/cycle') viewCycle(view);
+      else if (h === '/files') await viewFiles(view);
       else if ((m = h.match(/^\/t\/(TND-\d{4}-\d{4})(?:\/(\w+))?$/))) await viewTender(view, m[1], m[2]);
       else view.innerHTML = page(hero({ title: 'Page not found', short: true }), card('', '', '<div class="empty"><a href="' + home() + '">Go to your dashboard</a></div>'));
     } catch (e) {

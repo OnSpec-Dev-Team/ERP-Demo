@@ -12,12 +12,12 @@ const { test, expect, actAs, open } = require('./helpers');
 
 // The agreed menu per department (docs/access.md). Dashboard is always first.
 const MENU = {
-  BD: ['Dashboard', 'Tenders', 'Workflow'],
-  PROC: ['Dashboard', 'Tenders', 'Projects', 'Workflow'],
-  TECH: ['Dashboard', 'Projects', 'Workflow'],
-  PM: ['Dashboard', 'Ready for Award', 'Projects', 'Workflow'],
-  PC: ['Dashboard', 'Tenders', 'Ready for Award', 'Projects', 'Workflow'],
-  CPO: ['Dashboard', 'Projects', 'Workflow'],
+  BD: ['Dashboard', 'Tenders', 'Workflow', 'Test files'],
+  PROC: ['Dashboard', 'Tenders', 'Projects', 'Workflow', 'Test files'],
+  TECH: ['Dashboard', 'Projects', 'Workflow', 'Test files'],
+  PM: ['Dashboard', 'Ready for Award', 'Projects', 'Workflow', 'Test files'],
+  PC: ['Dashboard', 'Tenders', 'Ready for Award', 'Projects', 'Workflow', 'Test files'],
+  CPO: ['Dashboard', 'Projects', 'Workflow', 'Test files'],
 };
 const NAME = { BD: 'Business Development', PROC: 'Procurement', TECH: 'Technical', PM: 'Project Manager', PC: 'Project Control', CPO: 'CPO' };
 
