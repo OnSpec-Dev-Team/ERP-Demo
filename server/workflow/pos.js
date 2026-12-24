@@ -28,7 +28,7 @@ const { COUNTRIES, cleanDelivery, cleanPayment } = require('./terms');
 
 const PO_STATUS = {
   draft: 'Draft: Procurement', review: 'With the vendor, Project Control and the CPO', approved: 'Approved: client decision (PM)',
-  client: 'With the client', to_ack: 'Approved and signed: send for the vendor\'s acknowledgement', ack: 'Waiting for the vendor\'s acknowledgement',
+  client: 'With the client', to_ack: 'Approved and signed: record the vendor\'s acknowledgement', ack: 'Waiting for the vendor\'s acknowledgement',
   binding: 'Binding', superseded: 'Superseded by the next revision', rejected: 'Rejected: next revision', cancelled: 'Cancelled: package back to RFQ',
 };
 const FIELDS = ['type', 'site', 'care_of', 'client_contract_no', 'vat'];
@@ -360,14 +360,10 @@ const methods = {
       if (date > this.today()) throw new RuleError('The sent date cannot be in the future.');
       if (due < date) throw new RuleError('"Vendor answer expected by" cannot be before the sent date.');
       const label = this.poLabel(s);
-      if (!file) throw new RuleError('Upload the PO PDF sent to the vendor (Download PDF of ' + label + ').');
-      if (!isPdf(file)) throw new RuleError('The PO sent must be a PDF file.');
-      const ref = readRef(file.buffer);
-      if (ref && (ref.number !== s.number || ref.rev !== r.rev)) throw new RuleError('This file is ' + ref.number + '-R' + pad2(ref.rev) + ', not ' + label + '. Download the PDF of ' + label + ' and upload that one.');
-      const doc = this.addProjectDoc(id, user, 'po_sent', file, { po: label, ref_check: ref ? 'matched' : 'not_found' });
-      r.sent = { date, expected_by: due, note: String(input.note || '').trim(), doc_id: doc.id, ref_check: ref ? 'matched' : 'not_found', by: user.id, at: this.stamp() };
+      const { doc, ref } = this.poFile(id, user, s, r, file, 'po_sent');
+      r.sent = { date, expected_by: due, note: String(input.note || '').trim(), doc_id: doc ? doc.id : null, ref_check: ref, by: user.id, at: this.stamp() };
       r.status = 'review';
-      this.finish(user, p, f, 'po_sent', { po: label, vendor_id: s.vendor_id, sent_date: date, expected_by: due, value: r.totals.by_currency, doc_id: doc.id, notify: ['PC', 'CPO'] });
+      this.finish(user, p, f, 'po_sent', { po: label, vendor_id: s.vendor_id, sent_date: date, expected_by: due, value: r.totals.by_currency, doc_id: doc ? doc.id : null, notify: ['PC', 'CPO'] });
       return r;
     });
   },
@@ -421,7 +417,6 @@ const methods = {
       const date = this.checkDate(input.date, 'Answer date');
       if (date > this.today()) throw new RuleError('The answer date cannot be in the future.');
       if (date < r.sent.date) throw new RuleError('The answer date cannot be before the PO was sent (' + r.sent.date + ').');
-      if (!file && result !== 'refused') throw new RuleError('Attach the vendor\'s answer (signed PO, letter or e-mail): required unless the vendor refuses.');
       const comment = String(input.comment || '').trim();
       const a = { result, date, comment, by: user.id, at: this.stamp() };
       if (result === 'comments') {
@@ -467,14 +462,10 @@ const methods = {
       if (sent > this.today()) throw new RuleError('The sent date cannot be in the future.');
       if (due < sent) throw new RuleError('"Answer expected by" cannot be before the sent date.');
       const label = this.poLabel(s);
-      if (!file) throw new RuleError('Upload the PO PDF you sent to the client (Download PDF of ' + label + ').');
-      if (!isPdf(file)) throw new RuleError('The PO sent to the client must be a PDF file.');
-      const ref = readRef(file.buffer);
-      if (ref && (ref.number !== s.number || ref.rev !== r.rev)) throw new RuleError('This file is ' + ref.number + '-R' + pad2(ref.rev) + ', not ' + label + '. Download the PDF of ' + label + ' and upload that one.');
-      const doc = this.addProjectDoc(id, user, 'po_client', file, { po: label, ref_check: ref ? 'matched' : 'not_found' });
-      r.client = { needed: true, sent_date: sent, expected_by: due, note: String(input.note || '').trim(), doc_id: doc.id, ref_check: ref ? 'matched' : 'not_found', by: user.id, at: this.stamp(), answer: null };
+      const { doc, ref } = this.poFile(id, user, s, r, file, 'po_client');
+      r.client = { needed: true, sent_date: sent, expected_by: due, note: String(input.note || '').trim(), doc_id: doc ? doc.id : null, ref_check: ref, by: user.id, at: this.stamp(), answer: null };
       r.status = 'client';
-      this.finish(user, p, f, 'po_sent_to_client', { po: label, sent_date: sent, expected_by: due, doc_id: doc.id });
+      this.finish(user, p, f, 'po_sent_to_client', { po: label, sent_date: sent, expected_by: due, doc_id: doc ? doc.id : null });
       return r;
     });
   },
@@ -486,7 +477,6 @@ const methods = {
       const date = this.checkDate(input.date, 'Answer date');
       if (date > this.today()) throw new RuleError('The answer date cannot be in the future.');
       if (date < r.client.sent_date) throw new RuleError('The answer date cannot be before the PO was sent (' + r.client.sent_date + ').');
-      if (!file && input.result !== 'rejected') throw new RuleError('Attach the client\'s answer (letter, e-mail or signed PO): required when the client approves.');
       const comment = String(input.comment || '').trim();
       if (input.result !== 'approved' && !comment) throw new RuleError(input.result === 'rejected' ? 'A comment is mandatory: what does the client want changed?' : 'Write the client\'s comments.');
       const reason = input.result === 'rejected' ? this.master.reason('po_reject', input.reason_code) : null;
@@ -513,32 +503,27 @@ const methods = {
       if (date > this.today()) throw new RuleError('The sent date cannot be in the future.');
       if (due < date) throw new RuleError('"Acknowledgement expected by" cannot be before the sent date.');
       const label = this.poLabel(s);
-      if (!file) throw new RuleError('Upload the PO sent for acknowledgement (PDF of ' + label + ').');
-      if (!isPdf(file)) throw new RuleError('The PO sent must be a PDF file.');
-      const ref = readRef(file.buffer);
-      if (ref && (ref.number !== s.number || ref.rev !== r.rev)) throw new RuleError('This file is ' + ref.number + '-R' + pad2(ref.rev) + ', not ' + label + '. Download the PDF of ' + label + ' and upload that one.');
-      const doc = this.addProjectDoc(id, user, 'po_for_ack', file, { po: label, ref_check: ref ? 'matched' : 'not_found' });
-      r.ack_sent = { date, expected_by: due, note: String(input.note || '').trim(), doc_id: doc.id, by: user.id, at: this.stamp() };
+      const { doc } = this.poFile(id, user, s, r, file, 'po_for_ack');
+      r.ack_sent = { date, expected_by: due, note: String(input.note || '').trim(), doc_id: doc ? doc.id : null, by: user.id, at: this.stamp() };
       r.status = 'ack';
-      this.finish(user, p, f, 'po_sent_for_ack', { po: label, vendor_id: s.vendor_id, sent_date: date, expected_by: due, doc_id: doc.id });
+      this.finish(user, p, f, 'po_sent_for_ack', { po: label, vendor_id: s.vendor_id, sent_date: date, expected_by: due, doc_id: doc ? doc.id : null });
       return r;
     });
   },
   async poAck(user, id, input, file) {
     return this.store.withLock(id, () => {
-      const { p, f, s, r } = this.poContext(user, id, input.number, ['PROC'], ['ack']);
+      const { p, f, s, r } = this.poContext(user, id, input.number, ['PROC'], ['to_ack', 'ack']);
       if (!['acknowledged', 'edit'].includes(input.result)) throw new RuleError('Choose: acknowledged by the vendor, or the vendor asks for an edit.');
       const date = this.checkDate(input.date, 'Date');
       if (date > this.today()) throw new RuleError('The date cannot be in the future.');
-      if (date < r.ack_sent.date) throw new RuleError('The date cannot be before the PO was sent for acknowledgement (' + r.ack_sent.date + ').');
+      if (r.ack_sent && date < r.ack_sent.date) throw new RuleError('The date cannot be before the PO was sent for acknowledgement (' + r.ack_sent.date + ').');
       const comment = String(input.comment || '').trim();
       const label = this.poLabel(s);
       if (input.result === 'acknowledged') {
-        if (!file) throw new RuleError('Attach the vendor\'s acknowledgement (the PO signed and stamped by the vendor).');
-        const doc = this.addProjectDoc(id, user, 'po_ack', file, { po: label });
-        r.ack = { result: 'acknowledged', date, comment, doc_id: doc.id, by: user.id, at: this.stamp() };
+        const doc = file ? this.addProjectDoc(id, user, 'po_ack', file, { po: label }) : null;
+        r.ack = { result: 'acknowledged', date, comment, doc_id: doc ? doc.id : null, by: user.id, at: this.stamp() };
         r.status = 'binding'; s.binding_at = this.stamp();
-        this.finish(user, p, f, 'po_binding', { po: label, vendor_id: s.vendor_id, date, doc_id: doc.id, notify: ['PM'] }); // handed over: PM acknowledges receipt
+        this.finish(user, p, f, 'po_binding', { po: label, vendor_id: s.vendor_id, date, doc_id: doc ? doc.id : null, notify: ['PM'] }); // handed over: PM acknowledges receipt
         return r;
       }
       if (!comment) throw new RuleError('Say what the vendor wants changed.');
@@ -548,6 +533,18 @@ const methods = {
       this.finish(user, p, f, 'po_new_rev', { po: label, next: this.poLabel(s), why: 'ack_edit', comment, notify: ['PC', 'CPO', 'PM'] });
       return r;
     });
+  },
+
+  // An optional PO PDF: stored if given; when given its printed reference must be this PO revision.
+  // Returns { doc | null, ref: 'matched' | 'not_found' | null }.
+  poFile(id, user, s, r, file, type) {
+    if (!file) return { doc: null, ref: null };
+    const { readRef } = require('./po-pdf');
+    const label = this.poLabel(s);
+    if (!isPdf(file)) throw new RuleError('The PO file must be a PDF.');
+    const ref = readRef(file.buffer);
+    if (ref && (ref.number !== s.number || ref.rev !== r.rev)) throw new RuleError('This file is ' + ref.number + '-R' + pad2(ref.rev) + ', not ' + label + '. Download the PDF of ' + label + ' and upload that one, or send without a file.');
+    return { doc: this.addProjectDoc(id, user, type, file, { po: label, ref_check: ref ? 'matched' : 'not_found' }), ref: ref ? 'matched' : 'not_found' };
   },
 
   // Fake signatures (demo): every approval signs the revision automatically.
@@ -597,12 +594,11 @@ const methods = {
       if (date > this.today()) throw new RuleError('The request date cannot be in the future.');
       const comment = String(input.comment || '').trim();
       if (!comment) throw new RuleError('Describe the vendor\'s request.');
-      if (!file) throw new RuleError('Attach the vendor\'s request (letter or e-mail).');
-      const doc = this.addProjectDoc(id, user, 'rfv', file, { po: this.poLabel(s) });
+      const doc = file ? this.addProjectDoc(id, user, 'rfv', file, { po: this.poLabel(s) }) : null;
       s.rfv = s.rfv || [];
-      const v = { no: s.rfv.length + 1, status: 'logged', changes, date, comment, doc_id: doc.id, by: user.id, at: this.stamp(), decision: null, draft: null, returns: [] };
+      const v = { no: s.rfv.length + 1, status: 'logged', changes, date, comment, doc_id: doc ? doc.id : null, by: user.id, at: this.stamp(), decision: null, draft: null, returns: [] };
       s.rfv.push(v);
-      this.finish(user, p, f, 'rfv_logged', { po: this.poLabel(s), rfv: v.no, changes, comment, doc_id: doc.id });
+      this.finish(user, p, f, 'rfv_logged', { po: this.poLabel(s), rfv: v.no, changes, comment, doc_id: doc ? doc.id : null });
       return v;
     });
   },
@@ -662,11 +658,10 @@ const methods = {
     return this.store.withLock(id, () => {
       const { p, f, s, v } = this.rfvContext(user, id, input, ['PROC'], 'proc');
       if (!Object.keys(v.draft.lines).length && !Object.keys(v.draft.terms).length) throw new RuleError('The addendum changes nothing yet.');
-      if (!file) throw new RuleError('Attach the addendum signed by the vendor.');
-      const doc = this.addProjectDoc(id, user, 'addendum', file, { po: this.poLabel(s), rfv: v.no });
-      v.submitted = { doc_id: doc.id, by: user.id, at: this.stamp() };
+      const doc = file ? this.addProjectDoc(id, user, 'addendum', file, { po: this.poLabel(s), rfv: v.no }) : null;
+      v.submitted = { doc_id: doc ? doc.id : null, by: user.id, at: this.stamp() };
       v.status = 'pm_review';
-      this.finish(user, p, f, 'addendum_submitted', { po: this.poLabel(s), rfv: v.no, doc_id: doc.id, notify: ['PM'] });
+      this.finish(user, p, f, 'addendum_submitted', { po: this.poLabel(s), rfv: v.no, doc_id: doc ? doc.id : null, notify: ['PM'] });
       return v;
     });
   },

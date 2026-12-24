@@ -39,12 +39,12 @@ test('Acknowledging the packages opens one RFQ per package at Rev 0, with Procur
   assert.equal(Object.values(q.draft.items)[0].vendor_id, 'CMP-0101'); // starts from the tender estimate's vendor
 });
 
-test('CBE result: items can be split across vendors; send needs every commercial field, offer file and rate', async () => {
+test('CBE result: items can be split across vendors; send needs every commercial field, rate (offer file optional)', async () => {
   const c = setup();
   const { id, L } = await atRfq(c);
   await assert.rejects(c.projects.submitCbe(c.PROC, id, { code: 'GRP' }), /no unit price/);
   await c.projects.saveCbe(c.PROC, id, { code: 'GRP', items: { [L[1]]: { vendor_id: 'CMP-0103', unit_price: 10, currency: 'EUR' } } });
-  await assert.rejects(c.projects.submitCbe(c.PROC, id, { code: 'GRP' }), /offer file/);
+  await assert.rejects(c.projects.submitCbe(c.PROC, id, { code: 'GRP' }), /offer reference/);
   await assert.rejects(c.projects.saveCbe(c.PROC, id, { code: 'GRP', vendors: { 'CMP-0103': { incoterm: 'XYZ' } } }), /incoterm/);
   await fill(c, id, L);
   await assert.rejects(c.projects.submitCbe(c.TECH, id, { code: 'GRP' }), /Only Procurement/);

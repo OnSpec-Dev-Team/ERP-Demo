@@ -33,16 +33,11 @@ test('PRJ-2606: client not needed → Procurement sends for acknowledgement → 
   await ok(page);
   await actAs(page, 'PROC', '#/p/PRJ-2606/pos');
   await pick(page, INS);
-  await page.locator('#ack-send').click();
-  await dialog(page).locator('[name=file]').setInputFiles(await poPdf(page, 'PRJ-2606', INS, 0));
-  await dialog(page).locator('[name=expected_by]').fill(day(5));
-  await ok(page);
+  await expect(page.locator('#ack-send')).toHaveCount(0); // no separate send step: just save the vendor's answer
   await page.locator('#ack-rec').click();
   await dialog(page).locator('[name=result]').selectOption('acknowledged');
-  await submit(page);
-  await expectRefused(page, 'acknowledgement');
-  await dialog(page).locator('[name=file]').setInputFiles(LETTER('VENDOR-01-PRJ-2605-PIL-Accepted.pdf'));
-  await ok(page);
+  await ok(page); // file optional
+  await expect(page.locator('#po-sigs')).toContainText(/Vendor acknowledgement/);
   await expect(row(page, INS)).toContainText(/PM to acknowledge receipt/i);
 });
 

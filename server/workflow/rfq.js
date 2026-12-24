@@ -20,7 +20,8 @@ const WHO = { cbe: 'PROC', tbe: 'TECH', pm: 'PM' };
 const blank = (s) => s === undefined || s === null || String(s).trim() === '';
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 const validDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !Number.isNaN(Date.parse(s));
-const VENDOR_FIELDS = ['offer_ref', 'offer_date', 'offer_doc_id', 'delivery', 'payment_terms', 'incoterm', 'origin', 'validity'];
+// The offer file is optional (demo): uploaded or not, the result can be sent.
+const VENDOR_FIELDS = ['offer_ref', 'offer_date', 'delivery', 'payment_terms', 'incoterm', 'origin', 'validity'];
 
 const methods = {
   rfqFile(id) { return this.store.readJson(this.f(id, 'rfq.json'), null); },

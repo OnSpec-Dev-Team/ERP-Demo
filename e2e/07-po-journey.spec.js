@@ -4,7 +4,7 @@
 // Follows each PO through every department, checking at each step who must act (their dashboard),
 // the PO's status, and the automatic (fake) signatures:
 //   Pumps  PO-2612-PMP-AQP: CBE → TBE → PM approves → draft → sent → CPO signs, PC rejects (price) → R01
-//          → vendor + PC + CPO sign → client signs → sent for acknowledgement → vendor acknowledges
+//          → vendor + PC + CPO sign → client signs → vendor's acknowledgement saved (signed)
 //          → handed over: PM acknowledges receipt → Request for Variation → addendum -A01.
 //   Valves PO-2612-VLV-EVG: CBE → TBE → PM approves → approvals → client not needed → vendor asks an edit
 //          before acknowledging → R01, full round → acknowledged → PM receives → project ready for shipping.
@@ -96,16 +96,9 @@ async function approve(page, role, number) {
   await page.locator('#po-ok').click();
   await ok(page);
 }
-async function sendForAck(page, number, rev) {
-  await page.locator('#ack-send').click();
-  await dialog(page).locator('[name=file]').setInputFiles(await poPdf(page, ID, number, rev));
-  await dialog(page).locator('[name=expected_by]').fill(day(5));
-  await ok(page);
-}
 async function ack(page, result, comment) {
   await page.locator('#ack-rec').click();
   await dialog(page).locator('[name=result]').selectOption(result);
-  if (result === 'acknowledged') await dialog(page).locator('[name=file]').setInputFiles(LETTER);
   if (comment) await dialog(page).locator('[name=comment]').fill(comment);
   await ok(page);
 }
@@ -176,15 +169,15 @@ test('Pumps: PM sends it to the client and records the approval: the client sign
   await dialog(page).locator('[name=file]').setInputFiles(LETTER);
   await ok(page);
   await expect(signed(page, 'Client')).toBeVisible();
-  await expect(row(page, PMP)).toContainText(/send for the vendor's acknowledgement/i);
+  await expect(row(page, PMP)).toContainText(/record the vendor's acknowledgement/i);
   await work(page, 'PROC', 'acknowledgement');
 });
 
-test('Pumps: Procurement sends it for acknowledgement; the vendor acknowledges: binding, handed over to the PM', async ({ page }) => {
+test('Pumps: Procurement saves the vendor\'s acknowledgement (no file): PO signed, binding, handed over to the PM', async ({ page }) => {
   await pos(page, 'PROC', PMP);
-  await sendForAck(page, PMP, 1);
   await expect(unsigned(page, 'Vendor acknowledgement')).toBeVisible();
-  await ack(page, 'acknowledged');
+  await expect(page.locator('#ack-send')).toHaveCount(0); // one step: save the vendor's answer
+  await ack(page, 'acknowledged'); // no file
   await expect(signed(page, 'Vendor acknowledgement')).toBeVisible();
   await expect(row(page, PMP)).toContainText(/PM to acknowledge receipt/i);
   await expect(page.locator('#po-recv')).toHaveCount(0); // not Procurement's button
@@ -245,7 +238,6 @@ test('Valves: CBE → TBE → PM approves: its own draft PO; approvals; client n
 
 test('Valves: the vendor asks an edit before acknowledging → R01, full round again → acknowledged', async ({ page }) => {
   await pos(page, 'PROC', VLV);
-  await sendForAck(page, VLV, 0);
   await ack(page, 'edit', 'Payment 30% advance against a guarantee');
   await expect(page.locator('#po-label')).toContainText(VLV + '-R01');
   await expect(page.locator('#po-revs')).toContainText('R00 · Superseded');
@@ -258,7 +250,6 @@ test('Valves: the vendor asks an edit before acknowledging → R01, full round a
   await dialog(page).locator('[name=reason_code]').selectOption('PREAPPROVED');
   await ok(page);
   await pos(page, 'PROC', VLV);
-  await sendForAck(page, VLV, 1);
   await ack(page, 'acknowledged');
   await expect(row(page, VLV)).toContainText(/PM to acknowledge receipt/i);
 });

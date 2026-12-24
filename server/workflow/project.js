@@ -155,7 +155,7 @@ class ProjectService {
     if (d === 'PM' && has(({ r }) => r.status === 'approved')) a.push('po_client_not_needed', 'po_send_to_client');
     if (d === 'PM' && has(({ r }) => r.status === 'client')) a.push('po_client_answer');
     if (d === 'PROC' && has(({ r }) => r.status === 'to_ack')) a.push('po_send_for_ack');
-    if (d === 'PROC' && has(({ r }) => r.status === 'ack')) a.push('po_ack');
+    if (d === 'PROC' && has(({ r }) => ['to_ack', 'ack'].includes(r.status))) a.push('po_ack');
     if (d === 'PM' && has(({ s, r }) => r.status === 'binding' && !s.received)) a.push('po_receive');
     const rfv = (st) => has(({ s }) => (s.rfv || []).some((v) => v.status === st));
     if (d === 'PM' && has(({ s, r }) => r.status === 'binding' && s.received && !(s.rfv || []).some((v) => !['refused', 'attached'].includes(v.status)))) a.push('log_rfv');

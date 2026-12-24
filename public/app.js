@@ -6,6 +6,8 @@
   const S = { master: null, user: localStorage.getItem('erp-user') || null, pages: [], filter: 'all', detail: null, boqView: null };
   const $ = (s, el) => (el || document).querySelector(s);
   const esc = (v) => String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // History: a link to the file uploaded with this event (uploads are optional; when there is one, open it from here).
+  const histFile = (e, base) => (e.doc_id ? ' <a class="small" href="' + base + '/documents/' + e.doc_id + '?as=' + S.user + '">📎 ' + e.doc_id + '</a>' : '');
   const money = (n, c) => (n === null || n === undefined ? '–' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (c ? ' ' + c : ''));
   const qtyFmt = (n) => (n === null || n === undefined ? '' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 }));
   const today = () => new Date().toISOString().slice(0, 10);
@@ -299,7 +301,7 @@
         if (o && o.draft) add(p, { todo: 'Complete and send ' + o.draft + ' draft PO(s) to the vendor, Project Control and the CPO', cta: 'Draft PO', tab: 'pos', tag: 'Draft', cat: 'po', rank: 2 });
         if (o && o.review_overdue) add(p, { todo: 'Vendor answer overdue on ' + o.review_overdue + ' PO(s): record it or chase the vendor', cta: 'Record answer', tab: 'pos', tag: 'Overdue', tone: 'rust', cat: 'vpo', rank: 0 });
         if (o && o.vendor - o.review_overdue > 0) add(p, { todo: 'Record the vendor\'s answer on ' + (o.vendor - o.review_overdue) + ' PO(s) sent', cta: 'Record answer', tab: 'pos', tag: 'Sent', cat: 'vpo', rank: 3 });
-        if (o && o.to_ack) add(p, { todo: 'Send ' + o.to_ack + ' approved and signed PO(s) for the vendor\'s acknowledgement (one by one)', cta: 'Send', tab: 'pos', tag: 'Approved', tone: 'ochre', cat: 'vpo', rank: 2 });
+        if (o && o.to_ack) add(p, { todo: 'Record the vendor\'s acknowledgement on ' + o.to_ack + ' approved PO(s) (one by one)', cta: 'Record', tab: 'pos', tag: 'Approved', tone: 'ochre', cat: 'vpo', rank: 2 });
         if (o && o.ack) add(p, o.ack_overdue ? { todo: 'Acknowledgement overdue on ' + o.ack_overdue + ' PO(s): record it or chase the vendor', cta: 'Record', tab: 'pos', tag: 'Overdue', tone: 'rust', cat: 'vpo', rank: 0 } : { todo: 'Record the vendor\'s acknowledgement on ' + o.ack + ' PO(s)', cta: 'Record', tab: 'pos', tag: 'For ack.', cat: 'vpo', rank: 3 });
         if (o && o.rfv_proc) add(p, { todo: 'Draft the addendum for ' + o.rfv_proc + ' Request(s) for Variation', cta: 'Addendum', tab: 'pos', tag: 'Variation', tone: 'ochre', cat: 'rfv', rank: 2 });
       }
@@ -505,7 +507,7 @@
         { name: 'client_ref', label: "Client's tender reference", required: true },
         { name: 'submission_deadline', label: 'Submission deadline', type: 'date', required: true },
         { name: 'currency', label: 'Tender currency', type: 'select', options: M().currencies.map((c) => [c.code, c.code + ' – ' + c.label]), value: M().settings.default_currency, placeholder: false },
-        { name: 'files', label: 'Tender documents (invitation first)', type: 'files', required: true, help: 'At least one file. The first file is saved as the invitation.' },
+        { name: 'files', label: 'Tender documents (invitation first) · optional', type: 'files', help: 'The first file is saved as the invitation.' },
       ],
       onSubmit: async (v) => {
         const t = await api('POST', '/api/tenders', { name: v.name, client_id: v.client_id, client_ref: v.client_ref, submission_deadline: v.submission_deadline, currency: v.currency }, v.files.length ? v.files : []);
@@ -584,7 +586,7 @@
       ['save_estimate', 'Open estimate sheet', false, () => (location.hash = '#/t/' + t.id + '/estimate')],
       ['complete_estimate', 'Send to BD →', true, () => confirmRun('Send the estimate to BD?', 'Tender price: <b>' + money(D.estimate && D.estimate.totals.tender_price, t.currency) + '</b>.' + ' The tender goes to BD for submission and leaves your list.', () => act(t.id, 'complete_estimate').then(leaveIfGone), 'Item estimate complete.')],
       ['return_to_bd', 'Return to BD', false, () => dlgSimple('Return to BD', 'Tell BD what is missing or unclear. BD will fix it in a new BOQ revision.', [{ name: 'comment', label: 'Comment', type: 'textarea', required: true }], (v) => act(t.id, 'return_to_bd', v).then(leaveIfGone), 'Returned to BD.')],
-      ['submit', 'Record submission →', true, () => dlgSimple('Record submission', 'Status becomes <b>Submitted</b>.', [{ name: 'date', label: 'Submission date', type: 'date', required: true, value: today() }, { name: 'file', label: 'Proof of submission', type: 'file', required: true }], (v) => act(t.id, 'submit', { date: v.date }, v.file), 'Bid submitted.')],
+      ['submit', 'Record submission →', true, () => dlgSimple('Record submission', 'Status becomes <b>Submitted</b>.', [{ name: 'date', label: 'Submission date', type: 'date', required: true, value: today() }, { name: 'file', label: 'Proof of submission · optional', type: 'file' }], (v) => act(t.id, 'submit', { date: v.date }, v.file), 'Bid submitted.')],
       ['award', 'Awarded', true, () => dlgAward(D)],
       ['resume', 'Resume', true, () => dlgResume(D)],
       ['hold', 'Put on hold', false, () => dlgReason(D, 'hold')],
@@ -669,7 +671,7 @@
     const proc = ['estimation', 'submission'].includes(t.step);
     dlgSimple('New BOQ revision (Rev ' + (t.boq_current_rev + 1) + ')',
       'Rev ' + t.boq_current_rev + ' is locked. The new revision starts as a copy you can edit.' + (proc ? ' <b>The tender goes back to Extract information</b> and Procurement is notified; unchanged lines keep their prices.' : ''),
-      [{ name: 'cause', label: 'Cause', type: 'select', required: true, options: [['addendum', 'Client addendum / clarification'], ['correction', 'BD correction']] }, { name: 'note', label: 'What changes?', type: 'textarea', required: true }, { name: 'file', label: 'Addendum file (required for a client addendum)', type: 'file' }],
+      [{ name: 'cause', label: 'Cause', type: 'select', required: true, options: [['addendum', 'Client addendum / clarification'], ['correction', 'BD correction']] }, { name: 'note', label: 'What changes?', type: 'textarea', required: true }, { name: 'file', label: 'Addendum file · optional', type: 'file' }],
       async (v) => { await act(t.id, 'new_boq_rev', { cause: v.cause, note: v.note }, v.file); location.hash = '#/t/' + t.id + '/boq'; }, 'New revision created.');
   }
 
@@ -677,7 +679,7 @@
     const t = D.tender;
     const revs = D.revisions.filter((r) => r.estimate_status === 'complete').map((r) => [r.rev, 'Rev ' + r.rev]);
     dlgSimple('Record award', 'The tender becomes <b>Awarded</b> and is handed over to the Award stage. The award value may differ from the submitted price (' + money(t.submission.tender_price, t.submission.currency) + ') after negotiation.',
-      [{ name: 'file', label: 'Letter of Award / LOA', type: 'file', required: true }, { name: 'value', label: 'Award value', type: 'number', step: '0.01', required: true, value: t.submission.tender_price },
+      [{ name: 'file', label: 'Letter of Award / LOA · optional', type: 'file' }, { name: 'value', label: 'Award value', type: 'number', step: '0.01', required: true, value: t.submission.tender_price },
         { name: 'currency', label: 'Currency', type: 'select', value: t.currency, placeholder: false, options: M().currencies.map((c) => [c.code, c.code]) },
         { name: 'date', label: 'Award date', type: 'date', required: true, value: today() },
         { name: 'boq_rev', label: 'Final awarded BOQ revision', type: 'select', required: true, value: t.submission.boq_rev, placeholder: false, options: revs },
@@ -873,7 +875,7 @@
 
   function tabHistory(el, D) {
     el.innerHTML = '<p class="small muted" style="margin-top:0">Every action, newest first. Stored in history.jsonl (append-only).</p><ul class="hist">' +
-      D.history.map((e) => '<li><span class="t"><b>' + esc(DEPT_NAME[e.by] || userName(e.by)) + '</b>' + esc(fmtTime(e.at)) + '</span><span>' + esc(describe(e)) + '</span></li>').join('') + '</ul>';
+      D.history.map((e) => '<li><span class="t"><b>' + esc(DEPT_NAME[e.by] || userName(e.by)) + '</b>' + esc(fmtTime(e.at)) + '</span><span>' + esc(describe(e)) + histFile(e, '/api/tenders/' + D.tender.id) + '</span></li>').join('') + '</ul>';
   }
 
   function tabHandoff(el, D) {
@@ -1036,7 +1038,7 @@
         '<h2 style="margin-top:18px">From the tender (read-only)</h2><div class="tbl-wrap"><table style="margin-top:8px"><thead><tr><th>Doc</th><th>Type</th><th>Name</th></tr></thead><tbody>' +
         B.documents.map((d) => '<tr><td class="mono">' + d.id + '</td><td>' + esc(d.type) + '</td><td><a href="/api/tenders/' + p.tender_id + '/documents/' + d.id + '?as=' + S.user + '">' + esc(d.name) + '</a></td></tr>').join('') + '</tbody></table></div>';
     } else if (tab === 'history') {
-      el.innerHTML = '<ul class="hist">' + D.history.map((e) => '<li><span class="t"><b>' + esc(DEPT_NAME[e.by] || userName(e.by)) + '</b>' + esc(fmtTime(e.at)) + '</span><span>' + esc(describeProject(e)) + '</span></li>').join('') + '</ul>';
+      el.innerHTML = '<ul class="hist">' + D.history.map((e) => '<li><span class="t"><b>' + esc(DEPT_NAME[e.by] || userName(e.by)) + '</b>' + esc(fmtTime(e.at)) + '</span><span>' + esc(describeProject(e)) + histFile(e, '/api/projects/' + p.id) + '</span></li>').join('') + '</ul>';
     } else {
       const info = P_STEP_INFO[p.step];
       el.innerHTML = '<h2>Current step: ' + esc(M().project_steps[p.step]) + '</h2><div class="three" style="margin-top:10px"><div><h3>Needs from previous step</h3>' + li(info.needs) + '</div><div><h3>Constraints</h3>' + li(info.rules) + '</div><div><h3>Next step</h3>' + li(info.next) + '</div></div>' +
@@ -1065,24 +1067,24 @@
         po_drafts_created: 'Draft PO(s) for ' + pkgName(e.package) + ' to Procurement: ' + (Array.isArray(e.pos) ? e.pos : []).map((x) => x.label + ' (' + nm(company(x.vendor_id)) + ')').join(', ') + '.',
         po_tech_requested: e.po + ': make / model changed (' + (Array.isArray(e.items) ? e.items : []).map((x) => 'item ' + x.item_no + ' → ' + x.model).join(', ') + '). Technical checks it before sending.',
         po_tech_checked: 'Technical on the make / model change of ' + e.po + ': ' + (e.result === 'accepted' ? 'acceptable' : 'not acceptable') + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + '.',
-        po_sent: e.po + ' sent on ' + e.sent_date + ' to ' + nm(company(e.vendor_id)) + ', Project Control and the CPO (' + e.doc_id + '), vendor answer expected by ' + e.expected_by + '.',
+        po_sent: e.po + ' sent on ' + e.sent_date + ' to ' + nm(company(e.vendor_id)) + ', Project Control and the CPO' + (e.doc_id ? ' (' + e.doc_id + ')' : ' (no file)') + ', vendor answer expected by ' + e.expected_by + '.',
         po_vendor_answer: 'Vendor answer on ' + e.po + ' (' + e.date + (e.doc_id ? ', ' + e.doc_id : ', no file') + '): ' + (PO_ANS[e.result] || e.result) + (Array.isArray(e.deviations) ? ' [' + e.deviations.map(devName).join(', ') + ']' : '') + (e.reason_code ? ': ' + reasonLabel('vendor_reject', e.reason_code) : '') + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + '.',
         po_review: e.po + ' ' + e.result + ' by ' + PO_WHO[e.role] + (e.reason_code ? ': ' + reasonLabel('po_reject', e.reason_code) : '') + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + (e.next ? '. Next revision ' + e.next + ' for Procurement' : '') + '.',
         po_approved_all: e.po + ' approved by the vendor, Project Control and the CPO. The Project Manager decides on client approval.',
         po_new_rev: e.po + ' closed; ' + e.next + ' for Procurement (' + (PO_WHY[e.why] || e.why) + (e.reason_code ? ': ' + reasonLabel('po_reject', e.reason_code) : '') + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + '). It goes to all three again.',
         po_cancelled: e.po + ' cancelled: ' + (CANCEL_BY[e.by] || e.by) + (e.reason_code ? ' (' + reasonLabel(e.by === 'VENDOR' ? 'vendor_reject' : 'po_reject', e.reason_code) + ')' : '') + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + '. ' + pkgName(e.package) + ' back to RFQ' + (Array.isArray(e.pos) && e.pos.length > 1 ? '; also cancelled: ' + e.pos.filter((x) => x !== e.po).join(', ') : '') + '.',
         po_client_not_needed: e.po + ': client approval not needed: ' + reasonLabel('client_not_needed', e.reason_code) + (e.note ? ': ' + e.note.replace(/\.$/, '') : '') + '. To Procurement for the vendor\'s acknowledgement.',
-        po_sent_to_client: e.po + ' sent to the client on ' + e.sent_date + ' (' + e.doc_id + '), answer expected by ' + e.expected_by + '.',
+        po_sent_to_client: e.po + ' sent to the client on ' + e.sent_date + (e.doc_id ? ' (' + e.doc_id + ')' : ' (no file)') + ', answer expected by ' + e.expected_by + '.',
         po_client_answer: 'Client answer on ' + e.po + ' (' + e.date + (e.doc_id ? ', ' + e.doc_id : ', no file') + '): ' + CLIENT_RESULT[e.result] + (e.reason_code ? ': ' + reasonLabel('po_reject', e.reason_code) : '') + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + '.',
         po_to_ack: e.po + ' approved and signed: Procurement sends it for the vendor\'s acknowledgement.',
-        po_sent_for_ack: e.po + ' sent to ' + nm(company(e.vendor_id)) + ' for acknowledgement on ' + e.sent_date + ' (' + e.doc_id + '), expected by ' + e.expected_by + '.',
-        po_binding: e.po + ' acknowledged by ' + nm(company(e.vendor_id)) + ' on ' + e.date + ' (' + e.doc_id + '): binding, handed over to the Project Manager.',
+        po_sent_for_ack: e.po + ' sent to ' + nm(company(e.vendor_id)) + ' for acknowledgement on ' + e.sent_date + (e.doc_id ? ' (' + e.doc_id + ')' : ' (no file)') + ', expected by ' + e.expected_by + '.',
+        po_binding: e.po + ' acknowledged and signed by ' + nm(company(e.vendor_id)) + ' on ' + e.date + (e.doc_id ? ' (' + e.doc_id + ')' : ' (no file)') + ': binding, handed over to the Project Manager.',
         po_received: 'The Project Manager acknowledged receipt of ' + e.po + ' from Procurement' + (e.note ? ': ' + e.note : '') + '. From now on the PM deals with ' + nm(company(e.vendor_id)) + '.',
         pos_all_binding: 'Every PO is binding: ready for shipping (Stage 10).',
         rfv_logged: 'Request for Variation RFV-' + pad2(e.rfv) + ' on ' + e.po + ' (' + (e.changes || []).map(devName).join(', ') + '): ' + e.comment,
         rfv_refused: 'RFV-' + pad2(e.rfv) + ' on ' + e.po + ' refused: ' + reasonLabel('rfv_refuse', e.reason_code) + ': ' + e.comment,
         rfv_to_procurement: 'RFV-' + pad2(e.rfv) + ' on ' + e.po + ' sent to Procurement for an addendum' + (e.comment ? ': ' + e.comment.replace(/\.$/, '') : '') + '.',
-        addendum_submitted: 'Addendum for RFV-' + pad2(e.rfv) + ' on ' + e.po + ' submitted with the vendor\'s signed file (' + e.doc_id + ').',
+        addendum_submitted: 'Addendum for RFV-' + pad2(e.rfv) + ' on ' + e.po + ' submitted' + (e.doc_id ? ' with the vendor\'s signed file (' + e.doc_id + ').' : ' (no file).'),
         addendum_returned: 'Addendum for RFV-' + pad2(e.rfv) + ' on ' + e.po + ' returned to Procurement: ' + e.comment,
         addendum_attached: e.addendum + ' attached (RFV-' + pad2(e.rfv) + '): ' + Object.entries(e.value_before || {}).map(([c2, n]) => money(n, c2)).join(' + ') + ' → ' + Object.entries(e.value_after || {}).map(([c2, n]) => money(n, c2)).join(' + ') + (e.comment ? '. ' + e.comment : '') + '.',
         packages_saved: Array.isArray(e.changes) && 'Packages updated: ' + e.changes.map((c) => 'item ' + c.item_no + ' ' + (c.from ? pkgName(c.from) : '(none)') + ' → ' + (c.to ? pkgName(c.to) : '(none)')).join('; ') + '.',
@@ -1233,8 +1235,7 @@
     if (v.status === 'review' && ((d === 'PC' && !v.pc) || (d === 'CPO' && !v.cpo)) && A('po_review')) { btns.push('<button class="btn primary block" id="po-ok">Approve</button>', '<button class="btn block" id="po-no">Reject</button>'); msg = 'Review the PDF. Reject with a reason: vendor / technical sends the package back to RFQ; anything else makes a new revision for Procurement.'; }
     if (v.status === 'approved' && A('po_send_to_client')) { btns.push('<button class="btn primary block" id="cl-send">Send to the client →</button>', '<button class="btn block" id="cl-skip">Client approval not needed</button>'); msg = 'Approved by the vendor, Project Control and the CPO. Decide on client approval for this PO.'; }
     if (v.status === 'client' && A('po_client_answer')) { btns.push('<button class="btn primary block" id="cl-answer">Record the client\'s answer</button>'); msg = 'Approved: to Procurement for the vendor\'s acknowledgement. Rejected: your request to Procurement, routed by the reason.'; }
-    if (v.status === 'to_ack' && A('po_send_for_ack')) { btns.push('<button class="btn primary block" id="ack-send">Send for acknowledgement →</button>'); msg = 'Approved and signed by the vendor, Project Control and the CPO. Send it for the vendor\'s acknowledgement (mandatory, this PO only).'; }
-    if (v.status === 'ack' && A('po_ack')) { btns.push('<button class="btn primary block" id="ack-rec">Record the acknowledgement</button>'); msg = 'Acknowledged with the signed PO: binding. An edit asked: new revision, full round again.'; }
+    if (['to_ack', 'ack'].includes(v.status) && A('po_ack')) { btns.push('<button class="btn primary block" id="ack-rec">Record the vendor\'s acknowledgement</button>'); msg = 'Approved and signed by every side. Save the vendor\'s answer: acknowledged → the PO is signed and binding (file optional); an edit asked → new revision, full round again.'; }
     if (v.status === 'binding' && !s.received && A('po_receive')) { btns.push('<button class="btn primary block" id="po-recv">Acknowledge receipt from Procurement →</button>'); msg = 'Acknowledged by the vendor: binding. Procurement hands it over to you; from now on you deal with the vendor (Requests for Variation).'; }
     if (v.status === 'binding' && s.received && !rv && A('log_rfv')) { btns.push('<button class="btn block" id="rfv-log">Log a Request for Variation</button>'); msg = 'Binding. A change asked by the vendor is a Request for Variation: price, quantity, delivery, payment or incoterm (not the item).'; }
     if (rv && rv.status === 'logged' && A('rfv_decision')) { btns.push('<button class="btn primary block" id="rfv-go">Send to Procurement for an addendum →</button>', '<button class="btn block" id="rfv-no">Refuse the request</button>'); msg = 'RFV-' + pad2(rv.no) + ': ' + rv.comment; }
@@ -1250,7 +1251,7 @@
     const N = { number: s.number };
     const on = (id, fn) => { const b = $('#' + id, el); if (b) b.onclick = fn; };
     const post = (action, data, file) => api('POST', '/api/projects/' + p.id + '/actions/' + action, { ...N, ...data }, file);
-    const pdfStep = (what) => '1. <a target="_blank" href="' + pdfUrl(v.rev) + '"><b>Download the PDF of ' + esc(lab(v)) + '</b></a>, sign / stamp it and send it ' + what + ' outside the demo.<br>2. Upload the file you sent. Its printed reference must be <b>' + esc(lab(v)) + '</b>: another PO or revision is refused.';
+    const pdfStep = (what) => '1. <a target="_blank" href="' + pdfUrl(v.rev) + '"><b>Download the PDF of ' + esc(lab(v)) + '</b></a>, sign / stamp it and send it ' + what + ' outside the demo.<br>2. Upload the file you sent (optional). If you upload it, its printed reference must be <b>' + esc(lab(v)) + '</b>: another PO or revision is refused.';
 
     // Draft (Procurement)
     const collect = () => {
@@ -1269,7 +1270,7 @@
     on('po-send', async () => {
       try { await pact('save_po_draft', { ...N, ...collect() }); } catch (e) { return toast(e.message, true); }
       openForm({ title: 'Send ' + lab(v), submitLabel: 'Record as sent', intro: pdfStep('to ' + esc(nm(company(s.vendor_id))) + ' (Project Control and the CPO review it in the demo at the same time)'),
-        fields: [{ name: 'file', label: 'PO PDF sent', type: 'file', required: true, accept: 'application/pdf,.pdf' }, { name: 'sent_date', label: 'Sent on', type: 'date', required: true, value: today() }, { name: 'expected_by', label: 'Vendor answer expected by', type: 'date', required: true }, { name: 'note', label: 'Note (how it was sent)', type: 'textarea' }],
+        fields: [{ name: 'file', label: 'PO PDF sent · optional', type: 'file', accept: 'application/pdf,.pdf' }, { name: 'sent_date', label: 'Sent on', type: 'date', required: true, value: today() }, { name: 'expected_by', label: 'Vendor answer expected by', type: 'date', required: true }, { name: 'note', label: 'Note (how it was sent)', type: 'textarea' }],
         onSubmit: async (x) => { const { file, ...data } = x; await post('send_po', data, file); reload(); return lab(v) + ' sent to the vendor, Project Control and the CPO.'; } });
     });
     const tech = (result, req) => () => dlgSimple(result === 'accepted' ? 'Item / model acceptable' : 'Item / model not acceptable', v.tech_check.items.map((x) => 'Item ' + esc(x.item_no) + ': ' + esc(x.was || '(as approved)') + ' → <b>' + esc(x.model) + '</b>').join('<br>'), [{ name: 'comment', label: 'Comment' + (req ? '' : ' (optional)'), type: 'textarea', required: req }], (x) => pact('po_tech_check', { ...N, result, comment: x.comment }), 'Saved.');
@@ -1277,7 +1278,7 @@
     on('po-tno', tech('not_accepted', true));
     // Approvals
     on('po-van', () => openForm({ title: 'Vendor answer on ' + lab(v), submitLabel: 'Record answer', intro: 'Sent on <b>' + esc(v.sent.date) + '</b>, answer expected by <b>' + esc(v.sent.expected_by) + '</b>.<br>• <b>Accepted</b>: counts as the vendor\'s approval.<br>• <b>Comments</b>: tick what the vendor wants changed; a new revision goes to all three again (item / model change: Technical first).<br>• <b>Refused</b>: the PO is cancelled and ' + esc(s.package_name) + ' goes back to RFQ.',
-      fields: [{ name: 'result', label: 'Vendor\'s answer', type: 'select', required: true, options: Object.entries(PO_ANS) }, { name: 'date', label: 'Answer date', type: 'date', required: true, value: today() }, { name: 'file', label: 'Vendor\'s answer (letter, e-mail, signed draft) · required unless refused', type: 'file' },
+      fields: [{ name: 'result', label: 'Vendor\'s answer', type: 'select', required: true, options: Object.entries(PO_ANS) }, { name: 'date', label: 'Answer date', type: 'date', required: true, value: today() }, { name: 'file', label: 'Vendor\'s answer (letter, e-mail, signed draft) · optional', type: 'file' },
         { name: 'deviations', label: 'Changes asked (comments only)', type: 'checks', options: DEVS }, { name: 'reason_code', label: 'Reason (refused only)', type: 'select', options: M().reasons.vendor_reject.map((r) => [r.code, r.label]) }, { name: 'comment', label: 'Comment (required for comments and refusal)', type: 'textarea' }],
       onSubmit: async (x) => { const { file, ...data } = x; await post('po_vendor_answer', data, file); reload(); return 'Vendor answer recorded.'; } }));
     on('po-ok', () => dlgSimple('Approve ' + lab(v), 'Review <a target="_blank" href="' + pdfUrl(v.rev) + '">the PDF of ' + esc(lab(v)) + '</a>. The revision is approved once the vendor, Project Control and the CPO all approve it.', [{ name: 'comment', label: 'Note (optional)', type: 'textarea' }], (x) => pact('po_review', { ...N, result: 'approved', comment: x.comment }), 'Approved.', 'Approve'));
@@ -1287,25 +1288,25 @@
     // Client (PM)
     on('cl-skip', () => dlgSimple('Client approval not needed for ' + lab(v), 'The PO goes to Procurement to send for the vendor\'s acknowledgement.', [{ name: 'reason_code', label: 'Reason', type: 'select', required: true, options: M().reasons.client_not_needed.map((r) => [r.code, r.label]) }, { name: 'note', label: 'Note', type: 'textarea' }], (x) => pact('po_client_not_needed', { ...N, ...x }), 'Recorded: client approval not needed.'));
     on('cl-send', () => openForm({ title: 'Send ' + lab(v) + ' to the client', submitLabel: 'Record as sent', intro: pdfStep('to the client / consultant'),
-      fields: [{ name: 'file', label: 'PO PDF sent', type: 'file', required: true, accept: 'application/pdf,.pdf' }, { name: 'sent_date', label: 'Sent on', type: 'date', required: true, value: today() }, { name: 'expected_by', label: 'Answer expected by', type: 'date', required: true }, { name: 'note', label: 'Note', type: 'textarea' }],
+      fields: [{ name: 'file', label: 'PO PDF sent · optional', type: 'file', accept: 'application/pdf,.pdf' }, { name: 'sent_date', label: 'Sent on', type: 'date', required: true, value: today() }, { name: 'expected_by', label: 'Answer expected by', type: 'date', required: true }, { name: 'note', label: 'Note', type: 'textarea' }],
       onSubmit: async (x) => { const { file, ...data } = x; await post('po_send_to_client', data, file); reload(); return 'Sent to the client.'; } }));
     on('cl-answer', () => openForm({ title: 'Client answer on ' + lab(v), submitLabel: 'Record answer', intro: 'Sent on <b>' + esc(v.client.sent_date) + '</b>, expected by <b>' + esc(v.client.expected_by) + '</b>. Rejected: your request goes to Procurement by reason: vendor / technical → package back to RFQ; price, terms or PO data → new revision, full round again (vendor, Project Control, CPO, then the client).',
-      fields: [{ name: 'result', label: 'Client\'s answer', type: 'select', required: true, options: Object.entries(CLIENT_RESULT) }, { name: 'date', label: 'Answer date', type: 'date', required: true, value: today() }, { name: 'file', label: 'Client\'s answer · required when approved', type: 'file' },
+      fields: [{ name: 'result', label: 'Client\'s answer', type: 'select', required: true, options: Object.entries(CLIENT_RESULT) }, { name: 'date', label: 'Answer date', type: 'date', required: true, value: today() }, { name: 'file', label: 'Client\'s answer · optional', type: 'file' },
         { name: 'reason_code', label: 'Reason (rejected only)', type: 'select', options: M().reasons.po_reject.map((r) => [r.code, routeTxt(r)]) }, { name: 'comment', label: 'Comment (required unless approved)', type: 'textarea' }],
       onSubmit: async (x) => { const { file, ...data } = x; await post('po_client_answer', data, file); reload(); return 'Client answer recorded.'; } }));
     // Acknowledgement (Procurement)
     on('ack-send', () => openForm({ title: 'Send ' + lab(v) + ' for acknowledgement', submitLabel: 'Record as sent', intro: 'Signed by the vendor, Project Control and the CPO' + (v.client && v.client.needed ? ' and the client' : '') + ' (see Signatures). Send it to the vendor to sign and stamp as the acknowledgement.<br>' + pdfStep('to ' + esc(nm(company(s.vendor_id))) + ' for the acknowledgement'),
-      fields: [{ name: 'file', label: 'PO PDF sent', type: 'file', required: true, accept: 'application/pdf,.pdf' }, { name: 'sent_date', label: 'Sent on', type: 'date', required: true, value: today() }, { name: 'expected_by', label: 'Acknowledgement expected by', type: 'date', required: true }, { name: 'note', label: 'Note', type: 'textarea' }],
+      fields: [{ name: 'file', label: 'PO PDF sent · optional', type: 'file', accept: 'application/pdf,.pdf' }, { name: 'sent_date', label: 'Sent on', type: 'date', required: true, value: today() }, { name: 'expected_by', label: 'Acknowledgement expected by', type: 'date', required: true }, { name: 'note', label: 'Note', type: 'textarea' }],
       onSubmit: async (x) => { const { file, ...data } = x; await post('po_send_for_ack', data, file); reload(); return 'Sent for acknowledgement.'; } }));
-    on('ack-rec', () => openForm({ title: 'Vendor acknowledgement of ' + lab(v), submitLabel: 'Record', intro: '• <b>Acknowledged</b>: attach the PO signed and stamped by the vendor; the PO is binding.<br>• <b>Edit asked</b>: a new revision, full round again (vendor, Project Control, CPO, client, acknowledgement).',
-      fields: [{ name: 'result', label: 'Vendor', type: 'select', required: true, options: [['acknowledged', 'Acknowledged (signed PO returned)'], ['edit', 'Asks for an edit: new revision']] }, { name: 'date', label: 'Date', type: 'date', required: true, value: today() }, { name: 'file', label: 'Signed PO · required when acknowledged', type: 'file' }, { name: 'comment', label: 'Comment (required for an edit)', type: 'textarea' }],
+    on('ack-rec', () => openForm({ title: 'Vendor acknowledgement of ' + lab(v), submitLabel: 'Record', intro: '• <b>Acknowledged</b>: the vendor signs the PO; it is binding and handed over to the Project Manager. File optional.<br>• <b>Edit asked</b>: a new revision, full round again (vendor, Project Control, CPO, client, acknowledgement).',
+      fields: [{ name: 'result', label: 'Vendor', type: 'select', required: true, options: [['acknowledged', 'Acknowledged (signed PO returned)'], ['edit', 'Asks for an edit: new revision']] }, { name: 'date', label: 'Date', type: 'date', required: true, value: today() }, { name: 'file', label: 'Signed PO / vendor\'s answer · optional', type: 'file' }, { name: 'comment', label: 'Comment (required for an edit)', type: 'textarea' }],
       onSubmit: async (x) => { const { file, ...data } = x; await post('po_ack', data, file); reload(); return 'Recorded.'; } }));
     // Variations
     on('po-recv', () => openForm({ title: 'Receive ' + lab(R) + ' from Procurement', submitLabel: 'Acknowledge receipt', intro: 'Procurement\'s part ends here. From now on you are the contact with ' + esc(nm(company(s.vendor_id))) + ': any change it asks is a Request for Variation (addendum), never a new revision.',
       fields: [{ name: 'note', label: 'Note', type: 'textarea' }],
       onSubmit: async (x) => { await post('po_receive', x); reload(); return 'Received.'; } }));
     on('rfv-log', () => openForm({ title: 'Request for Variation on ' + lab(R), submitLabel: 'Log request', intro: 'The vendor asks to change the binding PO. Price, quantity, delivery, payment or incoterm only: another item is a new PO through RFQ.',
-      fields: [{ name: 'changes', label: 'What the vendor wants to change', type: 'checks', options: RFV_CH }, { name: 'date', label: 'Request date', type: 'date', required: true, value: today() }, { name: 'file', label: 'Vendor\'s request (letter or e-mail)', type: 'file', required: true }, { name: 'comment', label: 'The request', type: 'textarea', required: true }],
+      fields: [{ name: 'changes', label: 'What the vendor wants to change', type: 'checks', options: RFV_CH }, { name: 'date', label: 'Request date', type: 'date', required: true, value: today() }, { name: 'file', label: 'Vendor\'s request (letter or e-mail) · optional', type: 'file' }, { name: 'comment', label: 'The request', type: 'textarea', required: true }],
       onSubmit: async (x) => { const { file, ...data } = x; await post('log_rfv', data, file); reload(); return 'Request for Variation logged.'; } }));
     const R2 = rv ? { rfv: rv.no } : {};
     on('rfv-go', () => dlgSimple('Send RFV-' + pad2(rv.no) + ' to Procurement', 'Procurement drafts the addendum, gets it signed by the vendor, then you approve it.', [{ name: 'comment', label: 'Instruction (optional)', type: 'textarea' }], (x) => pact('rfv_decision', { ...N, ...R2, result: 'to_procurement', comment: x.comment }), 'Sent to Procurement.', 'Send'));
@@ -1324,7 +1325,7 @@
     on('add-pay', () => dlgPayment(nm(company(s.vendor_id)), rv.draft.terms.payment_terms || E.terms.payment_terms, async (pt) => { await pact('save_addendum', { ...N, ...R2, ...addCollect(), terms: { ...addCollect().terms, payment_terms: pt } }); reload(); }));
     on('add-submit', async () => {
       try { await pact('save_addendum', { ...N, ...R2, ...addCollect() }); } catch (e) { return toast(e.message, true); }
-      openForm({ title: 'Submit the addendum for RFV-' + pad2(rv.no), submitLabel: 'Submit to the PM', intro: 'Attach the addendum signed by ' + esc(nm(company(s.vendor_id))) + '. The Project Manager approves it (or returns it).', fields: [{ name: 'file', label: 'Signed addendum', type: 'file', required: true }],
+      openForm({ title: 'Submit the addendum for RFV-' + pad2(rv.no), submitLabel: 'Submit to the PM', intro: 'Attach the addendum signed by ' + esc(nm(company(s.vendor_id))) + ' if you have it (optional). The Project Manager approves it (or returns it).', fields: [{ name: 'file', label: 'Signed addendum · optional', type: 'file' }],
         onSubmit: async (x) => { await post('submit_addendum', R2, x.file); reload(); return 'Addendum sent to the Project Manager.'; } });
     });
     on('add-ok', () => dlgSimple('Approve the addendum', chTxt(rv.draft) + (rv.submitted ? '<br>Signed by the vendor: ' + docA(rv.submitted.doc_id) : '') + '<br>It is attached to the PO as <b>' + esc(lab(R)) + '-A' + pad2(s.addenda.length + 1) + '</b>.', [{ name: 'comment', label: 'Note (optional)', type: 'textarea' }], (x) => pact('addendum_decision', { ...N, ...R2, result: 'approved', comment: x.comment }), 'Addendum attached.', 'Approve'));
@@ -1460,7 +1461,7 @@
     el.innerHTML = summary + revTable +
       '<div style="margin-top:18px">' + prevComment + (S.rfqPkg.rev !== null ? '<div class="alert reminder">History: <b>' + esc(label) + '</b> (read-only). <a href="#" id="rfq-cur">Back to the current one</a></div>' : '') +
       '<div class="row"><h2>CBE result · ' + esc(q.name) + ' · ' + esc(label) + '</h2><span class="sp"></span>' + badge(q) + '</div>' +
-      (editable ? '<ol class="small" style="margin:8px 0 0;padding-left:18px"><li>For each item pick the <b>vendor</b> you settled with outside the demo, its <b>unit price</b> and <b>currency</b>. Items can go to different vendors.</li><li>For each vendor fill the <b>offer</b> details and upload the offer file.</li><li>Type the <b>exchange rate</b> for each foreign currency.</li><li><b>Save</b> any time. <b>Send to Technical</b> when complete: it becomes Rev ' + q.rev + '.</li></ol>' : '') +
+      (editable ? '<ol class="small" style="margin:8px 0 0;padding-left:18px"><li>For each item pick the <b>vendor</b> you settled with outside the demo, its <b>unit price</b> and <b>currency</b>. Items can go to different vendors.</li><li>For each vendor fill the <b>offer</b> details and upload the offer file (optional).</li><li>Type the <b>exchange rate</b> for each foreign currency.</li><li><b>Save</b> any time. <b>Send to Technical</b> when complete: it becomes Rev ' + q.rev + '.</li></ol>' : '') +
       kpis + itemsTable + vendorTable + fxBox + noteBox +
       (btns.length ? '<div class="row" style="margin-top:14px;gap:8px"><span class="sp"></span>' + btns.join('') + '</div>' : '') + '</div>';
 
@@ -1569,7 +1570,7 @@
       ['a2', 'PM', 'Package all items, release as RFQ', [['ok', 'Acknowledge', 'a3']]],
       ['a3', 'PROC', 'Acknowledge the packages', [['ok', 'One RFQ per package', 'r1'], ['back', 'PM reopens packaging', 'a2']]]]],
     ['04', 'RFQ & evaluation', [
-      ['r1', 'PROC', 'CBE result per package (offer file)', [['ok', 'TBE', 'r2']]],
+      ['r1', 'PROC', 'CBE result per package (offer file optional)', [['ok', 'TBE', 'r2']]],
       ['r2', 'TECH', 'Technical review (TBE)', [['ok', 'Accepted', 'r3'], ['back', 'Rejected: next rev', 'r1']]],
       ['r3', 'PM', 'Final approval of the package', [['ok', 'Approved: draft PO per vendor', 'p1'], ['back', 'Returned: next rev', 'r1']]]]],
     ['05–06', 'Draft PO & approvals', [
@@ -1579,11 +1580,10 @@
       ['p4', 'PC', 'Project Control approves (with the CPO, in parallel)', [['ok', 'Approved', 'p5'], ['back', 'Price / terms / data: new rev', 'p1'], ['back', 'Vendor / technical: RFQ', 'r1']]],
       ['p5', 'AUTO', 'Vendor, PC and CPO approved (each signs, demo)', [['ok', 'Client decision', 'c1']]]]],
     ['07', 'Client approval', [
-      ['c1', 'PM', 'Client approval for this PO?', [['ok', 'Not needed', 'v1'], ['ok', 'Send to client', 'c2']]],
-      ['c2', 'PM', 'Record the client answer (file if approved)', [['ok', 'Approved', 'v1'], ['back', 'Price / terms / data: new rev', 'p1'], ['back', 'Vendor list / technical: RFQ', 'r1']]]]],
+      ['c1', 'PM', 'Client approval for this PO?', [['ok', 'Not needed', 'v2'], ['ok', 'Send to client', 'c2']]],
+      ['c2', 'PM', 'Record the client answer (file if approved)', [['ok', 'Approved', 'v2'], ['back', 'Price / terms / data: new rev', 'p1'], ['back', 'Vendor list / technical: RFQ', 'r1']]]]],
     ['08', 'Vendor acknowledgement', [
-      ['v1', 'PROC', 'Send the approved, signed PO for acknowledgement', [['ok', 'Vendor answer', 'v2']]],
-      ['v2', 'PROC', 'Record the acknowledgement (signed + stamped PO)', [['ok', 'Binding: handed over', 'v3'], ['back', 'Edit asked: new rev, full round', 'p1']]],
+      ['v2', 'PROC', 'Record the vendor\'s acknowledgement (PO signed)', [['ok', 'Binding: handed over', 'v3'], ['back', 'Edit asked: new rev, full round', 'p1']]],
       ['v3', 'PM', 'Acknowledge receipt from Procurement', [['ok', 'PM ↔ vendor from now on', 'b1']]]]],
     ['09', 'Variations', [
       ['b1', 'PM', 'Log the vendor\'s Request for Variation', [['ok', 'Send to Procurement', 'b2'], ['end', 'Refused (reason)']]],
@@ -1657,12 +1657,12 @@
       steps: [['PM', 'Per PO: client approval not needed (reason), or sends the PO PDF to the client (sent date, answer expected by)'], ['PM', 'Records the client answer with its date and file']],
       rules: ['Optional, one PO at a time', 'File required unless rejected; overdue after the expected date'],
       back: [['Client rejects: the PM\'s request to Procurement, by reason', 'Price, terms, PO data → new revision, full round again (vendor, PC, CPO, client); vendor not on the client\'s list / technical → package back to RFQ']],
-      next: 'Procurement sends it for the vendor\'s acknowledgement.',
+      next: 'Procurement records the vendor\'s acknowledgement.',
     },
     issue: {
       needs: 'The PO approved (and by the client when needed).',
-      steps: [['PROC', 'Per PO: sends the approved PO (already signed by the vendor, PC, CPO and the client when needed) with the date expected'], ['PROC', 'Records the vendor\'s acknowledgement with the PO signed and stamped: binding'], ['PM', 'Acknowledges receipt from Procurement (handover): from now on the PM deals with the vendor']],
-      rules: ['Mandatory: a PO is binding only once acknowledged', 'Signatures are added automatically with each approval (demo)', 'Overdue after the expected date'],
+      steps: [['PROC', 'Per PO, once approved (signed by the vendor, PC, CPO and the client when needed): records the vendor\'s answer. Acknowledged → the PO is signed and binding'], ['PM', 'Acknowledges receipt from Procurement (handover): from now on the PM deals with the vendor']],
+      rules: ['Mandatory: a PO is binding only once acknowledged', 'Signatures are added automatically with each approval (demo)', 'Every file upload is optional; uploaded files appear in History'],
       back: [['Vendor asks for an edit', 'New revision, full round again: vendor, Project Control, CPO, client, acknowledgement']],
       next: 'Binding and received by the PM. Changes now only as a Request for Variation (addendum), never a new revision.',
     },

@@ -99,7 +99,7 @@ Any other change is refused.
 | Axis | Definition |
 |---|---|
 | **Needs from previous** | A complete estimate on the **latest** BOQ Rev |
-| **Constraints** | Submission date and proof of submission (file) are mandatory.<br>Not allowed if a newer BOQ Rev exists that has not been estimated. |
+| **Constraints** | Submission date is mandatory; proof of submission (file) is optional.<br>Not allowed if a newer BOQ Rev exists that has not been estimated. |
 | **Next step** | Status → `submitted`. Then the decision: `awarded`, `on_hold` or `closed`. |
 
 ---

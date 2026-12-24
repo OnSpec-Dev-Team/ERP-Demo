@@ -114,7 +114,6 @@ test('Vendor, Project Control and CPO approve in parallel; the revision is appro
   await assert.rejects(c.projects.poReview(c.CPO, id, { number: N, result: 'approved' }), /already decided/);
   await c.projects.poReview(c.PC, id, { number: N, result: 'approved' });
   assert.equal(po(c, id, N).status, 'review');
-  await assert.rejects(c.projects.poVendorAnswer(c.PROC, id, { number: N, result: 'accepted', date: '2026-12-01' }, null), /Attach the vendor/);
   await vendor(c, id, N);
   assert.equal(po(c, id, N).status, 'approved');
   assert.ok(c.projects.allowedActions(c.projects.load(id), c.PM).includes('po_send_to_client'));
@@ -183,7 +182,6 @@ test('Client (PM, per PO): not needed or sent; rejection routed by reason (PO da
   await c.projects.poSendToClient(c.PM, id, { number: N, sent_date: '2026-12-01', expected_by: '2026-11-30' }, await pdf(c, id, N, 0)).catch((e) => assert.match(e.message, /cannot be before/));
   await c.projects.poSendToClient(c.PM, id, { number: N, sent_date: '2026-11-25', expected_by: '2026-11-30' }, await pdf(c, id, N, 0));
   assert.deepEqual(c.projects.poOverdue(id), [{ po: N + '-R00', kind: 'client', date: '2026-11-30', who: 'PM' }]);
-  await assert.rejects(c.projects.poClientAnswer(c.PM, id, { number: N, result: 'approved', date: '2026-12-01' }, null), /Attach the client/);
   await c.projects.poClientAnswer(c.PM, id, { number: N, result: 'rejected', reason_code: 'SITE', date: '2026-12-01', comment: 'Deliver to the new store' });
   let s = po(c, id, N);
   assert.equal(s.label, N + '-R01');
@@ -212,7 +210,6 @@ test('Signatures with each approval; acknowledgement mandatory -> binding; edit 
   const sig = po(c, id, N).revisions[0].signatures;
   assert.deepEqual(sig.map((g) => [g.side, !!g.date]), [['Vendor (draft accepted)', true], ['Project Control', true], ['CPO', true], ['Vendor acknowledgement', false]]);
   await c.projects.poSendForAck(c.PROC, id, { number: N, sent_date: '2026-12-01', expected_by: '2026-12-05' }, await pdf(c, id, N, 0));
-  await assert.rejects(c.projects.poAck(c.PROC, id, { number: N, result: 'acknowledged', date: '2026-12-01' }, null), /Attach the vendor's acknowledgement/);
   await c.projects.poAck(c.PROC, id, { number: N, result: 'edit', date: '2026-12-01', comment: 'Change delivery to 10 weeks' });
   assert.equal(po(c, id, N).label, N + '-R01');
   assert.equal(po(c, id, N).status, 'draft');
@@ -244,7 +241,6 @@ test('Request for Variation: PM logs and decides; Procurement drafts the addendu
   await binding(c, id, N);
   await assert.rejects(c.projects.logRfv(c.PROC, id, { number: N }, file()), /Only Project Manager/);
   await assert.rejects(c.projects.logRfv(c.PM, id, { number: N, changes: ['item'], date: '2026-12-01', comment: 'x' }, file()), /new PO through RFQ/);
-  await assert.rejects(c.projects.logRfv(c.PM, id, { number: N, changes: ['price'], date: '2026-12-01', comment: 'x' }, null), /Attach the vendor's request/);
   await c.projects.logRfv(c.PM, id, { number: N, changes: ['price'], date: '2026-12-01', comment: 'Copper price up' }, file('rfv.pdf'));
   await assert.rejects(c.projects.logRfv(c.PM, id, { number: N, changes: ['price'], date: '2026-12-01', comment: 'again' }, file()), /already open/);
   await c.projects.rfvDecision(c.PM, id, { number: N, rfv: 1, result: 'refused', reason_code: 'NOT_JUSTIFIED', comment: 'Fixed price PO' });
@@ -253,7 +249,6 @@ test('Request for Variation: PM logs and decides; Procurement drafts the addendu
   assert.deepEqual(c.projects.load(id).action_by.includes('PROC'), true);
   await assert.rejects(c.projects.saveAddendum(c.PROC, id, { number: N, rfv: 2, terms: { incoterm: 'FCA' } }), /not about incoterm/);
   await c.projects.saveAddendum(c.PROC, id, { number: N, rfv: 2, lines: { [L[2]]: { unit_price: 2.2, qty: 120 } } });
-  await assert.rejects(c.projects.submitAddendum(c.PROC, id, { number: N, rfv: 2 }, null), /signed by the vendor/);
   await c.projects.submitAddendum(c.PROC, id, { number: N, rfv: 2 }, file('addendum.pdf'));
   await c.projects.addendumDecision(c.PM, id, { number: N, rfv: 2, result: 'returned', comment: 'Qty is 110 m' });
   await c.projects.saveAddendum(c.PROC, id, { number: N, rfv: 2, lines: { [L[2]]: { qty: 110 } } });

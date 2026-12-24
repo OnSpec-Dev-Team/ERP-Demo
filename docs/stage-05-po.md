@@ -15,8 +15,7 @@ PM approves a package (RFQ)
        approved .................................... → Procurement
        rejected: PM's request to Procurement by reason → new revision (full round) | back to RFQ
      (each approval signs the PO automatically: fake signatures on the PDF and the record)
-  → Procurement, per PO: sends it for acknowledgement (mandatory)
-  → vendor signs and stamps it (acknowledgement) → BINDING → handed over: PM acknowledges receipt
+  → Procurement, per PO: saves the vendor's acknowledgement (mandatory, one step) → PO signed → BINDING → handed over: PM acknowledges receipt
      (Procurement's part ends; from now on PM ↔ vendor)
        vendor asks an edit ........................... → new revision, full round again
   → Request for Variation (vendor → PM logs it) → PM refuses | sends to Procurement
@@ -37,7 +36,8 @@ All POs of every package binding → project ready for shipping (Stage 10, not b
 | 8 | Vendor refuses | PO cancelled, package back to RFQ for another vendor. Later (not now): several accepted vendors per package so Procurement can switch directly. |
 | 9 | PC / CPO reasons | *Vendor not acceptable*, *Technical* → package back to RFQ. Others (price, payment, delivery, site, contract no., VAT, type, other) → new revision. |
 | 10 | Client | Optional, PM, per PO, one by one. Rejection = PM's request to Procurement by reason: *client's vendor list*, *technical*, *vendor* → RFQ; others → new revision, full round again. |
-| 11 | Acknowledgement | Mandatory, a Procurement task per PO, as soon as the PO is approved. The vendor's signed and stamped PO is required → binding. An edit asked (before acknowledging) → new revision, full round again. |
+| 11 | Acknowledgement | Mandatory, a Procurement task per PO, as soon as the PO is approved. One step: Procurement saves the vendor's answer (no separate send). Acknowledged → the PO is signed and binding (file optional). An edit asked (before acknowledging) → new revision, full round again. |
+| 11b | Uploads (demo) | Every file upload in the demo is optional (offers, TBE, PO PDFs, vendor and client answers, acknowledgement, RFV, addendum; tender documents, proof of submission, LOA). An uploaded file is stored, listed in Documents and linked (📎) in History. An uploaded PO PDF must still be the right PO revision. |
 | 11a | Signatures (demo) | Every approval signs the revision automatically: vendor (draft accepted), Project Control, CPO, client (when sent), vendor acknowledgement. Shown on the PO PDF (signature boxes) and in the record. No manual signatory. A new revision starts unsigned. |
 | 12 | Request for Variation | After the acknowledgement only; one open per PO. PM logs it (vendor's letter required) → refuses (reason + comment) or sends to Procurement → addendum (price, quantity, delivery, payment, incoterm; no item) with the vendor's signed file → PM approves or returns. The binding revision never changes: addenda apply on top. |
 | 13 | Handover to the PM | Per PO, after the vendor's acknowledgement: the PM acknowledges receipt from Procurement. Requests for Variation only after that. When every PO is binding **and received**, the project moves to *Shipping*. |

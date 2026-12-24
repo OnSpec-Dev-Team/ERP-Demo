@@ -48,13 +48,8 @@ test('Procurement acknowledges and fills the CBE result for Pumps', async ({ pag
   await expect(page.locator('#toast')).toContainText('Saved');
 });
 
-test('Send to Technical is refused without the offer file, then accepted', async ({ page }) => {
+test('Offer file is optional; when uploaded it is listed in History; then sent to Technical', async ({ page }) => {
   await openPkg(page, 'PROC');
-  await page.locator('#rfq-submit').click();
-  await submit(page);
-  await expectRefused(page, 'offer');
-  await dialog(page).locator('[data-x]').click();
-
   await page.locator(`[data-up="${V}"]`).click();
   await dialog(page).locator('input[type=file]').setInputFiles(PDF);
   await submit(page);
@@ -63,6 +58,8 @@ test('Send to Technical is refused without the offer file, then accepted', async
   await submit(page);
   await expect(dialog(page)).not.toBeVisible();
   await expect(page.locator('#rfq-pk tr[data-code="PMP"]')).toContainText('Technical');
+  await page.locator('[data-tab=history]').click();
+  await expect(page.locator('#tabbody .hist a', { hasText: '📎' }).first()).toBeVisible();
 });
 
 test('Technical must give a reason to reject; the package goes back to Procurement as Rev 1', async ({ page }) => {

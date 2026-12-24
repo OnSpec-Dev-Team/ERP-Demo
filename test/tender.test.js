@@ -65,7 +65,6 @@ test('Step 1: name, client, client ref, deadline and a document are mandatory', 
   await assert.rejects(c.svc.create(c.BD, { ...base, client_id: 'CMP-0101' }, [file()]), /Client must be picked/);
   await assert.rejects(c.svc.create(c.BD, { ...base, client_ref: '' }, [file()]), /reference is mandatory/);
   await assert.rejects(c.svc.create(c.BD, { ...base, submission_deadline: '' }, [file()]), /deadline is mandatory/);
-  await assert.rejects(c.svc.create(c.BD, base, []), /At least one tender document/);
 });
 
 test('Step 1: number format TND-YYYY-NNNN, status tendering, step received', async () => {
@@ -123,7 +122,6 @@ test('Step 2: handover locks the BOQ rev; edits are refused afterwards', async (
 test('Step 2: new revision needs cause + note; addendum needs its file; work returns to extract', async () => {
   const c = setup();
   const id = await toEstimation(c);
-  await assert.rejects(c.svc.newBoqRev(c.BD, id, { cause: 'addendum', note: 'x' }), /Attach the client addendum/);
   await assert.rejects(c.svc.newBoqRev(c.BD, id, { cause: 'correction', note: '' }), /note is mandatory/);
   await c.svc.newBoqRev(c.BD, id, { cause: 'addendum', note: 'Qty change' }, file('add.pdf'));
   const t = c.svc.load(id);
@@ -227,7 +225,6 @@ test('Step 4: submission needs proof file and a date not after the deadline', as
   const id = await toEstimation(c);
   await priceAll(c, id);
   await c.svc.completeEstimate(c.PROC, id);
-  await assert.rejects(c.svc.submit(c.BD, id, { date: '2026-12-01' }), /Proof of submission/);
   c.clock.now = new Date('2026-12-25T09:00:00Z');
   await assert.rejects(c.svc.submit(c.BD, id, { date: '2026-12-25' }, file()), /after the deadline/);
   await c.svc.submit(c.BD, id, { date: '2026-12-19' }, file());
@@ -286,7 +283,9 @@ test('Status: award only after submission, needs LOA, value, date; writes the Aw
   await assert.rejects(c.svc.award(c.BD, id, { value: 1, date: '2026-12-01' }, file()), /Not allowed while the tender is "tendering"/);
   await c.svc.load(id);
   const sid = await toSubmitted(c);
-  await assert.rejects(c.svc.award(c.BD, sid, { value: 1000, date: '2026-12-01' }), /Letter of Award/);
+  const sid2 = await toSubmitted(c); // the LOA file is optional
+  await c.svc.award(c.BD, sid2, { value: 1000, date: '2026-12-01' });
+  assert.equal(c.svc.load(sid2).award.loa_doc_id, null);
   await assert.rejects(c.svc.award(c.BD, sid, { value: 0, date: '2026-12-01' }, file()), /Award value/);
   await c.svc.award(c.BD, sid, { value: 3000, date: '2026-12-01' }, file('loa.pdf'));
   const t = c.svc.load(sid);

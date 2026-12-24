@@ -78,16 +78,13 @@ test('PRJ-2604: PC approves, the CPO rejects for price: R00 closed, R01 for Proc
   await expect(row(page, DOS)).toContainText(/draft/i);
 });
 
-test('PRJ-2605: vendor accepts (letter), then the CPO approves: approved by all three, PM decides on the client', async ({ page }) => {
+test('PRJ-2605: vendor accepts (no file needed), then the CPO approves: approved by all three, PM decides on the client', async ({ page }) => {
   const INS = 'PO-2605-INS-PIL';
   await actAs(page, 'PROC', '#/p/PRJ-2605/pos');
   await pick(page, INS);
   await page.locator('#po-van').click();
   await dialog(page).locator('[name=result]').selectOption('accepted');
-  await submit(page);
-  await expectRefused(page, 'Attach the vendor');
-  await dialog(page).locator('[name=file]').setInputFiles(LETTER('VENDOR-01-PRJ-2605-PIL-Accepted.pdf'));
-  await ok(page);
+  await ok(page); // the vendor's letter is optional
   await expect(row(page, INS)).toContainText(/with the vendor/i); // CPO still to approve
   await actAs(page, 'CPO', '#/p/PRJ-2605/pos');
   await pick(page, INS);
