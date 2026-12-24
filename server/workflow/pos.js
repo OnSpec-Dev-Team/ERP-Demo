@@ -657,7 +657,7 @@ const methods = {
   async submitAddendum(user, id, input, file) {
     return this.store.withLock(id, () => {
       const { p, f, s, v } = this.rfvContext(user, id, input, ['PROC'], 'proc');
-      if (!Object.keys(v.draft.lines).length && !Object.keys(v.draft.terms).length) throw new RuleError('The addendum changes nothing yet.');
+      // Demo: an addendum with no value entered is allowed (the signed document is the record); it is attached as "no value change".
       const doc = file ? this.addProjectDoc(id, user, 'addendum', file, { po: this.poLabel(s), rfv: v.no }) : null;
       v.submitted = { doc_id: doc ? doc.id : null, by: user.id, at: this.stamp() };
       v.status = 'pm_review';

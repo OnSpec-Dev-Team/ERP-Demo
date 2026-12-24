@@ -1209,8 +1209,9 @@
     const rv = openRfv(s);
     const canAdd = isCur && rv && rv.status === 'proc' && D.actions.includes('save_addendum');
     const E = s.effective;
-    const chTxt = (ch) => Object.entries(ch.lines || {}).map(([lid, x]) => { const l = R.lines.find((y) => y.line_id === lid) || {}; return 'Item ' + l.item_no + ': ' + (x.unit_price !== undefined ? 'unit price ' + money(x.unit_price) : '') + (x.unit_price !== undefined && x.qty !== undefined ? ', ' : '') + (x.qty !== undefined ? 'qty ' + qtyFmt(x.qty) : ''); })
-      .concat(Object.entries(ch.terms || {}).map(([k, x]) => ({ delivery: 'Delivery ' + deliveryText(x), payment_terms: 'Payment ' + paymentText(x), incoterm: 'Incoterm ' + x }[k]))).join('; ') || '–';
+    const chTxt0 = (ch) => Object.entries(ch.lines || {}).map(([lid, x]) => { const l = R.lines.find((y) => y.line_id === lid) || {}; return 'Item ' + l.item_no + ': ' + (x.unit_price !== undefined ? 'unit price ' + money(x.unit_price) : '') + (x.unit_price !== undefined && x.qty !== undefined ? ', ' : '') + (x.qty !== undefined ? 'qty ' + qtyFmt(x.qty) : ''); })
+      .concat(Object.entries(ch.terms || {}).map(([k, x]) => ({ delivery: 'Delivery ' + deliveryText(x), payment_terms: 'Payment ' + paymentText(x), incoterm: 'Incoterm ' + x }[k]))).join('; ') || 'No value change (see the signed addendum)';
+    const chTxt = chTxt0;
     let addForm = '';
     if (canAdd) {
       const DR = rv.draft;
@@ -1325,7 +1326,7 @@
     on('add-pay', () => dlgPayment(nm(company(s.vendor_id)), rv.draft.terms.payment_terms || E.terms.payment_terms, async (pt) => { await pact('save_addendum', { ...N, ...R2, ...addCollect(), terms: { ...addCollect().terms, payment_terms: pt } }); reload(); }));
     on('add-submit', async () => {
       try { await pact('save_addendum', { ...N, ...R2, ...addCollect() }); } catch (e) { return toast(e.message, true); }
-      openForm({ title: 'Submit the addendum for RFV-' + pad2(rv.no), submitLabel: 'Submit to the PM', intro: 'Attach the addendum signed by ' + esc(nm(company(s.vendor_id))) + ' if you have it (optional). The Project Manager approves it (or returns it).', fields: [{ name: 'file', label: 'Signed addendum · optional', type: 'file' }],
+      openForm({ title: 'Submit the addendum for RFV-' + pad2(rv.no), submitLabel: 'Submit to the PM', intro: 'Attach the addendum signed by ' + esc(nm(company(s.vendor_id))) + ' if you have it (optional). New values entered above are applied when the Project Manager approves; with none, it is attached as "no value change".', fields: [{ name: 'file', label: 'Signed addendum · optional', type: 'file' }],
         onSubmit: async (x) => { await post('submit_addendum', R2, x.file); reload(); return 'Addendum sent to the Project Manager.'; } });
     });
     on('add-ok', () => dlgSimple('Approve the addendum', chTxt(rv.draft) + (rv.submitted ? '<br>Signed by the vendor: ' + docA(rv.submitted.doc_id) : '') + '<br>It is attached to the PO as <b>' + esc(lab(R)) + '-A' + pad2(s.addenda.length + 1) + '</b>.', [{ name: 'comment', label: 'Note (optional)', type: 'textarea' }], (x) => pact('addendum_decision', { ...N, ...R2, result: 'approved', comment: x.comment }), 'Addendum attached.', 'Approve'));

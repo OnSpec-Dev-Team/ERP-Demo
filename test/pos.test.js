@@ -260,4 +260,11 @@ test('Request for Variation: PM logs and decides; Procurement drafts the addendu
   const s = po(c, id, N);
   assert.equal(s.effective.lines[0].qty, 110);
   assert.equal(s.revisions[0].lines[0].qty, 100); // the binding revision itself is unchanged
+  // Demo: an addendum with no value entered and no file goes through the whole cycle (-A02, value unchanged)
+  await c.projects.logRfv(c.PM, id, { number: N, changes: ['delivery'], date: '2026-12-01', comment: 'Vendor letter only' }, null);
+  await c.projects.rfvDecision(c.PM, id, { number: N, rfv: 3, result: 'to_procurement' });
+  await c.projects.submitAddendum(c.PROC, id, { number: N, rfv: 3 }, null);
+  const a2 = await c.projects.addendumDecision(c.PM, id, { number: N, rfv: 3, result: 'approved' });
+  assert.equal(a2.label, N + '-R00-A02');
+  assert.deepEqual(a2.value_after, a2.value_before);
 });
